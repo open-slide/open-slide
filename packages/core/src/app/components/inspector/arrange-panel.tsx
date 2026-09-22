@@ -10,6 +10,8 @@ import {
   ArrowDown,
   ArrowUp,
   BringToFront,
+  Grid3x3,
+  Grip,
   Link2,
   type LucideIcon,
   Magnet,
@@ -112,13 +114,40 @@ export function ArrangeSections({
       <Section
         title={t.positionLabel}
         action={
-          <IconAction
-            label={t.smartGuides}
-            icon={Magnet}
-            disabled={committing}
-            pressed={visual.snapping}
-            onClick={() => visual.setSnapping(!visual.snapping)}
-          />
+          <>
+            {visual.grid.enabled && (
+              <NumberField
+                suffix="px"
+                label={t.gridSize}
+                value={visual.grid.size}
+                min={1}
+                disabled={committing}
+                onChange={(size) => visual.setGrid((grid) => ({ ...grid, size }))}
+                className="mr-1 h-6 w-16"
+              />
+            )}
+            <IconAction
+              label={t.smartGuides}
+              icon={Magnet}
+              disabled={committing}
+              pressed={visual.snapping}
+              onClick={() => visual.setSnapping(!visual.snapping)}
+            />
+            <IconAction
+              label={t.snapThirds}
+              icon={Grid3x3}
+              disabled={committing}
+              pressed={visual.thirds}
+              onClick={() => visual.setThirds(!visual.thirds)}
+            />
+            <IconAction
+              label={t.snapGrid}
+              icon={Grip}
+              disabled={committing}
+              pressed={visual.grid.enabled}
+              onClick={() => visual.setGrid((grid) => ({ ...grid, enabled: !grid.enabled }))}
+            />
+          </>
         }
       >
         {!frame.editable && (
