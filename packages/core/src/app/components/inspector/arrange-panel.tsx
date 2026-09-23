@@ -33,8 +33,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type { FramePatch } from '@/lib/inspector/use-visual-editor';
 import { canTransform, readCanvas, readFrame, readRotation } from '@/lib/inspector/visual-dom';
 import { useLocale } from '@/lib/use-locale';
-import { ClearLayoutButton } from './clear-layout-button';
 import { useInspector } from './inspector-provider';
+import { ResetPositionButton } from './reset-position-button';
 
 const MIN_SIZE = 8;
 
@@ -260,7 +260,7 @@ export function ArrangeSections({
         </PropertyRow>
         <PropertyRow>
           <div className="col-span-2 min-w-0">
-            <ClearLayoutButton disabled={blocked} />
+            <ResetPositionButton disabled={blocked} />
           </div>
         </PropertyRow>
       </Section>
