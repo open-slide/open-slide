@@ -1,5 +1,6 @@
 import {
   ArrowDownAZ,
+  Check,
   ChevronDown,
   Clock,
   Copy,
@@ -13,7 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -32,13 +33,21 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAgentStatus, useCreateDeck } from '@/lib/agent/use-agent';
-import { format, useLocale } from '@/lib/use-locale';
+import { isTypingTarget } from '@/lib/keys';
+import { format, plural, useLocale } from '@/lib/use-locale';
+import { useMarqueeSelect } from '@/lib/use-marquee-select';
 import { cn, pad2 } from '@/lib/utils';
 import { ProviderLogo } from '../components/agent/provider-logo';
-import { FolderIconChip, SLIDE_DND_MIME, SystemViewIcon } from '../components/sidebar/folder-item';
+import {
+  encodeSlideDrag,
+  FolderIconChip,
+  SLIDE_DND_MIME,
+  SystemViewIcon,
+} from '../components/sidebar/folder-item';
 import { ALL_SLIDES_ID, DRAFT_ID } from '../components/sidebar/sidebar';
 import { SlideCanvas } from '../components/slide-canvas';
 import { SafePage } from '../components/slide-error';
+import { SlideSelectionBar } from '../components/slide-selection-bar';
 import { SlidePageProvider } from '../lib/page-context';
 import type { Folder, SlideModule } from '../lib/sdk';
 import { loadSlide, slideCreatedAt, slideIds } from '../lib/slides';
@@ -73,6 +82,10 @@ function useSortPref(): [SortKey, (next: SortKey) => void] {
 
 const TITLE_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
+const SELECTABLE = import.meta.env.DEV;
+const EMPTY_SELECTION: ReadonlySet<string> = new Set();
+const SLIDE_CARD_SELECTOR = '[data-slide-card]';
+
 export function Home() {
   const {
     manifest,
@@ -87,6 +100,10 @@ export function Home() {
     renameSlide,
     duplicateSlide,
     deleteSlide,
+    moveSlides,
+    deleteSlides,
+    scrollContainer,
+    overlayRoot,
   } = useOutletContext<HomeOutletContext>();
   const t = useLocale();
 
@@ -133,6 +150,40 @@ export function Home() {
     return list;
   }, [filteredSlides, sortKey, titleMap]);
   const isSearching = trimmedQuery.length > 0;
+
+  const selection = useSlideSelection(sortedSlides, selectedId);
+  const { selected, selectedList } = selection;
+  const [draggingIds, setDraggingIds] = useState<ReadonlySet<string>>(EMPTY_SELECTION);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleteCount, setBulkDeleteCount] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  const marquee = useMarqueeSelect({
+    surface: scrollContainer,
+    enabled: SELECTABLE && !loading,
+    itemSelector: SLIDE_CARD_SELECTOR,
+    getItemId: (el) => (el as HTMLElement).dataset.slideCard,
+    getSelection: () => selection.selectedRef.current,
+    onSelect: selection.replace,
+    onClear: selection.clear,
+  });
+
+  const sharedFolderId = useMemo(() => {
+    if (selectedList.length === 0) return undefined;
+    const first = manifest.assignments[selectedList[0]] ?? null;
+    return selectedList.every((id) => (manifest.assignments[id] ?? null) === first)
+      ? first
+      : undefined;
+  }, [selectedList, manifest.assignments]);
+
+  const runBulk = async (action: () => Promise<boolean>) => {
+    setBusy(true);
+    try {
+      if (await action()) selection.clear();
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <>
@@ -218,6 +269,12 @@ export function Home() {
             >
               <SlideCard
                 id={id}
+                selected={selected.has(id)}
+                selectionActive={selected.size > 0}
+                dragging={draggingIds.has(id)}
+                onSelectClick={(mode) => selection.click(id, mode)}
+                onDragIds={(ids) => setDraggingIds(ids ? new Set(ids) : EMPTY_SELECTION)}
+                dragIds={selected.has(id) ? selectedList : [id]}
                 folders={manifest.folders}
                 currentFolderId={manifest.assignments[id] ?? null}
                 onRename={(name) => renameSlide(id, name)}
@@ -243,8 +300,131 @@ export function Home() {
           ))}
         </ul>
       )}
+
+      {selected.size > 0 && <div aria-hidden className="h-16" />}
+
+      {marquee && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed z-40 rounded-[3px] border border-brand/70 bg-brand/10"
+          style={marquee}
+        />
+      )}
+
+      {SELECTABLE && (
+        <SlideSelectionBar
+          container={overlayRoot}
+          count={selected.size}
+          allSelected={selected.size === sortedSlides.length}
+          busy={busy}
+          folders={manifest.folders}
+          sharedFolderId={sharedFolderId}
+          onMove={(folderId) => runBulk(() => moveSlides(selectedList, folderId))}
+          onDelete={() => {
+            setBulkDeleteCount(selectedList.length);
+            setBulkDeleteOpen(true);
+          }}
+          onSelectAll={selection.selectAll}
+          onClear={selection.clear}
+        />
+      )}
+      <DeleteDialog
+        open={bulkDeleteOpen}
+        title={format(plural(bulkDeleteCount, t.home.deleteSlidesDialogTitle), {
+          count: bulkDeleteCount,
+        })}
+        description={format(plural(bulkDeleteCount, t.home.deleteSlidesDialogDescription), {
+          count: bulkDeleteCount,
+        })}
+        onOpenChange={setBulkDeleteOpen}
+        onConfirm={async () => {
+          await runBulk(() => deleteSlides(selectedList));
+          setBulkDeleteOpen(false);
+        }}
+      />
     </>
   );
+}
+
+type SelectClickMode = 'toggle' | 'range';
+
+function useSlideSelection(orderedIds: string[], viewId: string) {
+  const [selected, setSelected] = useState<ReadonlySet<string>>(EMPTY_SELECTION);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const anchorRef = useRef<string | null>(null);
+
+  const replace = useCallback((next: ReadonlySet<string>) => setSelected(next), []);
+  const clear = useCallback(() => {
+    anchorRef.current = null;
+    setSelected(EMPTY_SELECTION);
+  }, []);
+  const selectAll = useCallback(() => setSelected(new Set(orderedIds)), [orderedIds]);
+
+  const click = (id: string, mode: SelectClickMode) => {
+    const anchor = anchorRef.current;
+    if (mode === 'range' && anchor && anchor !== id) {
+      const from = orderedIds.indexOf(anchor);
+      const to = orderedIds.indexOf(id);
+      if (from !== -1 && to !== -1) {
+        const range = orderedIds.slice(Math.min(from, to), Math.max(from, to) + 1);
+        setSelected((prev) => new Set([...prev, ...range]));
+        return;
+      }
+    }
+    anchorRef.current = id;
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: switching views starts a fresh selection
+  useEffect(clear, [viewId, clear]);
+
+  useEffect(() => {
+    const visible = new Set(orderedIds);
+    setSelected((prev) => {
+      if ([...prev].every((id) => visible.has(id))) return prev;
+      return new Set([...prev].filter((id) => visible.has(id)));
+    });
+  }, [orderedIds]);
+
+  useEffect(() => {
+    if (!SELECTABLE) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || isTypingTarget(e.target)) return;
+      if (
+        e.target instanceof Element &&
+        e.target.closest('[role="dialog"], [role="menu"], [role="listbox"]')
+      )
+        return;
+      if (e.key === 'Escape' && selectedRef.current.size > 0) {
+        e.preventDefault();
+        clear();
+      } else if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === 'a' &&
+        orderedIds.length > 0
+      ) {
+        e.preventDefault();
+        selectAll();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [clear, selectAll, orderedIds.length]);
+
+  const selectedList = useMemo(
+    () => orderedIds.filter((id) => selected.has(id)),
+    [orderedIds, selected],
+  );
+
+  return { selected, selectedList, selectedRef, replace, clear, selectAll, click };
 }
 
 function SearchInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -488,6 +668,12 @@ type DialogKind = null | 'rename' | 'move' | 'delete';
 
 function SlideCard({
   id,
+  selected,
+  selectionActive,
+  dragging,
+  dragIds,
+  onSelectClick,
+  onDragIds,
   folders,
   currentFolderId,
   onRename,
@@ -497,6 +683,12 @@ function SlideCard({
   onTitleResolved,
 }: {
   id: string;
+  selected: boolean;
+  selectionActive: boolean;
+  dragging: boolean;
+  dragIds: string[];
+  onSelectClick: (mode: SelectClickMode) => void;
+  onDragIds: (ids: string[] | null) => void;
   folders: Folder[];
   currentFolderId: string | null;
   onRename: (name: string) => Promise<void> | void;
@@ -506,7 +698,6 @@ function SlideCard({
   onTitleResolved?: (id: string, title: string) => void;
 }) {
   const [slide, setSlide] = useState<SlideModule | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [dialog, setDialog] = useState<DialogKind>(null);
   const tCard = useLocale();
 
@@ -534,17 +725,31 @@ function SlideCard({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: drag source wraps an interactive Link */}
       <div
         draggable
+        data-slide-card={id}
+        onClickCapture={(e) => {
+          if (!SELECTABLE || !e.currentTarget.contains(e.target as Node)) return;
+          if ((e.target as Element).closest('[data-card-menu]')) return;
+          const toggle = e.metaKey || e.ctrlKey;
+          if (!selectionActive && !toggle && !e.shiftKey) return;
+          e.preventDefault();
+          e.stopPropagation();
+          onSelectClick(e.shiftKey ? 'range' : 'toggle');
+        }}
         onDragStart={(e) => {
-          e.dataTransfer.setData(SLIDE_DND_MIME, id);
+          e.dataTransfer.setData(SLIDE_DND_MIME, encodeSlideDrag(dragIds));
           e.dataTransfer.effectAllowed = 'move';
-          const chip = createDragChip(displayTitle);
+          const chip = createDragChip(
+            dragIds.length > 1
+              ? format(plural(dragIds.length, tCard.home.slidesCount), { count: dragIds.length })
+              : displayTitle,
+          );
           if (chip) {
             e.dataTransfer.setDragImage(chip, 14, 14);
             setTimeout(() => chip.remove(), 0);
           }
-          setDragging(true);
+          onDragIds(dragIds);
         }}
-        onDragEnd={() => setDragging(false)}
+        onDragEnd={() => onDragIds(null)}
         className={cn('group relative motion-safe:transition-opacity', dragging && 'opacity-40')}
       >
         <Link
@@ -552,7 +757,13 @@ function SlideCard({
           className="block rounded-[6px] outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           {/* Slide thumb — tight border, grey baseboard, no shadcn rounded-xl */}
-          <div className="relative aspect-video overflow-hidden rounded-[6px] border border-hairline bg-card shadow-edge ring-1 ring-foreground/[0.04] group-hover:shadow-floating group-hover:ring-foreground/20 motion-safe:transition-[box-shadow,--tw-ring-color,scale] motion-safe:duration-200 group-active:scale-[0.99]">
+          <div
+            className={cn(
+              'relative aspect-video overflow-hidden rounded-[6px] border border-hairline bg-card shadow-edge ring-1 ring-foreground/[0.04] group-hover:shadow-floating group-hover:ring-foreground/20 motion-safe:transition-[box-shadow,--tw-ring-color,scale] motion-safe:duration-200 group-active:scale-[0.99]',
+              selected &&
+                'ring-2 ring-brand ring-offset-2 ring-offset-background group-hover:ring-brand',
+            )}
+          >
             {FirstPage ? (
               <div className="h-full w-full">
                 <SlideCanvas flat freezeMotion design={slide?.design}>
@@ -585,8 +796,30 @@ function SlideCard({
           )}
         </div>
 
+        {SELECTABLE && (
+          <button
+            type="button"
+            aria-pressed={selected}
+            aria-label={displayTitle}
+            data-card-menu
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectClick(e.shiftKey ? 'range' : 'toggle');
+            }}
+            className={cn(
+              'absolute left-2 top-2 z-20 flex size-6 items-center justify-center rounded-full outline-none ring-1 backdrop-blur-xl backdrop-saturate-150 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/40 motion-safe:transition-[opacity,background-color,scale] motion-safe:duration-150 active:scale-90',
+              selected
+                ? 'bg-brand text-brand-foreground ring-brand'
+                : 'bg-material text-transparent shadow-edge ring-border hover:text-muted-foreground',
+              selected || selectionActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+            )}
+          >
+            <Check className="size-3.5" strokeWidth={2.5} />
+          </button>
+        )}
+
         {import.meta.env.DEV && (
-          <div className="absolute right-2 top-2 z-20">
+          <div data-card-menu className="absolute right-2 top-2 z-20">
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -645,8 +878,16 @@ function SlideCard({
       />
       <DeleteDialog
         open={dialog === 'delete'}
-        slideName={displayTitle}
         onOpenChange={(v) => setDialog(v ? 'delete' : null)}
+        title={tCard.home.deleteDialogTitle}
+        description={
+          <>
+            {tCard.home.deleteDialogDescriptionPrefix}
+            <span className="font-medium text-foreground">{displayTitle}</span>
+            {tCard.home.deleteDialogDescriptionMid}
+            {tCard.home.deleteDialogDescriptionSuffix}
+          </>
+        }
         onConfirm={async () => {
           await onDelete();
           setDialog(null);
@@ -849,12 +1090,14 @@ function FolderOption({
 
 function DeleteDialog({
   open,
-  slideName,
+  title,
+  description,
   onOpenChange,
   onConfirm,
 }: {
   open: boolean;
-  slideName: string;
+  title: string;
+  description: React.ReactNode;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => Promise<void> | void;
 }) {
@@ -879,13 +1122,8 @@ function DeleteDialog({
       <DialogContent>
         <DialogHeader>
           <span className="eyebrow text-destructive/80">{t.home.deleteDialogEyebrow}</span>
-          <DialogTitle>{t.home.deleteDialogTitle}</DialogTitle>
-          <DialogDescription>
-            {t.home.deleteDialogDescriptionPrefix}
-            <span className="font-medium text-foreground">{slideName}</span>
-            {t.home.deleteDialogDescriptionMid}
-            {t.home.deleteDialogDescriptionSuffix}
-          </DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>

@@ -122,4 +122,56 @@ test.describe('home slide browser', () => {
       for (const folder of folders) await request.delete(`/__folders/${folder.id}`);
     }
   });
+  test('marquee-selected slides move together from the selection bar', async ({
+    page,
+    request,
+  }) => {
+    try {
+      const folder = (await (
+        await request.post('/__folders', {
+          data: { name: 'Bulk Target', icon: { type: 'emoji', value: '📦' } },
+        })
+      ).json()) as { id: string };
+      await page.goto('/');
+      const cards = page.locator('[data-slide-card]');
+      await expect(cards).toHaveCount(4);
+
+      const first = await cards.nth(0).boundingBox();
+      const second = await cards.nth(1).boundingBox();
+      if (!first || !second) throw new Error('cards not laid out');
+      await page.mouse.move(first.x - 12, first.y - 12);
+      await page.mouse.down();
+      await page.mouse.move(second.x + 20, second.y + 20, { steps: 6 });
+      await page.mouse.up();
+
+      const bar = page.getByRole('toolbar', { name: 'Selection actions' });
+      await expect(bar.getByText('2 selected')).toBeVisible();
+
+      await bar.getByRole('button', { name: 'Move' }).click();
+      await page.getByRole('menuitem', { name: 'Bulk Target' }).click();
+      await expect(page.getByText('Moved 2 slides to Bulk Target')).toBeVisible();
+      await expect(bar).toHaveCount(0);
+
+      const { assignments } = (await (await request.get('/__folders')).json()) as {
+        assignments: Record<string, string>;
+      };
+      expect(Object.values(assignments).filter((id) => id === folder.id)).toHaveLength(2);
+    } finally {
+      const { folders } = (await (await request.get('/__folders')).json()) as {
+        folders: { id: string }[];
+      };
+      for (const folder of folders) await request.delete(`/__folders/${folder.id}`);
+    }
+  });
+
+  test('escape clears a card selection', async ({ page }) => {
+    await page.goto('/');
+    const card = page.locator('[data-slide-card]').first();
+    await card.hover();
+    await card.getByRole('button', { name: 'Alpha Deck' }).click();
+    const bar = page.getByRole('toolbar', { name: 'Selection actions' });
+    await expect(bar.getByText('1 selected')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(bar).toHaveCount(0);
+  });
 });

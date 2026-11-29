@@ -101,6 +101,35 @@ export const en: Locale = {
     toastFolderDeleteFailed: 'Failed to delete folder',
     toastFolderReorderFailed: 'Failed to reorder folders',
     pickIcon: 'Pick icon',
+    selectedCount: {
+      one: '{count} selected',
+      other: '{count} selected',
+    },
+    selectAll: 'Select all',
+    clearSelection: 'Clear selection',
+    selectionActions: 'Selection actions',
+    slidesCount: {
+      one: '{count} slide',
+      other: '{count} slides',
+    },
+    deleteSlidesDialogTitle: {
+      one: 'Delete {count} slide?',
+      other: 'Delete {count} slides?',
+    },
+    deleteSlidesDialogDescription: {
+      one: 'This permanently removes {count} slide and its files from disk. This action cannot be undone.',
+      other:
+        'This permanently removes {count} slides and their files from disk. This action cannot be undone.',
+    },
+    toastSlidesMoved: {
+      one: 'Moved {count} slide to {folder}',
+      other: 'Moved {count} slides to {folder}',
+    },
+    toastSlidesDeleted: {
+      one: 'Deleted {count} slide',
+      other: 'Deleted {count} slides',
+    },
+    toastSlidesDeleteFailed: 'Failed to delete slides',
   },
 
   slide: {
