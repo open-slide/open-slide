@@ -1143,7 +1143,10 @@ export function InspectorProvider({
               ],
             },
             onSuccess: (b) => {
-              if (b.attrOps.get(attr)?.seq !== op.seq) return;
+              if (b.attrOps.get(attr)?.seq !== op.seq) {
+                b.origAttrs.set(attr, op.previewUrl);
+                return;
+              }
               b.attrOps.delete(attr);
               b.origAttrs.delete(attr);
             },

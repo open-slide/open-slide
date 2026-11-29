@@ -215,6 +215,9 @@ function useNumberInput({
     travel: number;
     base: number;
     last: number;
+    min: number;
+    max: number;
+    step: number;
     onChange: (n: number) => void;
   } | null>(null);
   const limit = (n: number) => clamp(round2(n), min, max);
@@ -285,19 +288,30 @@ function useNumberInput({
         travel: 0,
         base,
         last: base,
+        min,
+        max,
+        step,
         onChange: live.current.onChange,
       };
     },
     onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
       const state = scrub.current;
       if (!state) return;
+      if (disabled) {
+        scrub.current = null;
+        return;
+      }
       const dx = event.clientX - state.x;
       if (!dx) return;
       state.x = event.clientX;
       const wasIdle = Math.abs(state.travel) < SCRUB_THRESHOLD;
       state.travel += dx * (event.shiftKey ? 10 : event.altKey ? 0.1 : 1);
       if (wasIdle && Math.abs(state.travel) < SCRUB_THRESHOLD) return;
-      const next = limit(state.base + Math.round(state.travel) * step);
+      const next = clamp(
+        round2(state.base + Math.round(state.travel) * state.step),
+        state.min,
+        state.max,
+      );
       if (next === state.last) return;
       state.last = next;
       state.onChange(next);
