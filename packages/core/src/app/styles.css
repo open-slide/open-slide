@@ -1053,12 +1053,22 @@ html[data-translucent] body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .effort-slider {
-    --ease-snap: ease-out;
-  }
-
   .effort-slider-track {
     scale: none;
+  }
+
+  .effort-slider-thumb {
+    transition: opacity 200ms ease;
+  }
+
+  .effort-slider-fill {
+    transition:
+      opacity 200ms ease,
+      background-color 320ms ease;
+  }
+
+  .effort-slider-shade::before {
+    transition: background-color 320ms ease;
   }
 
   .effort-slider-tick {
