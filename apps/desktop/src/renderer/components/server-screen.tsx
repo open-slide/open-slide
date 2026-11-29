@@ -39,9 +39,7 @@ export function ServerScreen({
         <h2 className={`mt-4 ${HEADING}`}>Install this workspace</h2>
         <p className={BODY}>
           <span className="font-medium text-foreground">{workspace?.name}</span> hasn’t installed
-          the packages its slides depend on yet. open-slide will run{' '}
-          <code className="font-mono text-[12px]">{server.packageManager} install</code> in the
-          workspace.
+          the packages its slides depend on yet.
         </p>
         {installError && <p className="mt-3 text-[12.5px] text-destructive">{installError}</p>}
         <div className="mt-5 flex gap-2">
@@ -65,7 +63,7 @@ export function ServerScreen({
   if (server.state === 'error') {
     return (
       <Centered>
-        <span className="eyebrow text-destructive">Dev server stopped</span>
+        <span className="eyebrow text-destructive">Stopped</span>
         <h2 className={`mt-2 ${HEADING}`}>{workspace?.name} couldn’t start</h2>
         <p className={BODY}>{server.message}</p>
         <div className="mt-5 flex gap-2">
@@ -86,7 +84,7 @@ export function ServerScreen({
       <div className="flex flex-col items-center gap-4 self-center">
         <LineLoader />
         <span className="eyebrow text-[11.5px]">
-          {installing ? 'Installing dependencies' : 'Starting dev server'}
+          {installing ? 'Installing dependencies' : `Opening ${workspace?.name ?? 'workspace'}`}
         </span>
       </div>
       {installing && <LogView text={installLog} className="mt-6 w-full" />}

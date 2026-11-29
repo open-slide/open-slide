@@ -12,10 +12,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
-import type { PackageManager } from '../../shared/types';
 import { desktop, settle, useAppState, useLog } from '../lib/desktop';
 import { joinPath, sanitizeName, tildify } from '../lib/paths';
-import { LoadingLabel, LogView, Segmented } from './primitives';
+import { LoadingLabel, LogView } from './primitives';
 
 export type CreateTarget = { parent: string; name: string; inPlace: boolean };
 
@@ -32,8 +31,6 @@ export function CreateWorkspaceDialog({
   const platform = state?.platform ?? 'darwin';
   const [name, setName] = useState('my-slides');
   const [parent, setParent] = useState('');
-  const [managers, setManagers] = useState<PackageManager[] | null>(null);
-  const [manager, setManager] = useState<PackageManager>('npm');
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
   const [log, setLog] = useLog('create');
   const [shown, setShown] = useState<CreateTarget | null>(null);
@@ -47,16 +44,6 @@ export function CreateWorkspaceDialog({
     setLog('');
     setName(target.name);
     setParent(target.parent);
-    void Promise.all([desktop.workspace.packageManagers(), desktop.settings.get()]).then(
-      ([available, settings]) => {
-        setManagers(available);
-        const preferred = settings.packageManager;
-        setManager(
-          preferred && available.includes(preferred) ? preferred : (available[0] ?? 'npm'),
-        );
-      },
-      () => setManagers([]),
-    );
   }, [target, setLog]);
 
   const inPlace = shown?.inPlace ?? false;
@@ -72,7 +59,6 @@ export function CreateWorkspaceDialog({
       desktop.workspace.create({
         parent,
         name: inPlace ? '.' : folderName,
-        packageManager: manager,
       }),
     );
     creating.current = false;
@@ -99,8 +85,7 @@ export function CreateWorkspaceDialog({
         <DialogHeader>
           <DialogTitle>{inPlace ? 'Set up this folder' : 'Create workspace'}</DialogTitle>
           <DialogDescription>
-            Scaffolds an open-slide workspace with the authoring skills for Claude Code and Codex,
-            then installs its dependencies.
+            Sets up a folder for your decks, with the authoring skills for Claude Code and Codex.
           </DialogDescription>
         </DialogHeader>
 
@@ -150,23 +135,6 @@ export function CreateWorkspaceDialog({
                 )}
               </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Package manager</Label>
-              {managers === null ? (
-                <LoadingLabel>Finding package managers</LoadingLabel>
-              ) : managers.length > 0 ? (
-                <Segmented
-                  mono
-                  value={manager}
-                  options={managers}
-                  onChange={(next) => next && setManager(next)}
-                />
-              ) : (
-                <p className="text-[12px] text-amber-600 dark:text-amber-400">
-                  No package manager found on your PATH. Install Node.js, then try again.
-                </p>
-              )}
-            </div>
           </form>
         ) : (
           <div className="flex flex-col gap-3">
@@ -187,7 +155,7 @@ export function CreateWorkspaceDialog({
               <Button variant="outline" onClick={onClose}>
                 Cancel
               </Button>
-              <Button type="submit" form="create-workspace" disabled={!parent || !managers?.length}>
+              <Button type="submit" form="create-workspace" disabled={!parent}>
                 Create
               </Button>
             </>

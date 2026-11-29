@@ -11,7 +11,6 @@ import {
   type WorkspaceInspection,
 } from '../shared/types';
 import { type RunResult, run, runNodeScript } from './process';
-import { findOnPath } from './shell-env';
 
 const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
 const IGNORED_ENTRIES = new Set(['.DS_Store', '.git', 'Thumbs.db']);
@@ -100,7 +99,7 @@ export function inspectWorkspace(dir: string): WorkspaceInspection {
   return { path: resolved, name, kind: entries.length === 0 ? 'empty' : 'other' };
 }
 
-export function detectPackageManager(root: string, fallback: PackageManager): PackageManager {
+export function detectPackageManager(root: string): PackageManager {
   const declared = readPackageJson(root)?.packageManager;
   if (typeof declared === 'string') {
     const name = declared.split('@')[0];
@@ -110,11 +109,7 @@ export function detectPackageManager(root: string, fallback: PackageManager): Pa
     root,
     (dir) => LOCKFILES.find(([file]) => existsSync(path.join(dir, file)))?.[1],
   );
-  return locked ?? fallback;
-}
-
-export function availablePackageManagers(env: NodeJS.ProcessEnv): PackageManager[] {
-  return PACKAGE_MANAGERS.filter((pm) => findOnPath(pm, env) !== null);
+  return locked ?? 'npm';
 }
 
 export function taskResult({ code, timedOut }: RunResult, label: string): TaskResult {
@@ -182,8 +177,7 @@ export function createWorkspace(
   env: NodeJS.ProcessEnv,
   onChunk: (chunk: string) => void,
 ): Promise<CreateResult> {
-  const flags = [`--use-${request.packageManager}`];
-  return initWorkspace(request.parent, request.name, flags, env, onChunk);
+  return initWorkspace(request.parent, request.name, ['--no-install'], env, onChunk);
 }
 
 export async function createDefaultWorkspace(
