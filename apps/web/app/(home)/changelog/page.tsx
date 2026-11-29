@@ -19,6 +19,8 @@ export const metadata: Metadata = {
   openGraph: { title: 'Changelog — open-slide', description, url: '/changelog' },
 };
 
+const firstCommit = new Date('2026-04-19T00:00:00Z');
+
 const rawChangelog = `https://github.com/${gitConfig.owner}/${gitConfig.repo}/blob/${gitConfig.branch}/packages/core/CHANGELOG.md`;
 
 export default async function ChangelogPage() {
@@ -29,7 +31,7 @@ export default async function ChangelogPage() {
   const stats = [
     { value: `v${latestVersion}`, label: 'Latest release' },
     { value: String(releaseCount), label: 'Releases' },
-    { value: 'Apr 19, 2026', label: 'First commit' },
+    { value: formatAge(firstCommit, new Date()), label: 'Since Apr 19, 2026' },
   ];
 
   return (
@@ -91,6 +93,23 @@ export default async function ChangelogPage() {
       <Footer />
     </>
   );
+}
+
+function formatAge(from: Date, to: Date): string {
+  let months =
+    (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + (to.getUTCMonth() - from.getUTCMonth());
+  if (to.getUTCDate() < from.getUTCDate()) months -= 1;
+  if (months < 1) {
+    const days = Math.max(0, Math.floor((to.getTime() - from.getTime()) / 86_400_000));
+    return `${days} ${days === 1 ? 'day' : 'days'} old`;
+  }
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  const parts = [
+    years > 0 && `${years} ${years === 1 ? 'year' : 'years'}`,
+    rest > 0 && `${rest} ${rest === 1 ? 'month' : 'months'}`,
+  ].filter(Boolean);
+  return `${parts.join(', ')} old`;
 }
 
 function Stat({ value, label }: { value: string; label: string }) {
