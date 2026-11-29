@@ -1061,6 +1061,10 @@ html[data-translucent] body {
     scale: none;
   }
 
+  .effort-slider-tick {
+    transition: background-color 200ms ease;
+  }
+
   .effort-slider-label[data-direction] {
     animation: agent-fade-in 160ms ease-out both;
   }
