@@ -249,14 +249,15 @@ const workspaces = new WorkspaceController({
   onChange: broadcast,
 });
 
-function blockInputWhileQuitting() {
-  for (const win of BrowserWindow.getAllWindows()) win.setEnabled(false);
+// Stopping the server flips the shell back to its loading screen, so the windows go before cleanup does.
+function hideWindowsWhileQuitting() {
+  for (const win of BrowserWindow.getAllWindows()) win.hide();
 }
 
 const quitGate = new QuitGate({
   confirm: async () => (await tabs?.confirmLeave('quit')) ?? true,
   cleanup: async () => {
-    blockInputWhileQuitting();
+    hideWindowsWhileQuitting();
     workspaces.persistSession();
     settings.flush();
     logins.cancelAll();
