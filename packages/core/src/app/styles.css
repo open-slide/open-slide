@@ -752,149 +752,241 @@ html[data-translucent] body {
 }
 
 .effort-slider {
-  --thumb: 16px;
+  --thumb: 22px;
+  --gap: 3px;
   --ease-snap: cubic-bezier(0.34, 1.45, 0.64, 1);
   --heat: calc(var(--p) * var(--p));
+  --fill: color-mix(in oklch, var(--agent-b), var(--agent-a) calc(var(--p) * 100%));
+  --fill-clip: inset(
+    0 calc((1 - var(--p)) * (100% - var(--thumb) - 2 * var(--gap))) 0 0 round 999px
+  );
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.effort-slider-level {
+  color: color-mix(in oklch, var(--foreground), var(--agent-a) calc(var(--heat) * 100%));
+  transition: color 200ms ease;
 }
 
 .effort-slider-track {
   position: relative;
   container-type: inline-size;
-  height: 22px;
+  height: calc(var(--thumb) + 2 * var(--gap));
   margin-top: 8px;
   border-radius: 999px;
   outline: none;
   touch-action: none;
+  user-select: none;
   cursor: grab;
+  transform-origin: var(--pull-origin, left) center;
+  scale: calc(1 + var(--pull, 0) * 0.04) calc(1 - var(--pull, 0) * 0.08);
+  transition: scale 420ms var(--ease-snap);
 }
 
 .effort-slider[data-dragging] .effort-slider-track {
   cursor: grabbing;
+  transition-duration: 0ms;
 }
 
 .effort-slider-rail,
+.effort-slider-shade,
+.effort-slider-shade::before,
 .effort-slider-fill,
-.effort-slider-glow {
+.effort-slider-fill::before {
   position: absolute;
-  inset-inline: 0;
-  top: 50%;
-  height: 6px;
-  margin-top: -3px;
+  inset: 0;
   border-radius: 999px;
 }
 
 .effort-slider-rail {
-  background: color-mix(in oklch, var(--foreground) 9%, transparent);
-}
-
-.effort-slider-fill,
-.effort-slider-glow {
-  overflow: hidden;
-  background: linear-gradient(90deg, var(--agent-b), var(--agent-a));
-  clip-path: inset(
-    0 calc(100% - var(--thumb) / 2 - var(--p) * (100% - var(--thumb))) 0 0 round 999px
-  );
-  transition:
-    clip-path 280ms var(--ease-snap),
-    opacity 200ms ease;
+  background: color-mix(in oklch, var(--foreground) 7%, transparent);
+  box-shadow:
+    inset 0 0 0 0.5px color-mix(in oklch, var(--foreground) 9%, transparent),
+    inset 0 1px 2px oklch(0 0 0 / 0.1),
+    0 1px 0 oklch(1 0 0 / 0.06);
 }
 
 .effort-slider-fill {
-  opacity: calc(0.6 + var(--p) * 0.4);
+  background:
+    linear-gradient(
+      180deg,
+      oklch(1 0 0 / 0.2),
+      oklch(1 0 0 / 0.04) 46%,
+      transparent 54%,
+      oklch(0 0 0 / 0.08)
+    ),
+    linear-gradient(90deg, color-mix(in oklch, var(--agent-b) 42%, transparent), transparent 80%),
+    var(--fill);
+  box-shadow:
+    inset 0 0 0 0.5px oklch(0 0 0 / 0.16),
+    inset 0 1px 0 oklch(1 0 0 / 0.4),
+    inset 0 -1px 0.5px oklch(0 0 0 / 0.1);
+  clip-path: var(--fill-clip);
+  transition:
+    clip-path 320ms var(--ease-snap),
+    opacity 200ms ease,
+    background-color 320ms ease;
 }
 
-.effort-slider-glow {
-  filter: blur(8px);
-  opacity: var(--heat);
+.effort-slider-fill::before {
+  content: "";
+  background: var(--grain);
+  mix-blend-mode: soft-light;
+  opacity: 0.55;
+}
+
+/* A filter is applied before clip-path, so the blur sits on the wrapper and the clip on its child. */
+.effort-slider-shade {
+  translate: 0 3px;
+  filter: blur(4px);
+  opacity: calc(var(--heat) * 0.5);
+  transition: opacity 200ms ease;
+}
+
+.effort-slider-shade::before {
+  content: "";
+  inset: 3px 5px 0;
+  background: var(--fill);
+  clip-path: var(--fill-clip);
+  transition:
+    clip-path 320ms var(--ease-snap),
+    background-color 320ms ease;
 }
 
 .effort-slider-tick {
   position: absolute;
   top: 50%;
-  left: calc(var(--thumb) / 2 + var(--at) * (100% - var(--thumb)));
-  width: 3px;
-  height: 3px;
-  margin: -1.5px 0 0 -1.5px;
+  left: calc(var(--gap) + var(--thumb) / 2 + var(--at) * (100% - var(--thumb) - 2 * var(--gap)));
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
   border-radius: 999px;
-  background: color-mix(in oklch, var(--foreground) 24%, transparent);
-  transition: background-color 200ms ease;
+  background: color-mix(in oklch, var(--foreground) 22%, transparent);
+  transition:
+    background-color 200ms ease,
+    scale 360ms cubic-bezier(0.34, 2.6, 0.64, 1);
 }
 
 .effort-slider-tick[data-lit] {
-  background: oklch(1 0 0 / 0.85);
+  background: oklch(1 0 0 / 0.92);
+  box-shadow: 0 0.5px 1px oklch(0 0 0 / 0.18);
+  scale: 1.2;
 }
 
 .effort-slider-thumb {
   position: absolute;
-  top: 50%;
-  left: 0;
+  top: var(--gap);
+  left: var(--gap);
   width: var(--thumb);
   height: var(--thumb);
-  margin-top: calc(var(--thumb) / -2);
-  border-radius: 999px;
-  background: oklch(1 0 0);
-  translate: calc(var(--p) * (100cqw - var(--thumb))) 0;
-  box-shadow:
-    0 0 0 0.5px oklch(0 0 0 / 0.14),
-    0 1px 3px oklch(0 0 0 / 0.22),
-    0 0 0 calc(var(--p) * 3px) color-mix(in oklch, var(--agent-a) 28%, transparent),
-    0 0 calc(var(--heat) * 18px)
-    color-mix(in oklch, var(--agent-a) calc(var(--heat) * 85%), transparent);
+  translate: calc(var(--p) * (100cqw - var(--thumb) - 2 * var(--gap))) 0;
   transition:
-    translate 280ms var(--ease-snap),
+    translate 320ms var(--ease-snap),
     scale 160ms var(--ease-swift),
-    box-shadow 280ms ease,
     opacity 200ms ease;
 }
 
 .effort-slider[data-dragging] .effort-slider-thumb,
 .effort-slider[data-dragging] .effort-slider-fill,
-.effort-slider[data-dragging] .effort-slider-glow {
-  transition-duration: 0ms, 160ms, 0ms, 200ms;
+.effort-slider[data-dragging] .effort-slider-shade::before {
+  transition-duration: 0ms, 160ms, 200ms;
+}
+
+.effort-slider-knob {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, oklch(1 0 0), oklch(0.95 0 0));
+  box-shadow:
+    0 0 0 0.5px oklch(0 0 0 / 0.14),
+    0 1px 1px oklch(0 0 0 / 0.16),
+    0 3px 7px oklch(0 0 0 / 0.16),
+    inset 0 1px 0 oklch(1 0 0),
+    inset 0 -1px 0 oklch(0 0 0 / 0.06);
+}
+
+.effort-slider-knob[data-step] {
+  animation: effort-knob-step 420ms var(--ease-snap) both;
+}
+
+@keyframes effort-knob-step {
+  from {
+    transform: scale(1.28, 0.82);
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
   .effort-slider-track:hover .effort-slider-thumb {
-    scale: 1.08;
+    scale: 1.05;
   }
 }
 
 .effort-slider[data-dragging] .effort-slider-thumb {
-  scale: 1.18;
+  scale: 1.1;
 }
 
-.effort-slider-track:focus-visible .effort-slider-thumb {
-  outline: 2px solid color-mix(in oklch, var(--agent-a) 55%, transparent);
-  outline-offset: 2px;
+.effort-slider-track:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--agent-a) 45%, transparent);
 }
 
 .effort-slider[data-auto] .effort-slider-fill,
-.effort-slider[data-auto] .effort-slider-glow {
+.effort-slider[data-auto] .effort-slider-shade {
   opacity: 0;
 }
 
 .effort-slider[data-auto] .effort-slider-thumb {
-  scale: 0.85;
-  background: color-mix(in oklch, oklch(1 0 0), var(--muted-foreground) 18%);
-  box-shadow:
-    0 0 0 0.5px oklch(0 0 0 / 0.14),
-    0 1px 3px oklch(0 0 0 / 0.22);
+  scale: 0.84;
 }
 
+.effort-slider[data-auto] .effort-slider-knob {
+  background: color-mix(in oklch, oklch(1 0 0), var(--muted-foreground) 14%);
+  box-shadow:
+    0 0 0 0.5px oklch(0 0 0 / 0.1),
+    0 1px 2px oklch(0 0 0 / 0.2);
+}
+
+.effort-slider[data-auto] .effort-slider-level {
+  color: var(--foreground);
+}
+
+.effort-slider-faster,
 .effort-slider-smarter {
-  color: color-mix(in oklch, var(--muted-foreground), var(--agent-a) calc(var(--heat) * 100%));
   transition: color 200ms ease;
 }
 
-.effort-slider[data-auto] .effort-slider-smarter {
-  color: var(--muted-foreground);
+.effort-slider[data-floor] .effort-slider-faster,
+.effort-slider[data-peak] .effort-slider-smarter {
+  color: var(--foreground);
 }
 
-.effort-slider[data-peak] .effort-slider-level,
 .effort-peak-text {
   background: linear-gradient(90deg, var(--agent-a), var(--agent-b));
   background-clip: text;
   color: transparent;
+}
+
+.effort-slider[data-peak] .effort-slider-level {
+  background:
+    linear-gradient(
+      100deg,
+      var(--agent-a) 35%,
+      color-mix(in oklch, var(--agent-b), oklch(1 0 0) 25%) 50%,
+      var(--agent-a) 65%
+    )
+    0 0 / 250% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: effort-sheen-text 3.2s ease-in-out infinite;
+}
+
+@keyframes effort-sheen-text {
+  from {
+    background-position: 100% 0;
+  }
+  55%,
+  to {
+    background-position: 0 0;
+  }
 }
 
 .effort-slider[data-peak] .effort-slider-fill::after {
@@ -902,17 +994,18 @@ html[data-translucent] body {
   position: absolute;
   inset-block: 0;
   left: 0;
-  width: 35%;
-  background: linear-gradient(90deg, transparent, oklch(1 0 0 / 0.6), transparent);
-  animation: effort-shimmer 1.8s linear infinite;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, oklch(1 0 0 / 0.38), transparent);
+  animation: effort-sheen 3.2s ease-in-out infinite;
 }
 
-@keyframes effort-shimmer {
+@keyframes effort-sheen {
   from {
     transform: translateX(-100%);
   }
+  55%,
   to {
-    transform: translateX(300%);
+    transform: translateX(260%);
   }
 }
 
@@ -920,18 +1013,18 @@ html[data-translucent] body {
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  box-shadow: 0 0 0 2px var(--agent-a);
-  animation: effort-burst 650ms var(--ease-swift) both;
+  box-shadow: 0 0 0 1.5px var(--agent-a);
+  animation: effort-burst 600ms var(--ease-swift) both;
 }
 
 @keyframes effort-burst {
   from {
-    opacity: 0.9;
+    opacity: 0.8;
     transform: scale(1);
   }
   to {
     opacity: 0;
-    transform: scale(2.6);
+    transform: scale(2.1);
   }
 }
 
@@ -964,8 +1057,17 @@ html[data-translucent] body {
     --ease-snap: ease-out;
   }
 
+  .effort-slider-track {
+    scale: none;
+  }
+
   .effort-slider-label[data-direction] {
     animation: agent-fade-in 160ms ease-out both;
+  }
+
+  .effort-slider-knob[data-step],
+  .effort-slider[data-peak] .effort-slider-level {
+    animation: none;
   }
 
   .effort-slider[data-peak] .effort-slider-fill::after,
