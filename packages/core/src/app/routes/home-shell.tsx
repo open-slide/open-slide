@@ -111,17 +111,27 @@ export function HomeShell() {
   const countFor = (folderId: string | null) =>
     folderId === null ? draftSlides.length : (slidesByFolder[folderId]?.length ?? 0);
 
-  const moveSlideWithToast = useCallback(
-    async (slideId: string, folderId: string | null) => {
-      if (manifest.assignments[slideId] === (folderId ?? undefined)) return;
-      const slideName = titleMap[slideId] ?? slideId;
+  const moveSlidesWithToast = useCallback(
+    async (payload: string, folderId: string | null) => {
+      const ids = payload
+        .split('\n')
+        .filter((id) => id && manifest.assignments[id] !== (folderId ?? undefined));
+      if (ids.length === 0) return;
       const folderName =
         folderId === null
           ? t.home.draft
           : (manifest.folders.find((f) => f.id === folderId)?.name ?? folderId);
       try {
-        await assign(slideId, folderId);
-        toast.success(format(t.home.toastSlideMoved, { slide: slideName, folder: folderName }));
+        // Sequential: each assign rewrites the folders manifest on the server.
+        for (const id of ids) await assign(id, folderId);
+        toast.success(
+          ids.length === 1
+            ? format(t.home.toastSlideMoved, {
+                slide: titleMap[ids[0]] ?? ids[0],
+                folder: folderName,
+              })
+            : format(t.home.toastSlidesMoved, { count: ids.length, folder: folderName }),
+        );
       } catch {
         toast.error(t.home.toastSlideMoveFailed);
       }
@@ -169,8 +179,8 @@ export function HomeShell() {
             }
           }}
           onOpenCommandMenu={openCommandMenu}
-          onDropToFolder={(folderId, slideId) => moveSlideWithToast(slideId, folderId)}
-          onDropToDraft={(slideId) => moveSlideWithToast(slideId, null)}
+          onDropToFolder={(folderId, payload) => moveSlidesWithToast(payload, folderId)}
+          onDropToDraft={(payload) => moveSlidesWithToast(payload, null)}
           onReorder={async (ids) => {
             try {
               await reorder(ids);

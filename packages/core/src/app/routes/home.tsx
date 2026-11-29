@@ -134,6 +134,38 @@ export function Home() {
   }, [filteredSlides, sortKey, titleMap]);
   const isSearching = trimmedQuery.length > 0;
 
+  const [selection, setSelection] = useState<string[]>([]);
+  const anchorRef = useRef<string | null>(null);
+  const selectedSlides = useMemo(
+    () => sortedSlides.filter((id) => selection.includes(id)),
+    [sortedSlides, selection],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the view or search changes
+  useEffect(() => {
+    setSelection([]);
+    anchorRef.current = null;
+  }, [selectedId, trimmedQuery]);
+  useEffect(() => {
+    if (selectedSlides.length === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelection([]);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedSlides.length]);
+  const selectClick = (id: string, e: React.MouseEvent) => {
+    const anchor = anchorRef.current;
+    if (e.shiftKey && anchor && sortedSlides.includes(anchor)) {
+      const a = sortedSlides.indexOf(anchor);
+      const b = sortedSlides.indexOf(id);
+      const range = sortedSlides.slice(Math.min(a, b), Math.max(a, b) + 1);
+      setSelection((prev) => (e.metaKey || e.ctrlKey ? [...new Set([...prev, ...range])] : range));
+      return;
+    }
+    anchorRef.current = id;
+    setSelection((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
   return (
     <>
       <header className="mb-6 md:mb-8">
@@ -218,6 +250,11 @@ export function Home() {
             >
               <SlideCard
                 id={id}
+                selected={selection.includes(id)}
+                dragIds={
+                  selection.includes(id) && selectedSlides.length > 1 ? selectedSlides : [id]
+                }
+                onSelectClick={(e) => selectClick(id, e)}
                 folders={manifest.folders}
                 currentFolderId={manifest.assignments[id] ?? null}
                 onRename={(name) => renameSlide(id, name)}
@@ -488,6 +525,9 @@ type DialogKind = null | 'rename' | 'move' | 'delete';
 
 function SlideCard({
   id,
+  selected,
+  dragIds,
+  onSelectClick,
   folders,
   currentFolderId,
   onRename,
@@ -497,6 +537,9 @@ function SlideCard({
   onTitleResolved,
 }: {
   id: string;
+  selected: boolean;
+  dragIds: string[];
+  onSelectClick: (e: React.MouseEvent) => void;
   folders: Folder[];
   currentFolderId: string | null;
   onRename: (name: string) => Promise<void> | void;
@@ -534,10 +577,21 @@ function SlideCard({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: drag source wraps an interactive Link */}
       <div
         draggable
+        onMouseDown={(e) => {
+          if (e.shiftKey) e.preventDefault();
+        }}
+        onClickCapture={(e) => {
+          if (!(e.shiftKey || e.metaKey || e.ctrlKey)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          onSelectClick(e);
+        }}
         onDragStart={(e) => {
-          e.dataTransfer.setData(SLIDE_DND_MIME, id);
+          e.dataTransfer.setData(SLIDE_DND_MIME, dragIds.join('\n'));
           e.dataTransfer.effectAllowed = 'move';
-          const chip = createDragChip(displayTitle);
+          const chip = createDragChip(
+            dragIds.length > 1 ? `${displayTitle} +${dragIds.length - 1}` : displayTitle,
+          );
           if (chip) {
             e.dataTransfer.setDragImage(chip, 14, 14);
             setTimeout(() => chip.remove(), 0);
@@ -552,7 +606,12 @@ function SlideCard({
           className="block rounded-[6px] outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           {/* Slide thumb — tight border, grey baseboard, no shadcn rounded-xl */}
-          <div className="relative aspect-video overflow-hidden rounded-[6px] border border-hairline bg-card shadow-edge ring-1 ring-foreground/[0.04] group-hover:shadow-floating group-hover:ring-foreground/20 motion-safe:transition-[box-shadow,--tw-ring-color,scale] motion-safe:duration-200 group-active:scale-[0.99]">
+          <div
+            className={cn(
+              'relative aspect-video overflow-hidden rounded-[6px] border border-hairline bg-card shadow-edge ring-1 ring-foreground/[0.04] group-hover:shadow-floating group-hover:ring-foreground/20 motion-safe:transition-[box-shadow,--tw-ring-color,scale] motion-safe:duration-200 group-active:scale-[0.99]',
+              selected && 'ring-2 ring-brand group-hover:ring-brand',
+            )}
+          >
             {FirstPage ? (
               <div className="h-full w-full">
                 <SlideCanvas flat freezeMotion design={slide?.design}>

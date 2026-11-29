@@ -102,6 +102,8 @@ export type Locale = {
     toastSlideDuplicateFailed: string;
     /** template: "Moved “{slide}” to {folder}" */
     toastSlideMoved: string;
+    /** template: "Moved {count} slides to {folder}" */
+    toastSlidesMoved: string;
     toastSlideMoveFailed: string;
     /** template: "Deleted folder “{name}”" */
     toastFolderDeleted: string;

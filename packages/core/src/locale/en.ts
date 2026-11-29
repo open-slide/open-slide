@@ -96,6 +96,7 @@ export const en: Locale = {
     toastSlideDuplicated: 'Duplicated “{slide}” as {newSlide}',
     toastSlideDuplicateFailed: 'Could not duplicate slide',
     toastSlideMoved: 'Moved “{slide}” to {folder}',
+    toastSlidesMoved: 'Moved {count} slides to {folder}',
     toastSlideMoveFailed: 'Failed to move slide',
     toastFolderDeleted: 'Deleted folder “{name}”',
     toastFolderDeleteFailed: 'Failed to delete folder',

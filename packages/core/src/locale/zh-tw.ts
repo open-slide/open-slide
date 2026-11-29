@@ -96,6 +96,7 @@ export const zhTW: Locale = {
     toastSlideDuplicated: '已將「{slide}」複製為 {newSlide}',
     toastSlideDuplicateFailed: '無法複製投影片',
     toastSlideMoved: '已將「{slide}」移至 {folder}',
+    toastSlidesMoved: '已將 {count} 個投影片移至 {folder}',
     toastSlideMoveFailed: '移動投影片失敗',
     toastFolderDeleted: '已刪除資料夾「{name}」',
     toastFolderDeleteFailed: '刪除資料夾失敗',

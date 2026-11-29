@@ -96,6 +96,7 @@ export const ja: Locale = {
     toastSlideDuplicated: '「{slide}」を {newSlide} として複製しました',
     toastSlideDuplicateFailed: 'スライドを複製できませんでした',
     toastSlideMoved: '「{slide}」を {folder} に移動しました',
+    toastSlidesMoved: '{count} 件のスライドを {folder} に移動しました',
     toastSlideMoveFailed: 'スライドの移動に失敗しました',
     toastFolderDeleted: 'フォルダ「{name}」を削除しました',
     toastFolderDeleteFailed: 'フォルダの削除に失敗しました',

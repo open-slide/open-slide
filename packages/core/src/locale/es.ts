@@ -97,6 +97,7 @@ export const es: Locale = {
     toastSlideDuplicated: '«{slide}» duplicada como {newSlide}',
     toastSlideDuplicateFailed: 'No se pudo duplicar la presentación',
     toastSlideMoved: '«{slide}» movida a {folder}',
+    toastSlidesMoved: '{count} diapositivas movidas a {folder}',
     toastSlideMoveFailed: 'No se pudo mover la presentación',
     toastFolderDeleted: 'Carpeta «{name}» eliminada',
     toastFolderDeleteFailed: 'No se pudo eliminar la carpeta',

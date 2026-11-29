@@ -96,6 +96,7 @@ export const zhCN: Locale = {
     toastSlideDuplicated: '已将"{slide}"复制为 {newSlide}',
     toastSlideDuplicateFailed: '无法复制幻灯片',
     toastSlideMoved: '已将"{slide}"移至 {folder}',
+    toastSlidesMoved: '已将 {count} 个幻灯片移至 {folder}',
     toastSlideMoveFailed: '移动幻灯片失败',
     toastFolderDeleted: '已删除文件夹"{name}"',
     toastFolderDeleteFailed: '删除文件夹失败',

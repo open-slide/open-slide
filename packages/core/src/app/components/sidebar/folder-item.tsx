@@ -22,6 +22,7 @@ import { useLocale } from '@/lib/use-locale';
 import { cn, pad2 } from '@/lib/utils';
 import { IconPicker } from './icon-picker';
 
+// Payload is newline-separated slide ids so a multi-selection drags as one.
 export const SLIDE_DND_MIME = 'application/x-slide-id';
 
 function useSlideDragActive() {
