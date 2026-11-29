@@ -62,26 +62,6 @@ export function Timeline({ eras, latest }: { eras: Era[]; latest: string }) {
   return (
     <div className="cl-timeline relative">
       <ReleaseIndicator entries={indicatorEntries} />
-      <div className="mb-12 sm:mb-16">
-        <fieldset className="cl-filter inline-flex items-center gap-0.5 rounded-full bg-[color:var(--color-panel)] p-1 shadow-[var(--shadow-edge)]">
-          <legend className="sr-only">Show</legend>
-          <label>
-            <input type="radio" name="cl-filter" value="all" defaultChecked className="sr-only" />
-            <span>Everything</span>
-          </label>
-          <label>
-            <input
-              id="cl-highlights"
-              type="radio"
-              name="cl-filter"
-              value="highlights"
-              className="sr-only"
-            />
-            <span>Highlights</span>
-          </label>
-        </fieldset>
-      </div>
-
       {releases.map((release, i) => (
         <Entry
           key={release.line}
@@ -113,11 +93,7 @@ function Entry({
   const label = versionLabel(release);
 
   return (
-    <article
-      id={`v${release.line}`}
-      data-highlight={highlight ? 'true' : 'false'}
-      className="cl-entry relative scroll-mt-24"
-    >
+    <article id={`v${release.line}`} className="cl-entry relative scroll-mt-24">
       <header className="absolute inset-y-0 right-full mr-10 hidden w-[160px] min-[1200px]:block">
         <div className="cl-gutter-label flex flex-col items-end gap-1.5 pt-[3px] text-right">
           <a

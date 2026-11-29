@@ -351,35 +351,6 @@ html.dark .os-landing .agent-mono {
     0 0 0 4px var(--color-ink),
     0 0 0 8px color-mix(in oklab, var(--color-accent) 14%, transparent);
 }
-.os-landing .cl-filter label span {
-  display: inline-flex;
-  height: 32px;
-  align-items: center;
-  padding: 0 14px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-muted);
-  cursor: pointer;
-  transition:
-    background-color 200ms ease,
-    color 200ms ease;
-}
-.os-landing .cl-filter label:hover span {
-  color: var(--color-text);
-}
-.os-landing .cl-filter input:checked + span {
-  background: color-mix(in oklab, var(--color-text) 7%, transparent);
-  color: var(--color-text);
-}
-.os-landing .cl-filter input:focus-visible + span {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-.os-landing .cl-timeline:has(#cl-highlights:checked) .cl-entry[data-highlight="false"] {
-  display: none;
-}
-
 .os-landing .cl-patches summary::-webkit-details-marker {
   display: none;
 }

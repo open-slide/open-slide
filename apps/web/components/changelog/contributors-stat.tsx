@@ -68,7 +68,7 @@ export function ContributorsStat({ contributors }: { contributors: Contributor[]
           </span>
           <span
             aria-hidden
-            className="relative block h-[20px]"
+            className="pointer-events-none relative block h-[20px]"
             style={{ width: SIZE + (SHOWN - 1) * STEP }}
           >
             {open
