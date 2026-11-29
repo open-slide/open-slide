@@ -10,7 +10,7 @@ import {
   RESTART_EXIT_CODE,
   SHUTDOWN_GRACE_MS,
 } from '../../../../packages/core/src/supervision';
-import type { PackageManager, ServerStatus } from '../shared/types';
+import type { ServerStatus } from '../shared/types';
 import { errorMessage } from './errors';
 import { stripAnsi } from './process';
 import { bundledCore, needsInstall } from './workspace';
@@ -59,7 +59,6 @@ export class DevServer extends EventEmitter<ServerEvents> {
 
   constructor(
     private readonly env: () => Promise<NodeJS.ProcessEnv>,
-    private readonly packageManagerFor: (root: string) => PackageManager,
     private readonly ports: {
       get: (root: string) => number | null;
       set: (root: string, port: number) => void;
@@ -152,7 +151,7 @@ export class DevServer extends EventEmitter<ServerEvents> {
       return;
     }
     if (needsInstall(root)) {
-      this.setStatus({ state: 'not-installed', packageManager: this.packageManagerFor(root) });
+      this.setStatus({ state: 'not-installed' });
       return;
     }
     const generation = ++this.generation;
@@ -196,12 +195,12 @@ export class DevServer extends EventEmitter<ServerEvents> {
       this.exited = null;
       if (timedOut) return;
       if (code === RESTART_EXIT_CODE) {
-        this.append('\nRestarting dev server…\n');
+        this.append('\nRestarting…\n');
         void this.spawn();
         return;
       }
       const reason = error ? error.message : signal ? `signal ${signal}` : `code ${code}`;
-      this.fail('exited', `The dev server exited (${reason}).`, code, signal);
+      this.fail('exited', `The workspace stopped unexpectedly (${reason}).`, code, signal);
     };
 
     this.exited = new Promise((resolve) => {
@@ -221,7 +220,7 @@ export class DevServer extends EventEmitter<ServerEvents> {
     const timeout = setTimeout(() => {
       if (generation !== this.generation || this.status.state !== 'starting') return;
       timedOut = true;
-      this.fail('timeout', 'The dev server did not start in time.');
+      this.fail('timeout', 'The workspace took too long to start.');
       child.kill('SIGKILL');
     }, LISTEN_TIMEOUT_MS);
 

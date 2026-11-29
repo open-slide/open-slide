@@ -43,7 +43,6 @@ vi.mock('./settings', () => ({
     },
     session: () => ({ decks: [], active: null }),
     setSession: () => {},
-    packageManager: () => null,
     update: () => {},
   },
 }));
@@ -220,11 +219,11 @@ describe('default workspace trust', () => {
     const parent = path.join(fixture.home, 'Documents');
     mkdirSync(parent);
 
-    const created = await controller.create({ parent, name: 'deck', packageManager: 'npm' });
+    const created = await controller.create({ parent, name: 'deck' });
     expect(created).toEqual({ ok: true });
     expect(prompts()).toEqual([]);
 
-    const again = await controller.create({ parent, name: 'deck', packageManager: 'npm' });
+    const again = await controller.create({ parent, name: 'deck' });
     expect(again.ok).toBe(false);
   });
 });

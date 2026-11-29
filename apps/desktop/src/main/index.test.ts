@@ -113,8 +113,7 @@ vi.mock('electron', async () => {
 });
 vi.mock('./settings', () => ({
   settings: {
-    get: () => ({ telemetry: false, translucent: false, packageManager: null }),
-    packageManager: () => null,
+    get: () => ({ telemetry: false, translucent: false }),
     bounds: () => null,
     setBounds: () => {},
     recent: () => [],
