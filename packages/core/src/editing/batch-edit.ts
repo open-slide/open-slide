@@ -3,21 +3,30 @@ import {
   applySplices,
   type EditOp,
   findElementForEdit,
+  findJsxByStart,
   planEdit,
   type Splice,
 } from './edit-ops.ts';
+import { isStructureOp, pageRootOffset, planStructure, type StructureOp } from './structure-ops.ts';
 
 export type BatchEdit = {
   line?: number;
   column?: number;
-  ops?: EditOp[];
+  // Addresses the page's root JSX instead of a location; `insert-element` only.
+  page?: number;
+  ops?: Array<EditOp | StructureOp>;
   dependsOn?: number;
 };
-export type BatchEditResult = { ok: boolean; error?: string };
+export type BatchEditResult = {
+  ok: boolean;
+  error?: string;
+  created?: { line: number; column: number };
+  jsx?: string;
+};
 
 type TrackedEdit = {
   offset: number | null;
-  ops: EditOp[];
+  ops: Array<EditOp | StructureOp>;
   dependsOn?: number;
   error?: string;
 };
@@ -37,21 +46,53 @@ function rebaseOffset(offset: number, splices: Splice[], target: number): number
   return offset + shift;
 }
 
+function validStructureOp(edit: BatchEdit, op: StructureOp): boolean {
+  if (edit.ops?.length !== 1) return false;
+  if (op.kind === 'insert-element') return typeof op.jsx === 'string';
+  if (edit.page !== undefined) return false;
+  if (op.kind === 'copy-element') return true;
+  return (
+    op.style === undefined ||
+    (typeof op.style === 'object' &&
+      op.style !== null &&
+      Object.entries(op.style).every(
+        ([key, value]) => /^[A-Za-z][A-Za-z0-9]*$/.test(key) && typeof value === 'string',
+      ))
+  );
+}
+
+function locationOf(source: string, offset: number): { line: number; column: number } {
+  const before = source.slice(0, offset);
+  return { line: before.split('\n').length, column: offset - before.lastIndexOf('\n') - 1 };
+}
+
 export function applyEditBatch(
   source: string,
   edits: BatchEdit[],
-): { source: string; results: BatchEditResult[] } {
+): {
+  source: string;
+  results: BatchEditResult[];
+  // The source as it stood before the first element was duplicated or
+  // inserted, so that step alone can be undone.
+  structureBase?: string;
+} {
   const ast = parseSource(source);
   const targets = new Map<number, number>();
   const textTargets = new Map<string, number>();
   const tracked: TrackedEdit[] = edits.map((edit, index) => {
+    const structure = edit?.ops?.find(isStructureOp);
+    const paged = edit?.page !== undefined;
     if (
       !edit ||
-      !Number.isInteger(edit.line) ||
-      (edit.line ?? 0) < 1 ||
+      (paged
+        ? !Number.isInteger(edit.page) ||
+          (edit.page ?? -1) < 0 ||
+          structure?.kind !== 'insert-element'
+        : !Number.isInteger(edit.line) || (edit.line ?? 0) < 1) ||
       !Number.isInteger(edit.column ?? 0) ||
       (edit.column ?? 0) < 0 ||
       !Array.isArray(edit.ops) ||
+      (structure && !validStructureOp(edit, structure)) ||
       (edit.dependsOn !== undefined &&
         (!Number.isInteger(edit.dependsOn) || edit.dependsOn < 0 || edit.dependsOn >= index))
     ) {
@@ -59,29 +100,48 @@ export function applyEditBatch(
     }
     if (!edit.ops.length) return { offset: null, ops: [], dependsOn: edit.dependsOn };
     if (!ast) return { offset: null, ops: edit.ops, error: 'could not parse source' };
+    if (structure) {
+      const offset = paged
+        ? pageRootOffset(ast, edit.page ?? 0)
+        : (findJsxByStart(ast, edit.line ?? 0, edit.column ?? 0)?.start ?? null);
+      return {
+        offset,
+        ops: edit.ops,
+        ...(offset === null
+          ? {
+              error: paged
+                ? 'this page has no container to add elements to'
+                : 'no JSX element at location',
+            }
+          : {}),
+      };
+    }
+    const ops = edit.ops as EditOp[];
     const location = `${edit.line}:${edit.column ?? 0}:`;
-    const textOp = edit.ops.find((op) => 'prevText' in op && op.prevText !== undefined);
+    const textOp = ops.find((op) => 'prevText' in op && op.prevText !== undefined);
     const prevText = textOp && 'prevText' in textOp ? textOp.prevText : undefined;
     const offset =
       (edit.dependsOn === undefined ? undefined : targets.get(edit.dependsOn)) ??
       (prevText === undefined ? undefined : textTargets.get(`${location}${prevText}`)) ??
-      findElementForEdit(ast, edit.line ?? 0, edit.column ?? 0, edit.ops)?.start ??
+      findElementForEdit(ast, edit.line ?? 0, edit.column ?? 0, ops)?.start ??
       null;
     if (offset !== null) {
       targets.set(index, offset);
-      for (const op of edit.ops) {
+      for (const op of ops) {
         if (op.kind === 'set-text') textTargets.set(`${location}${op.value}`, offset);
       }
     }
     return {
       offset,
-      ops: edit.ops,
+      ops,
       dependsOn: edit.dependsOn,
       ...(offset === null ? { error: 'no JSX element at location' } : {}),
     };
   });
   let next = source;
+  let structureBase: string | undefined;
   const results: BatchEditResult[] = [];
+  const created = new Map<number, number | null>();
   for (const edit of tracked) {
     if (edit.dependsOn !== undefined && !results[edit.dependsOn]?.ok) {
       results.push({ ok: false, error: 'an earlier edit for this text failed' });
@@ -99,10 +159,14 @@ export function applyEditBatch(
       results.push({ ok: false, error: 'target was removed by an earlier edit' });
       continue;
     }
-    const before = next.slice(0, edit.offset);
-    const line = before.split('\n').length;
-    const column = edit.offset - before.lastIndexOf('\n') - 1;
-    const plan = planEdit(next, line, column, edit.ops, true);
+    const structure = edit.ops.find(isStructureOp);
+    let plan: ReturnType<typeof planStructure>;
+    if (structure) {
+      plan = planStructure(next, edit.offset, structure);
+    } else {
+      const { line, column } = locationOf(next, edit.offset);
+      plan = planEdit(next, line, column, edit.ops as EditOp[], true);
+    }
     if (!plan.ok) {
       results.push({ ok: false, error: plan.error });
       continue;
@@ -119,8 +183,16 @@ export function applyEditBatch(
     for (const pending of tracked) {
       if (pending.offset !== null) pending.offset = rebaseOffset(pending.offset, splices, target);
     }
+    for (const [index, offset] of created) {
+      if (offset !== null) created.set(index, rebaseOffset(offset, splices, -1));
+    }
+    if (structure && plan.splices.length) structureBase ??= next;
     next = result.source;
-    results.push({ ok: true });
+    if (plan.created !== undefined) created.set(results.length, plan.created);
+    results.push({ ok: true, ...(plan.jsx === undefined ? {} : { jsx: plan.jsx }) });
   }
-  return { source: next, results };
+  for (const [index, offset] of created) {
+    if (offset !== null) results[index].created = locationOf(next, offset);
+  }
+  return { source: next, results, ...(structureBase === undefined ? {} : { structureBase }) };
 }

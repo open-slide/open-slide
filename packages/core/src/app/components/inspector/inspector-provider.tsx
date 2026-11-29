@@ -23,7 +23,15 @@ import {
   type TextEditStep,
 } from '@/lib/inspector/text-edit-timeline';
 import { type AddCommentInput, type SlideComment, useComments } from '@/lib/inspector/use-comments';
-import { type Edit, type EditOp, useEditor } from '@/lib/inspector/use-editor';
+import {
+  type BatchResponse,
+  type Edit,
+  type EditOp,
+  type SourceLocation,
+  type StructureEdit,
+  useEditor,
+} from '@/lib/inspector/use-editor';
+import { useStructureEditor } from '@/lib/inspector/use-structure-editor';
 import { useVisualEditor, type VisualEdit } from '@/lib/inspector/use-visual-editor';
 import { independentTargets } from '@/lib/inspector/visual-dom';
 import { isShortcutControlTarget, isTypingTarget } from '@/lib/keys';
@@ -121,6 +129,8 @@ export type InlineEditTarget = SelectedTarget & {
   // Double-click entry selects the word under the caret; a single-click
   // switch from another editing session just places the caret.
   selectWord?: boolean;
+  // A freshly inserted text box opens with its placeholder selected.
+  selectAll?: boolean;
   // Distinguishes sessions on the same source loc (reused components render
   // several DOM instances of one loc), so each switch remounts the editor.
   session?: number;
@@ -410,6 +420,14 @@ function replayDomTextEdits(el: HTMLElement, snapshot: TextDomSnapshot, steps: T
 
 export type InspectorMode = 'preview' | 'edit' | 'comment';
 
+export type StructureRequest = { edits: StructureEdit[]; dryRun?: boolean };
+export type CreatedOptions = {
+  // The page the elements were created on; defaults to the visible one.
+  pageIndex?: number;
+  edit?: boolean;
+  onReady?: (targets: SelectedTarget[]) => void;
+};
+
 type InspectorCtx = {
   slideId: string;
   pageIndex: number;
@@ -433,6 +451,8 @@ type InspectorCtx = {
   setSelection: (targets: SelectedTarget[]) => void;
   bufferBatch: (edits: VisualEdit[], coalesceKey?: string) => void;
   visual: ReturnType<typeof useVisualEditor>;
+  structure: ReturnType<typeof useStructureEditor>;
+  removeElements: (targets: SelectedTarget[]) => void;
   selected: SelectedTarget | null;
   setSelected: (s: SelectedTarget | null) => void;
   inlineEdit: InlineEditTarget | null;
@@ -475,10 +495,14 @@ export function InspectorProvider({
   pageIndex,
   panelHidden = false,
   onPanelOpen,
+  revision,
   children,
 }: {
   slideId: string;
   pageIndex: number;
+  // Changes whenever the slide module reloads, which is when a written edit
+  // reaches the canvas.
+  revision?: unknown;
   panelHidden?: boolean;
   onPanelOpen?: () => void;
   children: ReactNode;
@@ -534,7 +558,7 @@ export function InspectorProvider({
   );
   const [opsVersion, setOpsVersion] = useState(0);
   const { comments, error, add, update, remove } = useComments(slideId);
-  const { applyEdit, applyEdits } = useEditor(slideId);
+  const { applyEdit, applyBatch, restoreStructure } = useEditor(slideId);
   const history = useHistory();
 
   const pendingRef = useRef<Map<string, Bucket>>(new Map());
@@ -1049,156 +1073,275 @@ export function InspectorProvider({
     removeElements,
   });
 
-  const writeEdits = useCallback(async () => {
-    const buckets = pendingRef.current;
-    commitFailureRef.current = null;
-    if (buckets.size === 0) return;
-    type PendingItem = {
-      bucket: Bucket;
-      seq: number;
-      instanceId?: string;
-      property?: string;
-      edit: Edit;
-      onSuccess: (bucket: Bucket) => void;
-    };
-    const pending: PendingItem[] = [];
-    for (const bucket of buckets.values()) {
-      const { line, column, styleOps, textEdits, attrOps } = bucket;
-      if (bucket.removed) {
-        pending.push({
-          bucket,
-          // Removals go last so edits inside the removed element don't fail
-          // with "target was removed by an earlier edit".
-          seq: Number.MAX_SAFE_INTEGER,
-          edit: { line, column, ops: [{ kind: 'remove-element' }] },
-          onSuccess: (b) => {
-            b.removed = false;
-          },
-        });
-      }
-      for (const [k, op] of styleOps) {
-        pending.push({
-          bucket,
-          seq: op.seq,
-          property: `${slideId}\n${line}:${column}\nstyle:${k}`,
-          edit: {
-            line,
-            column,
-            ops: [{ kind: 'set-style', key: k, value: op.value, prevText: op.prevText }],
-          },
-          onSuccess: (b) => {
-            b.styleOps.delete(k);
-            b.origStyle.delete(k);
-          },
-        });
-      }
-      for (const [attr, op] of attrOps) {
-        pending.push({
-          bucket,
-          seq: op.seq,
-          property: `${slideId}\n${line}:${column}\nattr:${attr}`,
-          edit: {
-            line,
-            column,
-            ops: [
-              {
-                kind: 'set-attr-asset',
-                attr,
-                assetPath: op.assetPath,
-                previewUrl: op.previewUrl,
-              },
-            ],
-          },
-          onSuccess: (b) => {
-            b.attrOps.delete(attr);
-            b.origAttrs.delete(attr);
-          },
-        });
-      }
-      for (const [instanceId, steps] of textEdits) {
-        const target = bucket.textTargets.get(instanceId);
-        for (const step of steps) {
+  const writeEdits = useCallback(
+    async (structure?: StructureRequest): Promise<BatchResponse | null> => {
+      const buckets = pendingRef.current;
+      commitFailureRef.current = null;
+      if (buckets.size === 0 && !structure) return null;
+      const dryRun = structure?.dryRun ?? false;
+      type PendingItem = {
+        bucket: Bucket;
+        seq: number;
+        instanceId?: string;
+        property?: string;
+        edit: Edit;
+        onSuccess: (bucket: Bucket) => void;
+      };
+      const pending: PendingItem[] = [];
+      for (const bucket of buckets.values()) {
+        const { line, column, styleOps, textEdits, attrOps } = bucket;
+        // A dry run reads elements back, including ones a cut is about to remove.
+        if (bucket.removed && !dryRun) {
           pending.push({
             bucket,
-            seq: step.seq,
-            instanceId,
-            edit: {
-              line: target?.line ?? line,
-              column: target?.column ?? column,
-              ops: [step.op],
-            },
+            // Removals go last so edits inside the removed element don't fail
+            // with "target was removed by an earlier edit".
+            seq: Number.MAX_SAFE_INTEGER,
+            edit: { line, column, ops: [{ kind: 'remove-element' }] },
             onSuccess: (b) => {
-              const html = b.origHtmls.get(instanceId);
-              if (html !== undefined) b.origHtmls.set(instanceId, textEditHtml(html, [step]));
-              if (step.op.kind === 'set-text')
-                b.origTexts.set(instanceId, { value: step.op.value });
-              const remaining = (b.textEdits.get(instanceId) ?? []).filter(
-                (item) => item.seq !== step.seq,
-              );
-              if (remaining.length) b.textEdits.set(instanceId, remaining);
-              else b.textEdits.delete(instanceId);
+              b.removed = false;
             },
           });
         }
-      }
-    }
-    const settle = (item: PendingItem) => {
-      item.onSuccess(item.bucket);
-      if (item.property) editLedger.record(item.property, item.seq);
-      if (!bucketIsEmpty(item.bucket)) return;
-      for (const [key, pendingBucket] of pendingRef.current) {
-        if (pendingBucket === item.bucket) pendingRef.current.delete(key);
-      }
-    };
-    const writes = pending.filter((item) => {
-      if (!item.property || !editLedger.superseded(item.property, item.seq)) return true;
-      settle(item);
-      return false;
-    });
-    writes.sort((a, b) => a.seq - b.seq);
-    const lastTextEdit = new Map<string, number>();
-    for (const [index, item] of writes.entries()) {
-      if (!item.instanceId) continue;
-      item.edit.dependsOn = lastTextEdit.get(item.instanceId);
-      lastTextEdit.set(item.instanceId, index);
-    }
-    if (writes.length === 0) {
-      pendingRef.current = new Map();
-      setPendingCount(0);
-      history.clear();
-      return;
-    }
-    setCommitting(true);
-    try {
-      const results = await applyEdits(writes.map((p) => p.edit));
-      const failures: string[] = [];
-      for (let i = 0; i < results.length; i++) {
-        const item = writes[i];
-        const r = results[i];
-        if (r.ok) {
-          settle(item);
-        } else {
-          failures.push(`line ${item.edit.line}: ${r.error ?? 'edit failed'}`);
+        for (const [k, op] of styleOps) {
+          pending.push({
+            bucket,
+            seq: op.seq,
+            property: `${slideId}\n${line}:${column}\nstyle:${k}`,
+            edit: {
+              line,
+              column,
+              ops: [{ kind: 'set-style', key: k, value: op.value, prevText: op.prevText }],
+            },
+            onSuccess: (b) => {
+              b.styleOps.delete(k);
+              b.origStyle.delete(k);
+            },
+          });
+        }
+        for (const [attr, op] of attrOps) {
+          pending.push({
+            bucket,
+            seq: op.seq,
+            property: `${slideId}\n${line}:${column}\nattr:${attr}`,
+            edit: {
+              line,
+              column,
+              ops: [
+                {
+                  kind: 'set-attr-asset',
+                  attr,
+                  assetPath: op.assetPath,
+                  previewUrl: op.previewUrl,
+                },
+              ],
+            },
+            onSuccess: (b) => {
+              b.attrOps.delete(attr);
+              b.origAttrs.delete(attr);
+            },
+          });
+        }
+        for (const [instanceId, steps] of textEdits) {
+          const target = bucket.textTargets.get(instanceId);
+          for (const step of steps) {
+            pending.push({
+              bucket,
+              seq: step.seq,
+              instanceId,
+              edit: {
+                line: target?.line ?? line,
+                column: target?.column ?? column,
+                ops: [step.op],
+              },
+              onSuccess: (b) => {
+                const html = b.origHtmls.get(instanceId);
+                if (html !== undefined) b.origHtmls.set(instanceId, textEditHtml(html, [step]));
+                if (step.op.kind === 'set-text')
+                  b.origTexts.set(instanceId, { value: step.op.value });
+                const remaining = (b.textEdits.get(instanceId) ?? []).filter(
+                  (item) => item.seq !== step.seq,
+                );
+                if (remaining.length) b.textEdits.set(instanceId, remaining);
+                else b.textEdits.delete(instanceId);
+              },
+            });
+          }
         }
       }
-      refreshCount();
-      if (failures.length > 0) {
-        commitFailureRef.current = `${t.inspector.saveFailed} ${failures.join('; ')}`;
-        toast.error(commitFailureRef.current);
+      const settle = (item: PendingItem) => {
+        item.onSuccess(item.bucket);
+        if (item.property) editLedger.record(item.property, item.seq);
+        if (!bucketIsEmpty(item.bucket)) return;
+        for (const [key, pendingBucket] of pendingRef.current) {
+          if (pendingBucket === item.bucket) pendingRef.current.delete(key);
+        }
+      };
+      const writes = pending.filter((item) => {
+        if (!item.property || !editLedger.superseded(item.property, item.seq)) return true;
+        settle(item);
+        return false;
+      });
+      writes.sort((a, b) => a.seq - b.seq);
+      const lastTextEdit = new Map<string, number>();
+      for (const [index, item] of writes.entries()) {
+        if (!item.instanceId) continue;
+        item.edit.dependsOn = lastTextEdit.get(item.instanceId);
+        lastTextEdit.set(item.instanceId, index);
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      commitFailureRef.current = `${t.inspector.saveFailed} ${msg}`;
-      toast.error(commitFailureRef.current);
-      throw err;
-    } finally {
-      setCommitting(false);
-      history.clear();
-    }
-  }, [applyEdits, history, refreshCount, slideId, t]);
+      if (writes.length === 0 && buckets.size > 0 && !dryRun) {
+        pendingRef.current = new Map();
+        setPendingCount(0);
+        history.clear();
+      }
+      const extra = structure?.edits ?? [];
+      if (writes.length + extra.length === 0) return null;
+      let wrote = !dryRun;
+      if (!dryRun) setCommitting(true);
+      try {
+        const response = await applyBatch(
+          [...writes.map((p) => p.edit), ...extra],
+          structure ? { dryRun, atomic: !dryRun } : undefined,
+        );
+        const results = response.results.slice(0, writes.length);
+        const structureResults = { ...response, results: response.results.slice(writes.length) };
+        if (dryRun) return structureResults;
+        if (response.aborted) {
+          wrote = false;
+          const failed = response.results.find((result) => !result.ok);
+          toast.error(`${t.inspector.saveFailed} ${failed?.error ?? ''}`.trim());
+          return structureResults;
+        }
+        const failures: string[] = [];
+        for (let i = 0; i < results.length; i++) {
+          const item = writes[i];
+          const r = results[i];
+          if (r.ok) {
+            settle(item);
+          } else {
+            failures.push(`line ${item.edit.line}: ${r.error ?? 'edit failed'}`);
+          }
+        }
+        refreshCount();
+        if (failures.length > 0) {
+          commitFailureRef.current = `${t.inspector.saveFailed} ${failures.join('; ')}`;
+          toast.error(commitFailureRef.current);
+        }
+        return structureResults;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        commitFailureRef.current = `${t.inspector.saveFailed} ${msg}`;
+        toast.error(commitFailureRef.current);
+        throw err;
+      } finally {
+        if (!dryRun) setCommitting(false);
+        if (wrote) history.clear();
+      }
+    },
+    [applyBatch, history, refreshCount, slideId, t],
+  );
 
   // Two commits in flight would send the same buffered ops twice.
-  const commitEdits = useCallback(() => commitQueue.run(writeEdits), [commitQueue, writeEdits]);
+  const commitEdits = useCallback(async () => {
+    await commitQueue.run(() => writeEdits());
+  }, [commitQueue, writeEdits]);
+
+  const runStructure = useCallback(
+    (request: StructureRequest) => commitQueue.run(() => writeEdits(request)),
+    [commitQueue, writeEdits],
+  );
+
+  // Swaps the whole file, so it waits its turn behind any save and holds the
+  // editor still until it lands.
+  const runRestore = useCallback(
+    (token: string, direction: 'undo' | 'redo') =>
+      commitQueue.run(async () => {
+        if (hasBufferedOps(pendingRef.current)) throw new Error(t.inspector.restoreBlocked);
+        setCommitting(true);
+        try {
+          await restoreStructure(token, direction);
+        } finally {
+          setCommitting(false);
+        }
+      }),
+    [commitQueue, restoreStructure, t],
+  );
+
+  const revisionRef = useRef(revision);
+  const createdRef = useRef<{
+    locs: SourceLocation[];
+    pageIndex: number;
+    seen: unknown;
+    options: CreatedOptions;
+  } | null>(null);
+  const startInlineEditRef = useRef<(target: InlineEditTarget) => void>(() => {});
+
+  const flushCreated = useCallback(() => {
+    const pending = createdRef.current;
+    if (!pending) return;
+    createdRef.current = null;
+    let attempts = 0;
+    const resolve = () => {
+      if (pending.pageIndex !== pageIndexRef.current) return;
+      const layer = document.querySelector(
+        `[data-inspector-root] [${PAGE_LAYER_ATTR}="${pending.pageIndex}"]`,
+      );
+      const targets = pending.locs.flatMap((loc) => {
+        const el = layer?.querySelector<HTMLElement>(
+          `[data-slide-loc="${loc.line}:${loc.column}"]`,
+        );
+        const hit = el && findSlideSource(el, slideId, { hostOnly: true });
+        return hit && hit.anchor === el ? [hit] : [];
+      });
+      if (targets.length < pending.locs.length && ++attempts < 30) {
+        requestAnimationFrame(resolve);
+        return;
+      }
+      if (!targets.length) return;
+      setSelection(targets);
+      if (pending.options.edit && targets.length === 1) {
+        startInlineEditRef.current({ ...targets[0], selectAll: true });
+      }
+      pending.options.onReady?.(targets);
+    };
+    resolve();
+  }, [slideId, setSelection]);
+
+  // Elements a write just created are selected once the reloaded module has
+  // rendered them; until then their locations still name older elements.
+  const selectCreated = useCallback(
+    (locs: SourceLocation[], seen: unknown, options: CreatedOptions = {}) => {
+      createdRef.current = {
+        locs,
+        pageIndex: options.pageIndex ?? pageIndexRef.current,
+        seen,
+        options,
+      };
+      if (revisionRef.current !== seen) flushCreated();
+    },
+    [flushCreated],
+  );
+
+  useEffect(() => {
+    revisionRef.current = revision;
+    if (createdRef.current && createdRef.current.seen !== revision) flushCreated();
+  }, [revision, flushCreated]);
+
+  const structure = useStructureEditor({
+    active,
+    inlineEditing: !!inlineEdit,
+    committing,
+    slideId,
+    pageIndex,
+    selection,
+    setSelection,
+    removeElements,
+    bufferBatch,
+    runStructure,
+    runRestore,
+    selectCreated,
+    revisionRef,
+  });
 
   const cancelEdits = useCallback(() => {
     if (pendingRef.current.size === 0) {
@@ -1457,6 +1600,8 @@ export function InspectorProvider({
     [setSelection],
   );
 
+  startInlineEditRef.current = startInlineEdit;
+
   const stopInlineEdit = useCallback(() => {
     setInlineEdit(null);
     setInlineSelection(null);
@@ -1556,6 +1701,8 @@ export function InspectorProvider({
       setSelection,
       bufferBatch,
       visual,
+      structure,
+      removeElements,
       selected,
       setSelected,
       inlineEdit,
@@ -1598,6 +1745,8 @@ export function InspectorProvider({
       setSelected,
       bufferBatch,
       visual,
+      structure,
+      removeElements,
       selected,
       inlineEdit,
       inlineSelection,

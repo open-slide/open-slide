@@ -4,6 +4,7 @@ import {
   AlignJustify,
   AlignLeft,
   AlignRight,
+  Blend,
   Bold,
   Crop,
   ImageIcon,
@@ -13,6 +14,8 @@ import {
   Paintbrush,
   PencilLine,
   Shapes,
+  SquareDashed,
+  SquareRoundCorner,
   Type,
   UnfoldVertical,
   X,
@@ -62,6 +65,11 @@ type ElementSnapshot = {
   textAlign: 'left' | 'center' | 'right' | 'justify';
   lineHeight: number | null;
   letterSpacing: number;
+  opacity: number;
+  radius: { value: number; unit: 'px' | '%' };
+  borderWidth: number;
+  borderColor: string | null;
+  shadow: ShadowPreset | 'custom';
   text: string | null;
   imageSrc: string | null;
   placeholder: { hint: string; width?: number; height?: number } | null;
@@ -401,6 +409,114 @@ export function InspectorPanel({
                   }
                 />
               </Section>
+              <Section title={t.inspector.appearanceSection}>
+                <div className="flex items-center gap-1.5">
+                  <NumberField
+                    icon={Blend}
+                    label={t.inspector.opacityLabel}
+                    value={snapshot.opacity}
+                    onChange={(n) =>
+                      apply([
+                        {
+                          kind: 'set-style',
+                          key: 'opacity',
+                          value: n >= 100 ? null : String(round2(n / 100)),
+                        },
+                      ])
+                    }
+                    min={0}
+                    max={100}
+                    suffix="%"
+                    className="basis-0 grow"
+                  />
+                  <NumberField
+                    icon={SquareRoundCorner}
+                    label={t.inspector.cornerRadiusLabel}
+                    value={snapshot.radius.value}
+                    onChange={(n) =>
+                      apply([
+                        {
+                          kind: 'set-style',
+                          key: 'borderRadius',
+                          value: n === 0 ? null : `${round2(n)}${snapshot.radius.unit}`,
+                        },
+                      ])
+                    }
+                    min={0}
+                    max={snapshot.radius.unit === '%' ? 50 : 1000}
+                    suffix={snapshot.radius.unit}
+                    className="basis-0 grow"
+                  />
+                </div>
+                <ColorField
+                  label={t.inspector.borderLabel}
+                  value={snapshot.borderColor ?? '#000000'}
+                  dim={!snapshot.borderColor}
+                  onChange={(value) =>
+                    apply([
+                      { kind: 'set-style', key: 'borderStyle', value: 'solid' },
+                      {
+                        kind: 'set-style',
+                        key: 'borderWidth',
+                        value: `${snapshot.borderWidth || DEFAULT_BORDER_WIDTH}px`,
+                      },
+                      { kind: 'set-style', key: 'borderColor', value },
+                    ])
+                  }
+                  onClear={
+                    snapshot.borderColor
+                      ? () =>
+                          apply([
+                            { kind: 'set-style', key: 'borderStyle', value: 'none' },
+                            { kind: 'set-style', key: 'borderWidth', value: null },
+                            { kind: 'set-style', key: 'borderColor', value: null },
+                          ])
+                      : undefined
+                  }
+                />
+                <div className="flex items-center gap-1.5">
+                  <NumberField
+                    icon={SquareDashed}
+                    label={t.inspector.borderWidthLabel}
+                    value={snapshot.borderWidth}
+                    onChange={(n) =>
+                      apply(
+                        n === 0
+                          ? [{ kind: 'set-style', key: 'borderStyle', value: 'none' }]
+                          : [
+                              { kind: 'set-style', key: 'borderStyle', value: 'solid' },
+                              { kind: 'set-style', key: 'borderWidth', value: `${round2(n)}px` },
+                              ...(snapshot.borderColor
+                                ? []
+                                : [
+                                    {
+                                      kind: 'set-style' as const,
+                                      key: 'borderColor',
+                                      value: 'currentColor',
+                                    },
+                                  ]),
+                            ],
+                      )
+                    }
+                    min={0}
+                    max={200}
+                    suffix="px"
+                    className="w-24"
+                  />
+                  <ShadowField
+                    value={snapshot.shadow}
+                    onChange={(preset) =>
+                      apply([
+                        {
+                          kind: 'set-style',
+                          key: textSelected ? 'textShadow' : 'boxShadow',
+                          value: shadowValue(preset, Boolean(textSelected)),
+                        },
+                      ])
+                    }
+                  />
+                </div>
+              </Section>
               {textSelected && (
                 <Section
                   title={t.inspector.contentSection}
@@ -434,6 +550,86 @@ export function InspectorPanel({
         ) : null}
       </PanelShell>
     </Tabs>
+  );
+}
+
+const DEFAULT_BORDER_WIDTH = 2;
+
+const SHADOW_PRESETS = ['none', 'soft', 'medium', 'strong'] as const;
+type ShadowPreset = (typeof SHADOW_PRESETS)[number];
+
+const BOX_SHADOWS: Record<Exclude<ShadowPreset, 'none'>, string> = {
+  soft: '0px 4px 16px rgba(0, 0, 0, 0.12)',
+  medium: '0px 12px 32px rgba(0, 0, 0, 0.2)',
+  strong: '0px 24px 64px rgba(0, 0, 0, 0.35)',
+};
+const TEXT_SHADOWS: Record<Exclude<ShadowPreset, 'none'>, string> = {
+  soft: '0px 2px 6px rgba(0, 0, 0, 0.2)',
+  medium: '0px 4px 12px rgba(0, 0, 0, 0.35)',
+  strong: '0px 8px 24px rgba(0, 0, 0, 0.5)',
+};
+
+function shadowValue(preset: ShadowPreset, text: boolean): string | null {
+  return preset === 'none' ? null : (text ? TEXT_SHADOWS : BOX_SHADOWS)[preset];
+}
+
+// Compared through a probe element so both sides carry the browser's own
+// serialization of the shadow.
+function readShadow(el: HTMLElement, text: boolean): ShadowPreset | 'custom' {
+  const key = text ? 'textShadow' : 'boxShadow';
+  const current = getComputedStyle(el)[key];
+  if (!current || current === 'none') return 'none';
+  const probe = document.createElement('div');
+  document.body.appendChild(probe);
+  try {
+    for (const preset of SHADOW_PRESETS) {
+      const value = shadowValue(preset, text);
+      if (!value) continue;
+      probe.style[key] = value;
+      if (getComputedStyle(probe)[key] === current) return preset;
+    }
+  } finally {
+    probe.remove();
+  }
+  return 'custom';
+}
+
+function ShadowField({
+  value,
+  onChange,
+}: {
+  value: ShadowPreset | 'custom';
+  onChange: (preset: ShadowPreset) => void;
+}) {
+  const { inspector: t } = useLocale();
+  const labels: Record<ShadowPreset | 'custom', string> = {
+    none: t.shadowNone,
+    soft: t.shadowSoft,
+    medium: t.shadowMedium,
+    strong: t.shadowStrong,
+    custom: t.shadowCustom,
+  };
+  return (
+    <Select
+      items={labels}
+      value={value}
+      onValueChange={(next) => {
+        if (next && next !== 'custom') onChange(next as ShadowPreset);
+      }}
+    >
+      <SelectTrigger size="sm" className="min-w-0 flex-1 text-xs" aria-label={t.shadowLabel}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          {SHADOW_PRESETS.map((preset) => (
+            <SelectItem key={preset} value={preset} className="text-xs">
+              {labels[preset]}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -906,8 +1102,19 @@ function readSnapshot(el: HTMLElement): ElementSnapshot {
         }
       : null;
 
+  const borderWidth = cs.borderTopStyle === 'none' ? 0 : round2(parseFloat(cs.borderTopWidth) || 0);
+  const radius = cs.borderTopLeftRadius.split(' ')[0];
+
   return {
     ...readTypography(el),
+    opacity: Math.round((Number.parseFloat(cs.opacity) || 0) * 100),
+    radius: {
+      value: round2(parseFloat(radius) || 0),
+      unit: radius.endsWith('%') ? '%' : 'px',
+    },
+    borderWidth,
+    borderColor: borderWidth > 0 ? rgbToHex(cs.borderTopColor) : null,
+    shadow: readShadow(el, text !== null),
     backgroundColor: opaqueHex(cs.backgroundColor),
     textAlign: normalizeTextAlign(cs.textAlign),
     lineHeight: parseLineHeight(cs.lineHeight, parseFloat(cs.fontSize) || 16),

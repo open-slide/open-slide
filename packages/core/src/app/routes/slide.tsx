@@ -37,8 +37,10 @@ import { AgentPanel } from '@/components/agent/agent-panel';
 import { AgentPresence } from '@/components/agent/agent-presence';
 import { AssetView } from '@/components/asset-view';
 import { HistoryProvider } from '@/components/history-provider';
+import { CanvasContextMenu } from '@/components/inspector/canvas-context-menu';
 import { CommentLayer } from '@/components/inspector/comment-layer';
 import { InlineEditLayer } from '@/components/inspector/inline-text-editor';
+import { InsertToolbar } from '@/components/inspector/insert-toolbar';
 import { InspectOverlay } from '@/components/inspector/inspect-overlay';
 import {
   InspectModeSwitcher,
@@ -122,6 +124,10 @@ import { useSlideModule } from '../lib/use-slide-module';
 const { showSlideUi, showSlideBrowser, allowHtmlDownload } = config.build;
 
 const noop = () => {};
+
+// A page being added has no component until the rewritten module reloads.
+const NEW_PAGE = -1;
+const PendingPage: SlideModule['default'][number] = () => null;
 
 type PagePlan = {
   order: number[];
@@ -320,7 +326,7 @@ export function Slide() {
         const at = indexRef.current;
         const next = plan(before.map((_, i) => i));
         if (!next) return null;
-        const moved = next.order.map((i) => before[i]);
+        const moved = next.order.map((i) => before[i] ?? PendingPage);
         const position = next.order.indexOf(at);
         const nextIndex = position < 0 ? Math.min(at, next.order.length - 1) : position;
         return {
@@ -392,6 +398,26 @@ export function Slide() {
     [slideId, changePages, t.thumbnailRail],
   );
 
+  const addPage = useCallback(
+    async (i: number) => {
+      try {
+        const changed = await changePages((order) => {
+          if (i < 0 || i >= order.length) return null;
+          order.splice(i + 1, 0, NEW_PAGE);
+          return {
+            order,
+            request: `/__slides/${encodeURIComponent(slideId)}/pages/${i}/add`,
+            init: { method: 'POST' },
+          };
+        });
+        if (changed) showPage(i + 1);
+      } catch (err) {
+        toast.error(`${t.thumbnailRail.toastAddFailed}: ${String((err as Error).message ?? err)}`);
+      }
+    },
+    [slideId, changePages, showPage, t.thumbnailRail],
+  );
+
   const deletePage = useCallback(
     async (i: number) => {
       try {
@@ -418,11 +444,12 @@ export function Slide() {
     () =>
       import.meta.env.DEV
         ? {
+            onAdd: addPage,
             onDuplicate: duplicatePage,
             onDelete: deletePage,
           }
         : undefined,
-    [duplicatePage, deletePage],
+    [addPage, duplicatePage, deletePage],
   );
 
   useEffect(() => {
@@ -740,6 +767,7 @@ export function Slide() {
       <InspectorProvider
         slideId={slideId}
         pageIndex={index}
+        revision={pages}
         panelHidden={designOpen || agentOpen}
         onPanelOpen={() => {
           setDesignOpen(false);
@@ -782,6 +810,7 @@ export function Slide() {
                   </TabsList>
                 </Tabs>
               )}
+              {view === 'slides' && !compactToolbar && <InsertToolbar />}
             </div>
 
             <div className="col-span-3 row-start-2 flex min-w-0 justify-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
@@ -988,35 +1017,37 @@ export function Slide() {
                     moduleTransition={slide.transition}
                     onOverview={() => setOverviewOpen(true)}
                   />
-                  <main
-                    ref={slideViewportRef}
-                    data-inspector-root
-                    data-slide-id={slideId}
-                    data-agent-provider={agentActivity?.provider}
-                    className="relative min-h-0 min-w-0 flex-1 bg-background p-2 md:mx-2 md:mb-2 md:rounded-[10px] md:p-10 md:shadow-edge md:ring-1 md:ring-foreground/[0.06]"
-                  >
-                    <SlideViewportNavigation
-                      targetRef={slideViewportRef}
-                      onPrev={() => goTo(index - 1)}
-                      onNext={() => goTo(index + 1)}
-                      canPrev={index > 0}
-                      canNext={index < pageCount - 1}
-                    />
-                    <SlideCanvas design={slide.design}>
-                      <SlideTransitionLayer
-                        pages={pages}
-                        index={index}
-                        total={pageCount}
-                        moduleTransition={slide.transition}
-                        disabled={prefersReducedMotion}
+                  <CanvasContextMenu>
+                    <main
+                      ref={slideViewportRef}
+                      data-inspector-root
+                      data-slide-id={slideId}
+                      data-agent-provider={agentActivity?.provider}
+                      className="relative min-h-0 min-w-0 flex-1 bg-background p-2 md:mx-2 md:mb-2 md:rounded-[10px] md:p-10 md:shadow-edge md:ring-1 md:ring-foreground/[0.06]"
+                    >
+                      <SlideViewportNavigation
+                        targetRef={slideViewportRef}
+                        onPrev={() => goTo(index - 1)}
+                        onNext={() => goTo(index + 1)}
+                        canPrev={index > 0}
+                        canNext={index < pageCount - 1}
                       />
-                    </SlideCanvas>
-                    <InspectOverlay />
-                    <InlineEditLayer />
-                    <SaveBar />
-                    {import.meta.env.DEV && <CommentLayer />}
-                    {agentActivity && <AgentPresence activity={agentActivity} revision={pages} />}
-                  </main>
+                      <SlideCanvas design={slide.design}>
+                        <SlideTransitionLayer
+                          pages={pages}
+                          index={index}
+                          total={pageCount}
+                          moduleTransition={slide.transition}
+                          disabled={prefersReducedMotion}
+                        />
+                      </SlideCanvas>
+                      <InspectOverlay />
+                      <InlineEditLayer />
+                      <SaveBar />
+                      {import.meta.env.DEV && <CommentLayer />}
+                      {agentActivity && <AgentPresence activity={agentActivity} revision={pages} />}
+                    </main>
+                  </CanvasContextMenu>
                   {/* Mobile-only horizontal rail. Sits below the canvas and
                     pads its bottom for the iOS home indicator / Safari URL bar. */}
                   <div

@@ -137,10 +137,10 @@ export default [Only] satisfies Page[];
     const before = await geometry(headline);
     expect(before.scale).toBeLessThan(1);
 
-    await page.keyboard.down('Alt');
+    await page.keyboard.down('Meta');
     await startDrag(page, headline, 37, 29);
     await page.mouse.up();
-    await page.keyboard.up('Alt');
+    await page.keyboard.up('Meta');
     const expected = {
       x: before.x + 37 / before.scale,
       y: before.y + 29 / before.scale,
@@ -206,7 +206,7 @@ export default [Only] satisfies Page[];
         .toBeLessThan(1.5);
     };
 
-    await page.keyboard.down('Alt');
+    await page.keyboard.down('Meta');
     await startDrag(page, headline, 10, 10);
     await expectFrame();
     // Continue after the initial 420 ms animation-tracking window has ended.
@@ -224,7 +224,7 @@ export default [Only] satisfies Page[];
     }
     await page.keyboard.press('Escape');
     await page.mouse.up();
-    await page.keyboard.up('Alt');
+    await page.keyboard.up('Meta');
     await expectGeometry(headline, before);
     await expectFrame();
     await subscriptions.dispose();
@@ -327,10 +327,10 @@ export default [Only] satisfies Page[];
     const beforeFirst = await geometry(first);
     const beforeSecond = await geometry(second);
     await page.keyboard.down('Shift');
-    await page.keyboard.down('Alt');
+    await page.keyboard.down('Meta');
     await startDrag(page, first, 30, 10);
     await page.mouse.up();
-    await page.keyboard.up('Alt');
+    await page.keyboard.up('Meta');
     await page.keyboard.up('Shift');
     await expectGeometry(first, {
       x: beforeFirst.x + 30 / beforeFirst.scale,
@@ -342,10 +342,10 @@ export default [Only] satisfies Page[];
 
     await second.click({ modifiers: ['Shift'] });
     await page.keyboard.down('Shift');
-    await page.keyboard.down('Alt');
+    await page.keyboard.down('Meta');
     await startDrag(page, first, 10, 30);
     await page.mouse.up();
-    await page.keyboard.up('Alt');
+    await page.keyboard.up('Meta');
     await page.keyboard.up('Shift');
     await expectGeometry(first, { x: beforeFirst.x, y: beforeFirst.y + 30 / beforeFirst.scale });
     await expectGeometry(second, {
@@ -369,10 +369,10 @@ export default [Only] satisfies Page[];
     const before = await geometry(headline);
     const handle = page.locator('[data-resize-handle="se"]');
     await expect(handle).toBeVisible();
-    await page.keyboard.down('Alt');
+    await page.keyboard.down('Meta');
     await startDrag(page, handle, -80 * before.scale, 50 * before.scale);
     await page.mouse.up();
-    await page.keyboard.up('Alt');
+    await page.keyboard.up('Meta');
     await expectGeometry(headline, {
       x: before.x,
       y: before.y,
@@ -467,10 +467,10 @@ export default [Only] satisfies Page[];
     const beforeFirst = await geometry(first);
     const beforeSecond = await geometry(second);
     const beforeThird = await geometry(third);
-    await page.keyboard.down('Alt');
+    await page.keyboard.down('Meta');
     await startDrag(page, first, 31, 23);
     await page.mouse.up();
-    await page.keyboard.up('Alt');
+    await page.keyboard.up('Meta');
     await expectGeometry(first, {
       x: beforeFirst.x + 31 / beforeFirst.scale,
       y: beforeFirst.y + 23 / beforeFirst.scale,
@@ -865,10 +865,10 @@ export default [Only] satisfies Page[];
     );
     const parentTransform = await parent.evaluate((element) => getComputedStyle(element).transform);
     await expect(child).toHaveCSS('translate', '20% 15%');
-    await page.keyboard.down('Alt');
+    await page.keyboard.down('Meta');
     await startDrag(page, child, 37, 23);
     await page.mouse.up();
-    await page.keyboard.up('Alt');
+    await page.keyboard.up('Meta');
     await expectGeometry(child, {
       x: before.x + 37 / before.scale,
       y: before.y + 23 / before.scale,

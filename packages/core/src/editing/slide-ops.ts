@@ -572,6 +572,25 @@ export function duplicateNotesElementInSource(source: string, index: number): st
   return rebuildNotesArray(source, arrayStart, arrayEnd, next);
 }
 
+/**
+ * Open an empty slot at `index` so the `notes` export stays index-aligned with
+ * `export default [...]` after a page is inserted there. Returns the original
+ * source when no `notes` export exists or the slot falls past the recorded
+ * notes, or `null` if the shape is too surprising.
+ */
+export function insertNotesElementInSource(source: string, index: number): string | null {
+  if (!Number.isInteger(index) || index < 0) return null;
+  const found = findNotesArray(source);
+  if (found === 'invalid') return null;
+  if (found === null) return source;
+
+  const { arrayStart, arrayEnd, elementTexts } = found;
+  if (index >= elementTexts.length) return source;
+  const next = elementTexts.slice();
+  next.splice(index, 0, 'undefined');
+  return rebuildNotesArray(source, arrayStart, arrayEnd, next);
+}
+
 function rebuildNotesArray(
   source: string,
   arrayStart: number,
