@@ -74,7 +74,10 @@ const WINDOW_SHOW_TIMEOUT_MS = 2000;
 
 let window: BrowserWindow | null = null;
 let tabs: TabManager | null = null;
-const intro = new IntroWindow({ main: () => window, onChange: broadcast });
+const intro = new IntroWindow({
+  main: () => (quitGate.leaving ? null : window),
+  onChange: broadcast,
+});
 
 async function childEnv(read = shellEnv): Promise<NodeJS.ProcessEnv> {
   const env = await read();
@@ -167,6 +170,7 @@ async function ensureMainWindow(): Promise<BrowserWindow> {
     await whenShown(created);
     return created;
   }
+  if (quitGate.leaving) return window;
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
@@ -240,14 +244,15 @@ const workspaces = new WorkspaceController({
   onChange: broadcast,
 });
 
-function blockInputWhileQuitting() {
-  for (const win of BrowserWindow.getAllWindows()) win.setEnabled(false);
+// Stopping the server flips the shell back to its loading screen, so the windows go before cleanup does.
+function hideWindowsWhileQuitting() {
+  for (const win of BrowserWindow.getAllWindows()) win.hide();
 }
 
 const quitGate = new QuitGate({
   confirm: async () => (await tabs?.confirmLeave('quit')) ?? true,
   cleanup: async () => {
-    blockInputWhileQuitting();
+    hideWindowsWhileQuitting();
     workspaces.persistSession();
     settings.flush();
     logins.cancelAll();
@@ -306,7 +311,7 @@ function createWindow(): BrowserWindow {
   win.on('enter-full-screen', broadcast);
   win.on('leave-full-screen', broadcast);
   win.once('ready-to-show', () => {
-    if (!intro.window) win.show();
+    if (!intro.window && !quitGate.leaving) win.show();
   });
   let closeConfirmed = false;
   win.on('close', (e) => {
