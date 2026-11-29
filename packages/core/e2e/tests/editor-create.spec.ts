@@ -218,8 +218,13 @@ test.describe('creating content without an agent', () => {
     const { first } = await open(page, request, 'create-appearance');
     await first.click();
     const panel = page.locator('aside[data-inspector-ui]');
-    await panel.getByLabel('Opacity').fill('50');
-    await panel.getByLabel('Border width').fill('4');
+    const opacity = panel.getByLabel('Opacity', { exact: true });
+    await opacity.fill('50');
+    await opacity.press('Enter');
+    await panel.getByRole('button', { name: 'Add Border', exact: true }).click();
+    const borderWidth = panel.getByLabel('Border width', { exact: true });
+    await borderWidth.fill('4');
+    await borderWidth.press('Enter');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await pollSource(
       'create-appearance',

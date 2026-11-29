@@ -211,7 +211,7 @@ export function useVisualEditor({
   );
 
   const setFrame = useCallback(
-    (patch: FramePatch) => {
+    (patch: FramePatch, coalesceKey?: string) => {
       if (
         !Object.keys(patch).length ||
         Object.values(patch).some((value) => !Number.isFinite(value)) ||
@@ -233,6 +233,7 @@ export function useVisualEditor({
             x: (patch.x ?? bounds.x) - bounds.x,
             y: (patch.y ?? bounds.y) - bounds.y,
           })),
+          coalesceKey,
         );
       } else {
         const snapshot = snapshots[0];
@@ -258,7 +259,7 @@ export function useVisualEditor({
               : [];
         if (patch.rotation !== undefined) ops.push(styleOp('rotate', `${patch.rotation}deg`));
         restoreTransform(snapshot);
-        bufferBatch([{ ...snapshot.target, ops }]);
+        bufferBatch([{ ...snapshot.target, ops }], coalesceKey);
       }
     },
     [selection, move, bufferBatch, committing],

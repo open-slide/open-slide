@@ -428,7 +428,6 @@ export default [Only] satisfies Page[];
     const headline = await openEditable(page, request, 'visual-position');
     const before = await geometry(headline);
     const panel = page.locator('aside[data-inspector-ui]');
-    await panel.getByRole('tab', { name: 'Arrange', exact: true }).click();
     const horizontal = panel.getByLabel('Horizontal position', { exact: true });
     const vertical = panel.getByLabel('Vertical position', { exact: true });
     await horizontal.fill('230');
@@ -527,7 +526,6 @@ export default [Only] satisfies Page[];
     const { first, second, third } = await openBlocks(page, request, 'visual-distribute');
     await first.click();
     const panel = page.locator('aside[data-inspector-ui]');
-    await panel.getByRole('tab', { name: 'Arrange', exact: true }).click();
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.keyboard.press('ControlOrMeta+a');
     await expect(
@@ -552,7 +550,6 @@ export default [Only] satisfies Page[];
     const { first } = await openBlocks(page, request, 'visual-layers', true);
     await first.click({ position: { x: 10, y: 10 } });
     const panel = page.locator('aside[data-inspector-ui]');
-    await panel.getByRole('tab', { name: 'Arrange', exact: true }).click();
     const topmost = async () => {
       const box = await first.boundingBox();
       if (!box) throw new Error('Layer target has no bounding box');
@@ -605,7 +602,6 @@ export default [Only] satisfies Page[];
     const before = await Promise.all([first, second, child, other].map(geometry));
     const secondStyle = await second.getAttribute('style');
     const panel = page.locator('aside[data-inspector-ui]');
-    await panel.getByRole('tab', { name: 'Arrange', exact: true }).click();
     await panel.getByRole('button', { name: 'Bring to front', exact: true }).click();
     const expectUnmoved = async () => {
       for (const [index, element] of [first, second, child, other].entries()) {
@@ -662,7 +658,6 @@ export default [Only] satisfies Page[];
     const source = await readSlideSource(slideId);
     const original = await container.getAttribute('style');
     const panel = page.locator('aside[data-inspector-ui]');
-    await panel.getByRole('tab', { name: 'Arrange', exact: true }).click();
     await panel.getByRole('button', { name: 'Bring to front', exact: true }).click();
     await expect(
       page.getByText(
@@ -706,13 +701,9 @@ export default [Only] satisfies Page[];
     );
     await page.mouse.up();
     await page.keyboard.up('Shift');
-    await page
-      .locator('aside[data-inspector-ui]')
-      .getByRole('tab', { name: 'Arrange', exact: true })
-      .click();
     await expect(
       page.locator('aside[data-inspector-ui]').getByLabel('Rotation', { exact: true }),
-    ).toHaveValue('45');
+    ).toHaveValue('45°');
     const rotatedSize = (before.width + before.height) / Math.sqrt(2);
     await expectGeometry(headline, {
       x: before.x + (before.width - rotatedSize) / 2,

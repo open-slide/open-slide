@@ -97,10 +97,7 @@ test.describe('editor interaction flow', () => {
 
     await headline.click();
     await expect(headline).not.toHaveAttribute('contenteditable', 'true');
-    await expect(panel.getByRole('tab', { name: 'Text', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(panel.getByRole('heading', { name: 'Text', exact: true })).toBeVisible();
     await expectSameBox(canvas, original);
     await body.click();
     await expectSameBox(canvas, original);
@@ -126,10 +123,7 @@ test.describe('editor interaction flow', () => {
     await page.keyboard.press('Escape');
     await expect(headline).not.toHaveAttribute('contenteditable', 'true');
     await expect(page.locator('[data-selection-frame]')).toHaveCount(1);
-    await expect(panel.getByRole('tab', { name: 'Text', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(panel.getByRole('heading', { name: 'Text', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-selection-frame]')).toHaveCount(0);
     await expect(pagePanel(page)).toBeVisible();
@@ -435,10 +429,7 @@ test.describe('editor interaction flow', () => {
     await page.getByTitle('Format', { exact: true }).click();
     await expect(panel).toBeVisible();
     await expect(design).toHaveCount(0);
-    await expect(panel.getByRole('tab', { name: 'Text', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(panel.getByRole('heading', { name: 'Text', exact: true })).toBeVisible();
   });
 
   test('keyboard activation of sidebar controls does not present or navigate the slide', async ({

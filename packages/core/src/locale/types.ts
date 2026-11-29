@@ -228,7 +228,11 @@ export type Locale = {
     sourceSection: string;
     rotateHandle: string;
     resizeHandle: string;
-    arrangeSection: string;
+    layoutSection: string;
+    constrainProportions: string;
+    fillSection: string;
+    addProperty: string;
+    removeProperty: string;
     pageLabel: string;
     pageBackground: string;
     pageBackgroundTheme: string;
@@ -307,7 +311,6 @@ export type Locale = {
     agentNotWatchingTooltip: string;
     contentSection: string;
     typographySection: string;
-    colorSection: string;
     textColor: string;
     backgroundColor: string;
     imageSection: string;

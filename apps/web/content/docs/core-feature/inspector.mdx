@@ -64,10 +64,16 @@ use slide pixels, so the same movement works at any canvas zoom.
 Rotated elements scale proportionally when their width and height cannot be
 adjusted independently without distorting the shape.
 
-The **Arrange** tab provides exact position, size, and rotation inputs,
-plus alignment and layer controls:
+The top of the Format panel provides exact position, size, and rotation
+inputs, plus alignment and layer controls:
 
-![Open-slide Arrange tab showing position, size, rotation, align, and layer controls for a selected headline](/assets/screenshots/inspector-arrange.webp)
+![Open-slide Format panel showing position, size, rotation, align, and layer controls for a selected headline](/assets/screenshots/inspector-arrange.webp)
+
+Number fields work the way they do in a design tool. Drag a field's label to
+scrub its value, or press the arrow keys to step it; hold `Shift` for steps
+of 10. Type arithmetic such as `1920/3` or `240+16` and press `Enter` to
+apply it; `Escape` restores the previous value. Turn on **Constrain
+proportions** next to the width and height to resize both together.
 
 - **Align** — align left, center, right, top, middle, or bottom. Choose the
   slide or the combined selection as the reference.
@@ -123,10 +129,11 @@ content prevents this, select a positioned parent container to change layers.
 
 ## Format text and images
 
-The Format panel shows controls for the selected object. Use the **Text** tab
-for typography, text colour, and paragraph alignment; the **Image** tab for
-replacement and cropping; and **Style** for a shape's appearance. Switch to
-**Arrange** for geometry, alignment, and layers.
+The Format panel lists every control for the selected object in one column:
+position and layout first, then appearance, then **Typography** and
+**Content** for text or **Image** for replacement and cropping. **Fill**,
+**Border**, and **Shadow** follow; click a section's **+** to add one and
+the **−** beside it to remove it. Colours take a hex value and an opacity.
 
 Select a word or phrase directly on the canvas, then change its size, weight,
 style, or colour in the panel. The selection stays active so you can continue

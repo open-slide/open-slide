@@ -1,6 +1,12 @@
-import { MousePointer2 } from 'lucide-react';
+import { MousePointer2, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { ColorField, Field } from '@/components/panel/panel-fields';
+import {
+  ColorInput,
+  Field,
+  IconAction,
+  PropertyRow,
+  Section,
+} from '@/components/panel/panel-fields';
 import { isTransparent, opaqueHex } from '@/lib/inspector/color';
 import { findSlideSource, jsxOwnerType } from '@/lib/inspector/fiber';
 import { readCanvas, readFrame } from '@/lib/inspector/visual-dom';
@@ -56,39 +62,45 @@ export function PagePanel({ page }: { page: PageInfo }) {
 
   return (
     <div data-page-panel className="flex min-h-full flex-col">
-      <div className="px-3.5 pt-3.5 pb-1 text-[12px] font-medium">
-        {format(t.inspector.pageLabel, { page: page.index + 1, total: page.total })}
-      </div>
-      <div className="flex flex-col gap-3 px-3.5 py-4">
-        <div className="flex flex-col gap-1">
+      <Section title={t.inspector.pageBackground}>
+        <PropertyRow>
           {state?.target && state.source !== 'complex' ? (
-            <ColorField
-              label={t.inspector.pageBackground}
-              value={state.color ?? '#ffffff'}
-              dim={!state.color}
-              onChange={setBackground}
-              onClear={page.themed && state.inline ? () => setBackground(null) : undefined}
-            />
-          ) : (
-            <Field label={t.inspector.pageBackground}>
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-[5px] border border-border bg-background">
-                <span
-                  className="size-4 rounded-[3px] ring-1 ring-foreground/10 ring-inset"
-                  style={{
-                    backgroundColor: state?.color ?? 'transparent',
-                    backgroundImage: state?.preview ?? undefined,
-                  }}
+            <>
+              <ColorInput
+                label={t.inspector.pageBackground}
+                value={state.color ?? '#ffffff'}
+                dim={!state.color}
+                onChange={(hex) => setBackground(hex)}
+                className="col-span-2"
+              />
+              {page.themed && state.inline && (
+                <IconAction
+                  label={t.inspector.clearAria}
+                  icon={X}
+                  onClick={() => setBackground(null)}
                 />
-              </span>
-              {!state?.preview && (
-                <span className="nums font-mono text-[11px] text-foreground/80 uppercase">
-                  {state?.color ?? '—'}
-                </span>
               )}
-            </Field>
+            </>
+          ) : (
+            <div className="col-span-2 flex h-7 min-w-0 items-center gap-2 rounded-[5px] bg-foreground/[0.05] px-1.5">
+              <span
+                className="size-4 shrink-0 rounded-[3px] ring-1 ring-foreground/15 ring-inset"
+                style={{
+                  backgroundColor: state?.color ?? 'transparent',
+                  backgroundImage: state?.preview ?? undefined,
+                }}
+              />
+              <span className="nums truncate font-mono text-[11px] text-muted-foreground uppercase">
+                {state?.preview ? backgroundCaption : (state?.color?.slice(1) ?? '—')}
+              </span>
+            </div>
           )}
-          {backgroundCaption && <Caption>{backgroundCaption}</Caption>}
-        </div>
+        </PropertyRow>
+        {backgroundCaption && !state?.preview && (
+          <p className="text-[11px] text-muted-foreground">{backgroundCaption}</p>
+        )}
+      </Section>
+      <div className="flex flex-col gap-2.5 border-t border-hairline px-4 py-3.5">
         <div className="flex flex-col gap-1">
           <Field label={t.inspector.pageTransition}>
             <span className="truncate text-[12px]">
@@ -116,7 +128,7 @@ export function PagePanel({ page }: { page: PageInfo }) {
           </span>
         </Field>
       </div>
-      <p className="mt-auto flex items-start gap-2 border-t border-hairline px-3.5 py-3 text-[11px] leading-relaxed text-muted-foreground">
+      <p className="mt-auto flex items-start gap-2 border-t border-hairline px-4 py-3 text-[11px] leading-relaxed text-muted-foreground">
         <MousePointer2 aria-hidden className="mt-0.5 size-3 shrink-0" />
         {t.inspector.emptySelectionHint}
       </p>
