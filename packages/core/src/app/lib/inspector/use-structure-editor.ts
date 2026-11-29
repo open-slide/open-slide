@@ -92,13 +92,10 @@ export function useStructureEditor({
 
   const restore = useCallback(
     (token: string, direction: 'undo' | 'redo') =>
-      runRestore(token, direction).then(
-        () => true,
-        (error: unknown) => {
-          toast.error(error instanceof Error ? error.message : String(error));
-          return false;
-        },
-      ),
+      runRestore(token, direction).catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : String(error));
+        throw error;
+      }),
     [runRestore],
   );
 
@@ -119,13 +116,11 @@ export function useStructureEditor({
             pageIndex,
             undo: () => {
               setSelection([]);
-              void restore(token, 'undo');
+              return restore(token, 'undo');
             },
             redo: () => {
               const before = revisionRef.current;
-              void restore(token, 'redo').then((ok) => {
-                if (ok) selectCreated(locs, before, { pageIndex });
-              });
+              return restore(token, 'redo').then(() => selectCreated(locs, before, { pageIndex }));
             },
           });
         }
@@ -171,10 +166,15 @@ export function useStructureEditor({
   // Copies land beside their originals. A free-floating copy is shifted by
   // `delta`; one that the page's layout positions takes the next slot in that
   // layout, unless `exact` asks for it to be moved to the shifted spot too.
+  // `snapshots` clones copied JSX in place of an original's current source.
   const duplicate = useCallback(
     async (
       targets: SelectedTarget[] = selection,
-      { delta, exact = false }: { delta?: Point; exact?: boolean } = {},
+      {
+        delta,
+        exact = false,
+        snapshots,
+      }: { delta?: Point; exact?: boolean; snapshots?: Map<HTMLElement, string> } = {},
     ) => {
       const canvas = readCanvas();
       const chosen = duplicable(targets);
@@ -188,10 +188,17 @@ export function useStructureEditor({
         const style = floating
           ? translateOf(moveOps(captureTransform(target, canvas), shift, canvas))
           : undefined;
+        const jsx = snapshots?.get(target.anchor);
         return {
           line: target.line,
           column: target.column,
-          ops: [{ kind: 'duplicate-element', ...(style ? { style } : {}) }],
+          ops: [
+            {
+              kind: 'duplicate-element',
+              ...(style ? { style } : {}),
+              ...(jsx === undefined ? {} : { jsx }),
+            },
+          ],
         };
       });
       await run(edits, {
@@ -216,8 +223,8 @@ export function useStructureEditor({
     [selection, duplicable, run, bufferBatch],
   );
 
-  const copy = useCallback(
-    (targets: SelectedTarget[] = selection): string | null => {
+  const capture = useCallback(
+    (targets: SelectedTarget[]): Clipboard | null => {
       const chosen = duplicable(targets);
       if (!chosen) return null;
       const id = `clip-${++clipboardSeq}-${Date.now()}`;
@@ -236,7 +243,7 @@ export function useStructureEditor({
         }
         return results.map((result) => result.jsx ?? '');
       });
-      clipboard = {
+      const clip = {
         id,
         slideId,
         pageIndex,
@@ -244,23 +251,33 @@ export function useStructureEditor({
         origins: chosen.map((target) => target.anchor),
         pastes: 0,
       };
+      clipboard = clip;
       setHasClipboard(true);
       items.catch((error: unknown) => {
         if (clipboard?.id === id) clipboard = null;
         toast.error(error instanceof Error ? error.message : String(error));
       });
-      return id;
+      return clip;
     },
-    [selection, duplicable, runStructure, slideId, pageIndex, t.inspector.copyFailed],
+    [duplicable, runStructure, slideId, pageIndex, t.inspector.copyFailed],
+  );
+
+  const copy = useCallback(
+    (targets: SelectedTarget[] = selection): string | null => capture(targets)?.id ?? null,
+    [selection, capture],
   );
 
   const cut = useCallback(
     (targets: SelectedTarget[] = selection): string | null => {
-      const id = copy(targets);
-      if (id) removeElements(targets);
-      return id;
+      const clip = capture(targets);
+      if (!clip) return null;
+      clip.items.then(
+        () => removeElements(targets),
+        () => {},
+      );
+      return clip.id;
     },
-    [selection, copy, removeElements],
+    [selection, capture, removeElements],
   );
 
   const paste = useCallback(async () => {
@@ -279,7 +296,8 @@ export function useStructureEditor({
     ) {
       clip.pastes += 1;
       const offset = PASTE_OFFSET * clip.pastes;
-      await duplicate(origins, { delta: { x: offset, y: offset } });
+      const snapshots = new Map(clip.origins.map((anchor, index) => [anchor, items[index]]));
+      await duplicate(origins, { delta: { x: offset, y: offset }, snapshots });
       return;
     }
     await run(items.map((jsx) => ({ page: pageIndex, ops: [{ kind: 'insert-element', jsx }] })));

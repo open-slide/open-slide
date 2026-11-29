@@ -9,7 +9,8 @@ import {
 } from './edit-ops.ts';
 
 export type StructureOp =
-  | { kind: 'duplicate-element'; style?: Record<string, string> }
+  // `jsx` clones a copied snapshot beside the element instead of its current source.
+  | { kind: 'duplicate-element'; style?: Record<string, string>; jsx?: string }
   | { kind: 'insert-element'; jsx: string; assetPath?: string }
   | { kind: 'copy-element' };
 
@@ -100,6 +101,23 @@ const VALUE_GLOBALS = new Set([
   'clearInterval',
 ]);
 
+const VOID_ELEMENTS = new Set([
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'param',
+  'source',
+  'track',
+  'wbr',
+]);
+
 function patternNames(pattern: t.Node | null | undefined, out: Set<string>): void {
   if (!pattern) return;
   if (t.isIdentifier(pattern)) out.add(pattern.name);
@@ -113,16 +131,53 @@ function patternNames(pattern: t.Node | null | undefined, out: Set<string>): voi
   else if (t.isRestElement(pattern)) patternNames(pattern.argument, out);
 }
 
-// Names a snippet reads from outside itself. Bindings made anywhere inside it
-// count as bound throughout, which is looser than real scoping but never
-// reports a name the snippet declares.
+function declareStatements(statements: t.Node[], scope: Set<string>): void {
+  for (const statement of statements) {
+    if (t.isVariableDeclaration(statement)) {
+      for (const declarator of statement.declarations) patternNames(declarator.id, scope);
+    } else if (
+      (t.isFunctionDeclaration(statement) || t.isClassDeclaration(statement)) &&
+      statement.id
+    ) {
+      scope.add(statement.id.name);
+    }
+  }
+}
+
+// The bindings a node introduces for its own subtree. `var` is treated as
+// block-scoped, which can only report a name as free, never hide one.
+function ownScope(n: t.Node): Set<string> | null {
+  const scope = new Set<string>();
+  if (t.isFunction(n)) {
+    for (const param of n.params) patternNames(param, scope);
+    if (t.isFunctionExpression(n) && n.id) scope.add(n.id.name);
+  } else if (t.isBlockStatement(n) || t.isProgram(n)) {
+    declareStatements(n.body, scope);
+  } else if (t.isSwitchStatement(n)) {
+    for (const branch of n.cases) declareStatements(branch.consequent, scope);
+  } else if (t.isForStatement(n) || t.isForInStatement(n) || t.isForOfStatement(n)) {
+    const head = t.isForStatement(n) ? n.init : n.left;
+    if (t.isVariableDeclaration(head)) declareStatements([head], scope);
+  } else if (t.isCatchClause(n)) {
+    patternNames(n.param, scope);
+  } else if (t.isClassExpression(n) && n.id) {
+    scope.add(n.id.name);
+  } else {
+    return null;
+  }
+  return scope;
+}
+
+// Names a snippet reads from outside itself, each resolved in its own scope.
 export function freeIdentifiers(root: t.Node): Set<string> {
-  const used = new Set<string>();
-  const bound = new Set<string>();
-  const visit = (node: unknown, parent: t.Node | null, key: string): void => {
+  const free = new Set<string>();
+  const read = (name: string, scopes: Set<string>[]) => {
+    if (!scopes.some((scope) => scope.has(name))) free.add(name);
+  };
+  const visit = (node: unknown, parent: t.Node | null, key: string, scopes: Set<string>[]) => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
-      for (const child of node) visit(child, parent, key);
+      for (const child of node) visit(child, parent, key, scopes);
       return;
     }
     const n = node as t.Node;
@@ -133,7 +188,7 @@ export function freeIdentifiers(root: t.Node): Set<string> {
       t.isTSNonNullExpression(n) ||
       t.isTSTypeAssertion(n)
     ) {
-      visit(n.expression, n, 'expression');
+      visit(n.expression, n, 'expression', scopes);
       return;
     }
     if (n.type.startsWith('TS')) return;
@@ -143,33 +198,31 @@ export function freeIdentifiers(root: t.Node): Set<string> {
         key === 'property' &&
         !parent.computed;
       const objectKey =
-        (t.isObjectProperty(parent) || t.isObjectMethod(parent)) &&
+        (t.isObjectProperty(parent) ||
+          t.isObjectMethod(parent) ||
+          t.isClassMethod(parent) ||
+          t.isClassProperty(parent)) &&
         key === 'key' &&
         !parent.computed;
-      if (!property && !objectKey && key !== 'label') used.add(n.name);
+      if (!property && !objectKey && key !== 'label') read(n.name, scopes);
       return;
     }
     if (t.isJSXIdentifier(n)) {
       const tagName =
         (t.isJSXOpeningElement(parent) || t.isJSXClosingElement(parent)) && key === 'name';
       const memberRoot = t.isJSXMemberExpression(parent) && key === 'object';
-      if ((tagName && /^[A-Z_$]/.test(n.name)) || memberRoot) used.add(n.name);
+      if ((tagName && /^[A-Z_$]/.test(n.name)) || memberRoot) read(n.name, scopes);
       return;
     }
-    if (t.isFunction(n)) {
-      for (const param of n.params) patternNames(param, bound);
-      if ((t.isFunctionExpression(n) || t.isFunctionDeclaration(n)) && n.id) bound.add(n.id.name);
-    } else if (t.isVariableDeclarator(n)) patternNames(n.id, bound);
-    else if (t.isCatchClause(n)) patternNames(n.param, bound);
-    else if (t.isClassDeclaration(n) && n.id) bound.add(n.id.name);
+    const scope = ownScope(n);
+    const inner = scope ? [...scopes, scope] : scopes;
     for (const childKey of Object.keys(n)) {
       if (SKIPPED_KEYS.has(childKey)) continue;
-      visit((n as unknown as Record<string, unknown>)[childKey], n, childKey);
+      visit((n as unknown as Record<string, unknown>)[childKey], n, childKey, inner);
     }
   };
-  visit(root, null, '');
-  for (const name of bound) used.delete(name);
-  return used;
+  visit(root, null, '', []);
+  return free;
 }
 
 export function moduleBindings(ast: t.File): Set<string> {
@@ -364,11 +417,25 @@ function elementText(source: string, element: t.JSXElement): string {
   return lines.map((line, index) => (index === 0 ? line : line.slice(strip))).join('\n');
 }
 
+function styled(
+  text: string,
+  element: t.JSXElement,
+  base: number,
+  styleOps: Array<{ key: string; value: string }>,
+  source: string,
+): string | { error: string } {
+  if (!styleOps.length) return text;
+  const splice = buildStyleSplice(source, element, styleOps);
+  if (splice && 'error' in splice) return splice;
+  if (!splice) return text;
+  return text.slice(0, splice.from - base) + splice.text + text.slice(splice.to - base);
+}
+
 function planDuplicate(
   ast: t.File,
   source: string,
   element: t.JSXElement,
-  style: Record<string, string> | undefined,
+  op: Extract<StructureOp, { kind: 'duplicate-element' }>,
 ): StructurePlan {
   if (!isJsxChild(ast, element)) return fail('this element has no siblings to duplicate beside');
   if (findEnclosingMapCallback(ast, element)) {
@@ -376,16 +443,21 @@ function planDuplicate(
   }
   const start = element.start ?? 0;
   const end = element.end ?? 0;
-  let clone = source.slice(start, end);
-  const styleOps = Object.entries(style ?? {}).map(([key, value]) => ({ key, value }));
-  if (styleOps.length) {
-    const splice = buildStyleSplice(source, element, styleOps);
-    if (splice && 'error' in splice) return fail(splice.error);
-    if (splice) {
-      clone = clone.slice(0, splice.from - start) + splice.text + clone.slice(splice.to - start);
-    }
-  }
+  const styleOps = Object.entries(op.style ?? {}).map(([key, value]) => ({ key, value }));
   const lineStart = source.lastIndexOf('\n', start - 1) + 1;
+  let clone: string | { error: string };
+  if (op.jsx === undefined) {
+    clone = styled(source.slice(start, end), element, start, styleOps, source);
+  } else {
+    const snippet = parseSnippet(op.jsx);
+    if (!snippet) return fail('the pasted content is not a single JSX element');
+    const copied = styled(snippet.text, snippet.element, 1, styleOps, `(${snippet.text});`);
+    clone =
+      typeof copied === 'string' && !hasMultilineLiteral(snippet.element)
+        ? reindent(copied, lineIndent(source, start))
+        : copied;
+  }
+  if (typeof clone !== 'string') return fail(clone.error);
   const newline = source.indexOf('\n', end);
   const lineEnd = newline === -1 ? source.length : newline;
   const ownLines = !source.slice(lineStart, start).trim() && !source.slice(end, lineEnd).trim();
@@ -453,7 +525,11 @@ function planInsert(
 
   if (t.isJSXElement(container) && container.openingElement.selfClosing) {
     const opening = container.openingElement;
-    if (!t.isJSXIdentifier(opening.name) || !/^[a-z]/.test(opening.name.name)) {
+    if (
+      !t.isJSXIdentifier(opening.name) ||
+      !/^[a-z]/.test(opening.name.name) ||
+      VOID_ELEMENTS.has(opening.name.name)
+    ) {
       return fail('this page has no container to add elements to');
     }
     const openingEnd = opening.end ?? 0;
@@ -499,5 +575,5 @@ export function planStructure(source: string, offset: number, op: StructureOp): 
   if (op.kind === 'insert-element') return planInsert(ast, source, node, op);
   if (!t.isJSXElement(node)) return fail('no JSX element at location');
   if (op.kind === 'copy-element') return { ok: true, splices: [], jsx: elementText(source, node) };
-  return planDuplicate(ast, source, node, op.style);
+  return planDuplicate(ast, source, node, op);
 }

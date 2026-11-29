@@ -81,6 +81,19 @@ describe('duplicate-element', () => {
     expect(textAt(source, results[1].created as { line: number; column: number })).toMatch(/^<p>/);
   });
 
+  it('clones a copied snapshot instead of the current source', () => {
+    const { source, results } = applyEditBatch(DECK, [
+      { ...at(DECK, '<p>Body'), ops: [{ kind: 'set-text', value: 'Edited' }] },
+      {
+        ...at(DECK, '<p>Body'),
+        ops: [{ kind: 'duplicate-element', jsx: '<p>Body</p>', style: { color: 'red' } }],
+      },
+    ]);
+    expect(results.every((result) => result.ok)).toBe(true);
+    expect(source).toContain(`    <p>Edited</p>
+    <p style={{ color: 'red' }}>Body</p>`);
+  });
+
   it('refuses a repeated element and a component root', () => {
     const mapped = applyEditBatch(DECK, [
       { ...at(DECK, '<li'), ops: [{ kind: 'duplicate-element' }] },
@@ -191,6 +204,41 @@ export default [Blank];
     expect(local.source).toBe(DECK);
   });
 
+  it('resolves each name in its own scope', () => {
+    const shadowed = applyEditBatch(DECK, [
+      {
+        page: 0,
+        ops: [
+          {
+            kind: 'insert-element',
+            jsx: '<div>{label}{[1].map((label) => <b>{label}</b>)}</div>',
+          },
+        ],
+      },
+    ]);
+    expect(shadowed.results[0]).toMatchObject({ ok: false });
+    expect(shadowed.results[0].error).toContain('label');
+    const bound = applyEditBatch(DECK, [
+      {
+        page: 0,
+        ops: [{ kind: 'insert-element', jsx: '<ul>{[1].map((n) => <li key={n}>{n}</li>)}</ul>' }],
+      },
+    ]);
+    expect(bound.results[0].ok).toBe(true);
+  });
+
+  it('refuses a void element as the container', () => {
+    const image = `const Shot = () => <img src="/cover.png" />;
+
+export default [Shot];
+`;
+    const { results, source } = applyEditBatch(image, [
+      { page: 0, ops: [{ kind: 'insert-element', jsx: '<p>Hi</p>' }] },
+    ]);
+    expect(results[0].ok).toBe(false);
+    expect(source).toBe(image);
+  });
+
   it('refuses anything but one JSX element', () => {
     for (const jsx of ['alert(1)', '<a/><b/>', '<a/>; alert(1)', '']) {
       const { results, source } = applyEditBatch(DECK, [
@@ -241,6 +289,16 @@ export default [A];
     expect(next).toContain('export default [A, Page2];');
   });
 
+  it('declares the new page above a default export that precedes static assignments', () => {
+    const late = `const A = () => <div />;
+export default [A];
+A.transition = { duration: 300 };
+`;
+    const next = addPageInSource(late, 0) as string;
+    expect(next.indexOf('const Page2')).toBeLessThan(next.indexOf('export default'));
+    expect(next).toContain('export default [A, Page2];');
+  });
+
   it('rejects an out-of-range index', () => {
     expect(addPageInSource(DECK, 2)).toBeNull();
   });
@@ -256,6 +314,18 @@ describe('duplicatePageInSource', () => {
     expect(parseSource(next)).not.toBeNull();
     const again = duplicatePageInSource(next, 0) as string;
     expect(again).toContain('const CoverCopy2: Page = () => (');
+  });
+
+  it('keeps copied static assignments below a default export they followed', () => {
+    const late = `const A = () => <div />;
+export default [A];
+A.transition = { duration: 300 };
+`;
+    const next = duplicatePageInSource(late, 0) as string;
+    const exportAt = next.indexOf('export default');
+    expect(next.indexOf('const ACopy')).toBeLessThan(exportAt);
+    expect(next.indexOf('ACopy.transition = { duration: 300 };')).toBeGreaterThan(exportAt);
+    expect(next).toContain('export default [A, ACopy];');
   });
 
   it('repeats the entry when the page is not a plain component', () => {

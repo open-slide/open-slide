@@ -71,14 +71,17 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
         if (!body.line || body.line < 1) return json(res, 400, { error: 'invalid line' });
         if (!Array.isArray(body.ops)) return json(res, 400, { error: 'missing ops' });
 
-        const source = await readSlideSource(file);
-        if (source === null) return json(res, 404, { error: 'slide not found' });
+        const { line, column = 0, ops } = body;
+        return await withFileLock(file, async () => {
+          const source = await readSlideSource(file);
+          if (source === null) return json(res, 404, { error: 'slide not found' });
 
-        const result = applyEdit(source, body.line, body.column ?? 0, body.ops);
-        if (!result.ok) return json(res, result.status, { error: result.error });
-        const changed = result.source !== source;
-        if (changed) await fs.writeFile(file, result.source, 'utf8');
-        return json(res, 200, { ok: true, changed });
+          const result = applyEdit(source, line, column, ops);
+          if (!result.ok) return json(res, result.status, { error: result.error });
+          const changed = result.source !== source;
+          if (changed) await fs.writeFile(file, result.source, 'utf8');
+          return json(res, 200, { ok: true, changed });
+        });
       }
 
       if (url.pathname === '/revert-asset') {
@@ -94,14 +97,16 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
           return json(res, 400, { error: 'asset path must start with ./assets/ or @assets/' });
         }
 
-        const source = await readSlideSource(file);
-        if (source === null) return json(res, 404, { error: 'slide not found' });
+        return await withFileLock(file, async () => {
+          const source = await readSlideSource(file);
+          if (source === null) return json(res, 404, { error: 'slide not found' });
 
-        const result = applyRevertAsset(source, assetPath);
-        if (!result.ok) return json(res, result.status, { error: result.error });
-        const changed = result.source !== source;
-        if (changed) await fs.writeFile(file, result.source, 'utf8');
-        return json(res, 200, { ok: true, changed });
+          const result = applyRevertAsset(source, assetPath);
+          if (!result.ok) return json(res, result.status, { error: result.error });
+          const changed = result.source !== source;
+          if (changed) await fs.writeFile(file, result.source, 'utf8');
+          return json(res, 200, { ok: true, changed });
+        });
       }
 
       // One read-modify-write per batch so a multi-element edit session

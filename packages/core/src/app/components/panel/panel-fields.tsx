@@ -209,7 +209,14 @@ function useNumberInput({
   // A canvas click can change the selection before this field blurs, so a
   // typed value commits through the handler that was current on focus.
   const session = useRef<{ onChange: (n: number) => void; cancelled: boolean } | null>(null);
-  const scrub = useRef<{ x: number; travel: number; base: number; last: number } | null>(null);
+  // A drag keeps writing the object it started on, even if the selection moves.
+  const scrub = useRef<{
+    x: number;
+    travel: number;
+    base: number;
+    last: number;
+    onChange: (n: number) => void;
+  } | null>(null);
   const limit = (n: number) => clamp(round2(n), min, max);
 
   useLayoutEffect(() => {
@@ -265,8 +272,21 @@ function useNumberInput({
       if (disabled || event.button !== 0) return;
       event.preventDefault();
       event.currentTarget.setPointerCapture(event.pointerId);
-      const base = round2(live.current.value);
-      scrub.current = { x: event.clientX, travel: 0, base, last: base };
+      let base = round2(live.current.value);
+      const typed = draft === null ? null : evaluateNumber(draft);
+      if (session.current && !session.current.cancelled && typed !== null) {
+        const resolved = limit(typed);
+        if (resolved !== base) session.current.onChange(resolved);
+        base = resolved;
+      }
+      if (draft !== null) setDraft(null);
+      scrub.current = {
+        x: event.clientX,
+        travel: 0,
+        base,
+        last: base,
+        onChange: live.current.onChange,
+      };
     },
     onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
       const state = scrub.current;
@@ -280,7 +300,7 @@ function useNumberInput({
       const next = limit(state.base + Math.round(state.travel) * step);
       if (next === state.last) return;
       state.last = next;
-      live.current.onChange(next);
+      state.onChange(next);
     },
     onPointerUp: (event: React.PointerEvent<HTMLElement>) => {
       const state = scrub.current;
@@ -411,7 +431,9 @@ export function ColorInput({
           const current = session.current;
           session.current = null;
           const parsed = draft === null ? null : parseHex(draft);
-          if (current && !current.cancelled && parsed) {
+          // A field without an opacity input can't keep a translucent color.
+          const fits = alpha !== undefined || (parsed?.alpha ?? 100) === 100;
+          if (current && !current.cancelled && parsed && fits) {
             current.onChange(parsed.hex, parsed.alpha ?? opacity);
           }
           setDraft(null);

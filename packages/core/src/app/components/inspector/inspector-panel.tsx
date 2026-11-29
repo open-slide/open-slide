@@ -507,10 +507,7 @@ export function InspectorPanel({
                           value={snapshot.border.hex}
                           alpha={snapshot.border.alpha}
                           onChange={(hex, alpha) =>
-                            apply([
-                              set('borderStyle', 'solid'),
-                              set('borderColor', paintValue({ hex, alpha })),
-                            ])
+                            apply([set('borderColor', paintValue({ hex, alpha }))])
                           }
                           className="col-span-2"
                         />
@@ -533,12 +530,7 @@ export function InspectorPanel({
                           icon={SquareDashed}
                           label={t.inspector.borderWidthLabel}
                           value={snapshot.border.width}
-                          onChange={(n) =>
-                            apply([
-                              set('borderStyle', 'solid'),
-                              set('borderWidth', `${round2(n)}px`),
-                            ])
-                          }
+                          onChange={(n) => apply([set('borderWidth', `${round2(n)}px`)])}
                           min={1}
                           max={200}
                         />

@@ -72,6 +72,23 @@ function staticAssignments(ast: t.File, name: string): t.ExpressionStatement[] {
   );
 }
 
+function exportStart(ast: t.File): number {
+  const statement = ast.program.body.find((s) => t.isExportDefaultDeclaration(s));
+  return statement?.start ?? Number.POSITIVE_INFINITY;
+}
+
+// The array in the default export reads each page as the module evaluates, so a
+// new `const` page has to land above it, even when the page it follows has
+// static assignments further down.
+function splitAssignments(ast: t.File, name: string) {
+  const limit = exportStart(ast);
+  const all = staticAssignments(ast, name);
+  return {
+    before: all.filter((statement) => (statement.end ?? 0) <= limit),
+    after: all.filter((statement) => (statement.end ?? 0) > limit),
+  };
+}
+
 /**
  * Add an empty page after the page at `index`, declared as its own component
  * that reuses that page's root wrapper. Returns `null` when the default export
@@ -87,22 +104,17 @@ export function addPageInSource(source: string, index: number): string | null {
   const name = uniqueName(moduleBindings(ast), 'Page', array.elements.length + 1);
   const annotation = importsPageType(ast) ? ': Page' : '';
   const declaration = `const ${name}${annotation} = () => ${blankRoot(ast, source, page)};`;
-  const exportStatement = ast.program.body.find((statement) =>
-    t.isExportDefaultDeclaration(statement),
-  );
-  const after = page
-    ? Math.max(
-        page.statement.end ?? 0,
-        ...staticAssignments(ast, page.name).map((statement) => statement.end ?? 0),
-      )
-    : null;
+  const limit = exportStart(ast);
+  const after =
+    page && (page.statement.end ?? 0) <= limit
+      ? Math.max(
+          page.statement.end ?? 0,
+          ...splitAssignments(ast, page.name).before.map((statement) => statement.end ?? 0),
+        )
+      : null;
   const splices: Splice[] = [
     after === null
-      ? {
-          from: exportStatement?.start ?? 0,
-          to: exportStatement?.start ?? 0,
-          text: `${declaration}\n\n`,
-        }
+      ? { from: limit, to: limit, text: `${declaration}\n\n` }
       : { from: after, to: after, text: `\n\n${declaration}` },
     arrayInsertSplice(source, array, index, name),
   ];
@@ -138,17 +150,26 @@ export function duplicatePageInSource(source: string, index: number): string | n
     source.slice(statement.start ?? 0, target.start ?? 0) +
     name +
     source.slice(target.start ?? 0, statement.end ?? 0).slice(page.name.length);
-  const assignments = staticAssignments(ast, page.name);
-  const after = Math.max(page.statement.end ?? 0, ...assignments.map((s) => s.end ?? 0));
-  const copies = [
-    renamed(page.statement, id),
-    ...assignments.map((statement) =>
-      renamed(statement, (statement.expression as t.AssignmentExpression).left),
-    ),
-  ];
-  const result = applySplices(source, [
-    { from: after, to: after, text: `\n\n${copies.join('\n')}` },
+  const assignments = splitAssignments(ast, page.name);
+  const renamedAssignment = (statement: t.ExpressionStatement) =>
+    renamed(statement, (statement.expression as t.AssignmentExpression).left);
+  const at = Math.max(page.statement.end ?? 0, ...assignments.before.map((s) => s.end ?? 0));
+  const splices: Splice[] = [
+    {
+      from: at,
+      to: at,
+      text: `\n\n${[renamed(page.statement, id), ...assignments.before.map(renamedAssignment)].join('\n')}`,
+    },
     arrayInsertSplice(source, array, index, name),
-  ]);
+  ];
+  if (assignments.after.length) {
+    const end = Math.max(...assignments.after.map((s) => s.end ?? 0));
+    splices.push({
+      from: end,
+      to: end,
+      text: `\n${assignments.after.map(renamedAssignment).join('\n')}`,
+    });
+  }
+  const result = applySplices(source, splices);
   return result.ok ? duplicateNotesElementInSource(result.source, index) : repeated();
 }

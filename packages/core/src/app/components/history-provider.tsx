@@ -8,9 +8,11 @@ import {
   useState,
 } from 'react';
 
+// An undo or redo that settles later returns its promise; a rejection puts the
+// entry back where it was so the step can be retried.
 export type HistoryEntry = {
-  undo: () => void;
-  redo: () => void;
+  undo: () => unknown;
+  redo: () => unknown;
   coalesceKey?: string;
   pageIndex?: number;
   ts: number;
@@ -101,6 +103,24 @@ export function HistoryProvider({
     [syncAvailability],
   );
 
+  const rollBackOnRejection = useCallback(
+    (result: unknown, entry: HistoryEntry, from: 'past' | 'future') => {
+      if (!(result instanceof Promise)) return;
+      result.catch(() => {
+        const { past, future } = stacksRef.current;
+        if (from === 'past' && future.at(-1) === entry) {
+          stacksRef.current = { past: [...past, entry], future: future.slice(0, -1) };
+        } else if (from === 'future' && past.at(-1) === entry) {
+          stacksRef.current = { past: past.slice(0, -1), future: [...future, entry] };
+        } else {
+          return;
+        }
+        syncAvailability();
+      });
+    },
+    [syncAvailability],
+  );
+
   const undo = useCallback(() => {
     if (suppressedRef.current) return;
     const previous = stacksRef.current;
@@ -110,7 +130,7 @@ export function HistoryProvider({
     stacksRef.current = next;
     suppressedRef.current = true;
     try {
-      top.undo();
+      rollBackOnRejection(top.undo(), top, 'past');
     } catch (error) {
       if (stacksRef.current === next) stacksRef.current = previous;
       throw error;
@@ -119,7 +139,7 @@ export function HistoryProvider({
       syncAvailability();
     }
     revealPage(top);
-  }, [syncAvailability, revealPage]);
+  }, [syncAvailability, revealPage, rollBackOnRejection]);
 
   const redo = useCallback(() => {
     if (suppressedRef.current) return;
@@ -130,7 +150,7 @@ export function HistoryProvider({
     stacksRef.current = next;
     suppressedRef.current = true;
     try {
-      top.redo();
+      rollBackOnRejection(top.redo(), top, 'future');
     } catch (error) {
       if (stacksRef.current === next) stacksRef.current = previous;
       throw error;
@@ -139,7 +159,7 @@ export function HistoryProvider({
       syncAvailability();
     }
     revealPage(top);
-  }, [syncAvailability, revealPage]);
+  }, [syncAvailability, revealPage, rollBackOnRejection]);
 
   const clear = useCallback(() => {
     stacksRef.current = { past: [], future: [] };

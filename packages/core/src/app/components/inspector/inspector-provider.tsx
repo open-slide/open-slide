@@ -1113,7 +1113,13 @@ export function InspectorProvider({
               column,
               ops: [{ kind: 'set-style', key: k, value: op.value, prevText: op.prevText }],
             },
+            // An edit made while this save was in flight replaces the op under
+            // the same key; it stays pending, now on top of the saved value.
             onSuccess: (b) => {
+              if (b.styleOps.get(k)?.seq !== op.seq) {
+                b.origStyle.set(k, op.value ?? '');
+                return;
+              }
               b.styleOps.delete(k);
               b.origStyle.delete(k);
             },
@@ -1137,6 +1143,7 @@ export function InspectorProvider({
               ],
             },
             onSuccess: (b) => {
+              if (b.attrOps.get(attr)?.seq !== op.seq) return;
               b.attrOps.delete(attr);
               b.origAttrs.delete(attr);
             },

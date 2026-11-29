@@ -16,7 +16,7 @@ export type EditOp =
   | { kind: 'remove-element' };
 
 export type StructureOp =
-  | { kind: 'duplicate-element'; style?: Record<string, string> }
+  | { kind: 'duplicate-element'; style?: Record<string, string>; jsx?: string }
   | { kind: 'insert-element'; jsx: string; assetPath?: string }
   | { kind: 'copy-element' };
 

@@ -35,6 +35,8 @@ import { canTransform, readCanvas, readFrame, readRotation } from '@/lib/inspect
 import { useLocale } from '@/lib/use-locale';
 import { useInspector } from './inspector-provider';
 
+const MIN_SIZE = 8;
+
 type Frame = {
   x: number;
   y: number;
@@ -263,21 +265,23 @@ export function ArrangeSections({
             prefix="W"
             label={t.widthLabel}
             value={frame.width}
-            min={8}
+            min={MIN_SIZE}
             disabled={soloBlocked}
-            onChange={(width) =>
-              set('width', constrain ? { width, height: width * ratio } : { width })
-            }
+            onChange={(width) => {
+              const scaled = Math.max(width, MIN_SIZE / ratio);
+              set('width', constrain ? { width: scaled, height: scaled * ratio } : { width });
+            }}
           />
           <NumberField
             prefix="H"
             label={t.heightLabel}
             value={frame.height}
-            min={8}
+            min={MIN_SIZE}
             disabled={soloBlocked}
-            onChange={(height) =>
-              set('height', constrain ? { width: height / ratio, height } : { height })
-            }
+            onChange={(height) => {
+              const scaled = Math.max(height, MIN_SIZE * ratio);
+              set('height', constrain ? { width: scaled / ratio, height: scaled } : { height });
+            }}
           />
           <IconAction
             label={t.constrainProportions}

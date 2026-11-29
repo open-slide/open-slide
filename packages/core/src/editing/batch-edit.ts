@@ -51,6 +51,7 @@ function validStructureOp(edit: BatchEdit, op: StructureOp): boolean {
   if (op.kind === 'insert-element') return typeof op.jsx === 'string';
   if (edit.page !== undefined) return false;
   if (op.kind === 'copy-element') return true;
+  if (op.jsx !== undefined && typeof op.jsx !== 'string') return false;
   return (
     op.style === undefined ||
     (typeof op.style === 'object' &&
