@@ -1594,6 +1594,110 @@ describe('applyEdit / reused component text', () => {
     expect(out).toContain("[{ label: 'Same' }, { label: 'Changed' }]");
   });
 
+  it('does not count copies through a wrapper that a nearer binding replaces', () => {
+    const src = [
+      'const Frame = ({ children }) => <div>{children}</div>;',
+      "const rows = [{ label: 'Same' }, { label: 'Same' }];",
+      'export default [() => {',
+      '  const Frame = ({ children }) => <>{children}{children}</>;',
+      '  return (',
+      '    <ul>',
+      '      {rows.map((row, index) => (',
+      '        <Frame key={index}><li>{row.label}</li></Frame>',
+      '      ))}',
+      '    </ul>',
+      '  );',
+      '}];',
+      '',
+    ].join('\n');
+    refused(
+      editText(src, '<li>', 'Same', 'Changed', { calls: [], ordinal: 1 }),
+      /cannot disambiguate/,
+    );
+  });
+
+  const nested = (page: string) =>
+    [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'const Group = () => <Card title="Same" />;',
+      `export default [() => ${page}];`,
+      '',
+    ].join('\n');
+
+  it('refuses a prop literal inside a component that is rendered more than once', () => {
+    const twice = nested('<section><Group /><Group /></section>');
+    const second = { calls: [loc(twice, '<Group />'), loc(twice, '<Card')], ordinal: 1 };
+    refused(editText(twice, '<h3>', 'Same', 'Changed', second), /shared by every copy/);
+    refused(editText(twice, '<h3>', 'Same', 'Changed'), /shared by every copy/);
+  });
+
+  it('writes a prop literal inside a component that is rendered once', () => {
+    const once = nested('<section><Group /></section>');
+    expect(ok(editText(once, '<h3>', 'Same', 'Changed'))).toContain('<Card title="Changed" />');
+  });
+
+  it('refuses children written in the body of a loop statement or a helper', () => {
+    const looped = [
+      'const Card = ({ children }) => <h3>{children}</h3>;',
+      'const Only = () => {',
+      '  const cards = [];',
+      '  for (let i = 0; i < 2; i++) cards.push(<Card key={i}>Same</Card>);',
+      '  return <section>{cards}</section>;',
+      '};',
+      'export default [Only];',
+      '',
+    ].join('\n');
+    refused(editText(looped, '<h3>', 'Same', 'Changed'), /shared by every copy/);
+
+    const helper = [
+      'const Card = ({ children }) => <h3>{children}</h3>;',
+      'const card = () => <Card>Same</Card>;',
+      'export default [() => <section>{card()}{card()}</section>];',
+      '',
+    ].join('\n');
+    refused(editText(helper, '<h3>', 'Same', 'Changed'), /shared by every copy/);
+  });
+
+  it('does not hand a computed row its identical neighbour when rows can be skipped', () => {
+    const src = [
+      "const rows = [{ show: true, label: 'Same' }, { show: true, label: String('Same') }];",
+      'export default [() => (',
+      '  <ul>',
+      '    {rows.map((row, index) => row.show && <li key={index}>{row.label}</li>)}',
+      '  </ul>',
+      ')];',
+      '',
+    ].join('\n');
+    for (const ordinal of [0, 1]) {
+      refused(
+        editText(src, '<li', 'Same', 'Changed', { calls: [], ordinal }),
+        /cannot disambiguate/,
+      );
+    }
+  });
+
+  const repeatedRows = (first: string, second: string) =>
+    [
+      `const groups = [{ label: '${first}' }, { label: '${second}' }];`,
+      'export default [() => (',
+      '  <ul>',
+      '    {groups.map((group) => [0, 1].map((i) => <li key={i}>{group.label}</li>))}',
+      '  </ul>',
+      ')];',
+      '',
+    ].join('\n');
+
+  it('refuses a row that an inner loop shows more than once', () => {
+    refused(
+      editText(repeatedRows('Same', 'Same'), '<li', 'Same', 'Changed', { calls: [], ordinal: 1 }),
+      /cannot disambiguate/,
+    );
+    refused(
+      editText(repeatedRows('One', 'Two'), '<li', 'Two', 'Changed', { calls: [], ordinal: 2 }),
+      /shared by every copy/,
+    );
+  });
+
   it('styles the clicked element even when its text is spelled out elsewhere', () => {
     const src = [
       'const Card = ({ title }: { title: string }) => (',

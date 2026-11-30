@@ -60,14 +60,14 @@ type Scope = {
   functions: Fn[];
   components: Map<Fn, string>;
   mapCallbacks: Map<Fn, MapCall>;
-  callSites: Map<string, t.JSXElement[]>;
+  // JSX calls of each component, leaving out tags a nearer binding of the same
+  // name takes over.
+  callSites: Map<Fn, t.JSXElement[]>;
   declarators: Declarator[];
   // Names assigned to after their declaration, or mutated through a member.
   written: Set<string>;
-  // Functions handed to a call other than a traced `.map()`: they may run any
-  // number of times.
-  callbacks: Set<Fn>;
-  // Functions written straight into an array, as the default export's pages are.
+  loops: t.Node[];
+  // Functions the deck renders itself: the default export, or the pages listed in it.
   pages: Set<Fn>;
 };
 
@@ -175,13 +175,16 @@ function buildScope(ast: t.File): Scope {
     callSites: new Map(),
     declarators: [],
     written: new Set(),
-    callbacks: new Set(),
+    loops: [],
     pages: new Set(),
   };
   const catches: t.CatchClause[] = [];
   const declarations: t.VariableDeclaration[] = [];
   const blocks: t.Node[] = [ast.program];
+  const tags: t.JSXElement[] = [];
+  const listed = new Set<string>();
   walkAll(ast, (node) => {
+    if (t.isLoop(node)) scope.loops.push(node);
     if (isFn(node)) {
       scope.functions.push(node);
     } else if (t.isVariableDeclaration(node)) {
@@ -195,7 +198,10 @@ function buildScope(ast: t.File): Scope {
     } else if (t.isArrayExpression(node)) {
       for (const element of node.elements) {
         if (isFn(element)) scope.pages.add(element);
+        else if (t.isIdentifier(element)) listed.add(element.name);
       }
+    } else if (t.isExportDefaultDeclaration(node)) {
+      if (isFn(node.declaration)) scope.pages.add(node.declaration);
     } else if (t.isCatchClause(node)) {
       blocks.push(node);
       catches.push(node);
@@ -216,23 +222,10 @@ function buildScope(ast: t.File): Scope {
       if (t.isMemberExpression(callee) && MUTATING_METHODS.has(method)) {
         for (const name of writtenNames(callee.object)) scope.written.add(name);
       }
-      // Hooks and React's wrappers call their function once per render.
-      const runsOnce = method === 'memo' || method === 'forwardRef' || /^use[A-Z]/.test(method);
-      for (const [index, argument] of node.arguments.entries()) {
-        if (isFn(argument) && !runsOnce && !(isMap && index === 0)) scope.callbacks.add(argument);
-      }
     } else if (t.isJSXElement(node)) {
-      const name = node.openingElement.name;
-      if (t.isJSXIdentifier(name) && /^[A-Z]/.test(name.name)) {
-        const sites = scope.callSites.get(name.name) ?? [];
-        sites.push(node);
-        scope.callSites.set(name.name, sites);
-      }
+      tags.push(node);
     }
   });
-  for (const sites of scope.callSites.values()) {
-    sites.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
-  }
   for (const declaration of declarations) {
     const owner = innermostFunction(scope, declaration);
     const enclosing = blocks.filter((block) => covers(block, declaration));
@@ -250,7 +243,35 @@ function buildScope(ast: t.File): Scope {
       block: clause,
     });
   }
+  const named = new Map([...scope.components].map(([fn, name]) => [name, fn]));
+  for (const [name, fn] of named) {
+    if (listed.has(name)) scope.pages.add(fn);
+  }
+  for (const tag of tags.sort((a, b) => (a.start ?? 0) - (b.start ?? 0))) {
+    const name = tag.openingElement.name;
+    if (!t.isJSXIdentifier(name)) continue;
+    const component = named.get(name.name);
+    if (!component || shadowed(scope, name.name, tag)) continue;
+    scope.callSites.set(component, [...(scope.callSites.get(component) ?? []), tag]);
+  }
   return scope;
+}
+
+// Whether a function around `use` declares its own `name`, hiding the module's.
+function shadowed(scope: Scope, name: string, use: t.Node): boolean {
+  return enclosingFunctions(scope, use).some(
+    (fn) =>
+      fn.params.some((param) => bindingKey(param, name) !== undefined) ||
+      scope.declarators.some(
+        ({ node, owner }) => owner === fn && bindingKey(node.id, name) !== undefined,
+      ) ||
+      scope.functions.some(
+        (inner) =>
+          t.isFunctionDeclaration(inner) &&
+          inner.id?.name === name &&
+          innermostFunction(scope, inner) === fn,
+      ),
+  );
 }
 
 function scopeOf(ast: t.File): Scope {
@@ -387,9 +408,8 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
   function paramValues(fn: Fn, trail: Trail, depth: number): Alternative[] {
     const key = fn.start ?? 0;
     const chosen = trail.get(key);
-    const component = scope.components.get(fn);
-    if (component) {
-      let sites = scope.callSites.get(component) ?? [];
+    if (scope.components.has(fn)) {
+      let sites = scope.callSites.get(fn) ?? [];
       if (chosen !== undefined) {
         sites = sites.filter((site) => site.start === chosen);
       } else if (hint) {
@@ -551,7 +571,9 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
     return trails.every((trail) => {
       if (!listsEveryRow(trail)) return false;
       if (componentKeys.some((key) => trail.get(key) !== trails[0].get(key))) return false;
-      return rendersOncePerInstance(ast, node, trail);
+      return rendersOnce(scope, node, trail, (current) =>
+        straightLineFunction(scope, ast, current),
+      );
     });
   }
 
@@ -578,19 +600,8 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
 export function callsNameComponent(ast: t.File, node: t.Node, calls: number[]): boolean {
   const scope = scopeOf(ast);
   const fn = enclosingFunctions(scope, node).find((candidate) => scope.components.has(candidate));
-  const sites = scope.callSites.get((fn && scope.components.get(fn)) ?? '') ?? [];
+  const sites = (fn && scope.callSites.get(fn)) ?? [];
   return sites.length === 0 || sites.some((site) => calls.includes(site.start ?? -1));
-}
-
-// Whether the source at `node` sits inside a loop body, so every iteration
-// renders it. Text tied to one iteration lives in the array, outside the body.
-export function repeatsInLoop(ast: t.File, node: t.Node): boolean {
-  const scope = scopeOf(ast);
-  for (const fn of enclosingFunctions(scope, node)) {
-    if (scope.components.has(fn)) return false;
-    if (scope.callbacks.has(fn) || scope.mapCallbacks.has(fn)) return true;
-  }
-  return false;
 }
 
 const PASS_THROUGH = new Set([
@@ -635,10 +646,7 @@ function straightLineFunction(scope: Scope, ast: t.File, node: t.Node, depth = 0
   for (const ancestor of ancestors.slice(0, ancestors.indexOf(fn))) {
     if (!PASS_THROUGH.has(ancestor.type)) return null;
     if (!isComponentTag(ancestor)) continue;
-    const name = ancestor.openingElement.name;
-    const wrapper = [...scope.components].find(
-      ([, component]) => t.isJSXIdentifier(name) && component === name.name,
-    )?.[0];
+    const wrapper = [...scope.callSites].find(([, sites]) => sites.includes(ancestor))?.[0];
     if (!wrapper) return null;
     const slots: t.Node[] = [];
     walkAll(wrapper.body, (inner) => {
@@ -654,27 +662,43 @@ function straightLineFunction(scope: Scope, ast: t.File, node: t.Node, depth = 0
   return returns > 1 ? null : fn;
 }
 
-// Whether `node` is rendered exactly once for the instance `trail` picks, all
-// the way up through the traced `.map()` calls and call sites. Only then does
-// a position among rendered copies name a source.
-function rendersOncePerInstance(ast: t.File, node: t.Node, trail: Trail): boolean {
-  const scope = scopeOf(ast);
+// Whether `node` reaches the screen exactly once for the rows and call sites
+// `trail` picks, all the way up to the page. `rendererOf` names the function
+// that renders a node, or nothing when it cannot vouch for the way there.
+function rendersOnce(
+  scope: Scope,
+  node: t.Node,
+  trail: Trail,
+  rendererOf: (node: t.Node) => Fn | null,
+): boolean {
   let current = node;
   for (let depth = 0; depth < MAX_DEPTH; depth++) {
-    const fn = straightLineFunction(scope, ast, current);
+    if (scope.loops.some((loop) => covers(loop, current))) return false;
+    // Module-level data is built once.
+    if (!innermostFunction(scope, current)) return true;
+    const fn = rendererOf(current);
     if (!fn) return false;
+    const key = fn.start ?? 0;
     const mapped = scope.mapCallbacks.get(fn);
     if (mapped) {
+      // Rows the trail does not tell apart all show the same source.
+      if (!trail.has(key)) return false;
       current = mapped.call;
       continue;
     }
-    const component = scope.components.get(fn);
-    // An unnamed page function in the default export is rendered once by the deck.
-    if (!component) return scope.pages.has(fn);
-    const sites = scope.callSites.get(component) ?? [];
-    const chosen = sites.find((site) => site.start === trail.get(fn.start ?? 0));
-    if (!chosen) return sites.length <= 1;
-    current = chosen;
+    const sites = scope.callSites.get(fn) ?? [];
+    if (scope.pages.has(fn)) return sites.length === 0;
+    if (!scope.components.has(fn)) return false;
+    const chosen = sites.filter((site) => !trail.has(key) || site.start === trail.get(key));
+    if (chosen.length !== 1) return false;
+    current = chosen[0];
   }
   return false;
+}
+
+// Whether a single rendered copy reads the source at `node`. With a trail, the
+// node is an element and the trail says which rows and call sites it sits in.
+export function readByOneCopy(ast: t.File, node: t.Node, trail: Trail = new Map()): boolean {
+  const scope = scopeOf(ast);
+  return rendersOnce(scope, node, trail, (current) => innermostFunction(scope, current));
 }

@@ -6,7 +6,7 @@ import {
   createSlotResolver,
   type InstanceHint,
   localComponents,
-  repeatsInLoop,
+  readByOneCopy,
   type SlotValue,
   type Trail,
 } from './instance-values.ts';
@@ -1213,7 +1213,13 @@ function buildInstanceTextSplices(
     if (!chosen) return { error: COMPUTED_TEXT_ERROR };
   } else {
     if (plans.length === 0) return { error: 'no text candidate matches the current value' };
-    if (new Set(plans.map((plan) => plan.signature)).size > 1) {
+    // A copy made only of computed text may be the one on screen.
+    const computedRival = texts.some(
+      ({ parts }) =>
+        !hasEditableText(parts) &&
+        (prevText === undefined || alignInstanceText(parts, prevText).length > 0),
+    );
+    if (computedRival || new Set(plans.map((plan) => plan.signature)).size > 1) {
       return { error: 'multiple text candidates share the same value; cannot disambiguate' };
     }
     chosen = plans[0];
@@ -1233,10 +1239,11 @@ function buildInstanceTextSplices(
   });
   if (own.length === 0) return splices;
   if (!listsEveryCopy(trail)) return { error: UNLISTED_ROWS_ERROR };
+  if (!readByOneCopy(ast, element, trail)) return { error: SHARED_TEXT_ERROR };
   const shared = sharedSlotRanges(ast, element);
   for (const node of own) {
     if (shared.has(`${node.start}:${node.end}`)) return { error: SHARED_TEXT_ERROR };
-    if (repeatsInLoop(ast, node)) return { error: SHARED_TEXT_ERROR };
+    if (!readByOneCopy(ast, node)) return { error: SHARED_TEXT_ERROR };
   }
   return splices;
 }
