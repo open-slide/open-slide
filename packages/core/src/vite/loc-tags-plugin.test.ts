@@ -58,9 +58,29 @@ describe('injectLocTags', () => {
     ].join('\n');
     const out = injectLocTags(src);
     if (out === null) throw new Error('expected transform');
-    expect(out).toContain('<Card data-slide-call="8:4" title="One" />');
+    expect(out).toContain('<Card title="One" data-slide-call="8:4" />');
     expect(out).toContain('<Badge data-slide-call="9:4" />');
     expect(out).toContain('<Chart />');
+  });
+
+  it('puts the call marker after forwarded props and type arguments', () => {
+    const src = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'const List = <T,>(props: { rows?: T[] }) => null;',
+      'const Outer = (props) => <Card {...props} />;',
+      'export default [() => (',
+      '  <>',
+      '    <Outer title="One" />',
+      '    <List<string> />',
+      '  </>',
+      ')];',
+      '',
+    ].join('\n');
+    const out = injectLocTags(src);
+    if (out === null) throw new Error('expected transform');
+    expect(out).toContain('<Card {...props} data-slide-call="3:25" />');
+    expect(out).toContain('<Outer title="One" data-slide-call="6:4" />');
+    expect(out).toContain('<List<string> data-slide-call="7:4" />');
   });
 
   it('tags every host element including nested ones', () => {

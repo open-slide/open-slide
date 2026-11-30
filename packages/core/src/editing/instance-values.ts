@@ -29,6 +29,8 @@ type Value =
   | { kind: 'attr'; holder: t.StringLiteral | t.JSXExpressionContainer; literal: TextLiteral }
   | { kind: 'props'; call: t.JSXElement }
   | { kind: 'children'; call: t.JSXElement }
+  // A spread or object that is known not to supply the key being read.
+  | { kind: 'absent' }
   | { kind: 'unknown' };
 
 type Alternative = { value: Value; trail: Trail };
@@ -38,12 +40,23 @@ type Binding =
   | { kind: 'const'; init: t.Expression; key: string | null }
   | null;
 
+type Declarator = {
+  node: t.VariableDeclarator;
+  owner: Fn | null;
+  // The block whose statements can see the binding.
+  block: t.Node;
+};
+
+type MapCall = { call: t.CallExpression; array: t.Expression };
+
 type Scope = {
   functions: Fn[];
   components: Map<Fn, string>;
-  mapCallbacks: Map<Fn, t.Expression>;
+  mapCallbacks: Map<Fn, MapCall>;
   callSites: Map<string, t.JSXElement[]>;
-  declarators: { node: t.VariableDeclarator; owner: Fn | null }[];
+  declarators: Declarator[];
+  // Names assigned to after their declaration, or mutated through a member.
+  written: Set<string>;
 };
 
 const MAX_DEPTH = 16;
@@ -67,11 +80,28 @@ function size(node: t.Node): number {
   return (node.end ?? 0) - (node.start ?? 0);
 }
 
-// `memo(fn)` / `forwardRef(fn)` still declare the component `fn`.
+function calleeName(callee: t.Node): string | null {
+  if (t.isIdentifier(callee)) return callee.name;
+  if (t.isMemberExpression(callee) && !callee.computed && t.isIdentifier(callee.property)) {
+    return callee.property.name;
+  }
+  return null;
+}
+
+// `memo(fn)` / `forwardRef(fn)` hand the call's props to `fn` untouched. Any
+// other factory may replace them, so what it wraps is not traced.
 function componentFunction(init: t.Node | null | undefined): Fn | null {
   if (isFn(init)) return init;
-  if (t.isCallExpression(init)) return componentFunction(init.arguments[0]);
-  return null;
+  if (!t.isCallExpression(init)) return null;
+  const wrapper = calleeName(init.callee);
+  if (wrapper !== 'memo' && wrapper !== 'forwardRef') return null;
+  return componentFunction(init.arguments[0]);
+}
+
+function rootIdentifier(node: t.Node): string | null {
+  let target = node;
+  while (t.isMemberExpression(target)) target = target.object;
+  return t.isIdentifier(target) ? target.name : null;
 }
 
 // Capitalized functions declared at the top of the module.
@@ -101,17 +131,32 @@ export function localComponents(ast: t.File): Map<Fn, string> {
 function buildScope(ast: t.File): Scope {
   const scope: Scope = {
     functions: [],
-    components: new Map(),
+    components: localComponents(ast),
     mapCallbacks: new Map(),
     callSites: new Map(),
     declarators: [],
+    written: new Set(),
   };
-  const declarators: t.VariableDeclarator[] = [];
+  const declarations: t.VariableDeclaration[] = [];
+  const blocks: t.Node[] = [ast.program];
   walkAll(ast, (node) => {
     if (isFn(node)) {
       scope.functions.push(node);
-    } else if (t.isVariableDeclarator(node)) {
-      declarators.push(node);
+    } else if (t.isVariableDeclaration(node)) {
+      declarations.push(node);
+    } else if (
+      t.isBlockStatement(node) ||
+      t.isFor(node) ||
+      t.isSwitchStatement(node) ||
+      t.isCatchClause(node)
+    ) {
+      blocks.push(node);
+    } else if (t.isAssignmentExpression(node)) {
+      const name = rootIdentifier(node.left);
+      if (name) scope.written.add(name);
+    } else if (t.isUpdateExpression(node)) {
+      const name = rootIdentifier(node.argument);
+      if (name) scope.written.add(name);
     } else if (t.isCallExpression(node)) {
       const callee = node.callee;
       const callback = node.arguments[0];
@@ -123,7 +168,7 @@ function buildScope(ast: t.File): Scope {
         t.isExpression(callee.object) &&
         isFn(callback)
       ) {
-        scope.mapCallbacks.set(callback, callee.object);
+        scope.mapCallbacks.set(callback, { call: node, array: callee.object });
       }
     } else if (t.isJSXElement(node)) {
       const name = node.openingElement.name;
@@ -137,9 +182,14 @@ function buildScope(ast: t.File): Scope {
   for (const sites of scope.callSites.values()) {
     sites.sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
   }
-  scope.declarators = declarators.map((node) => ({ node, owner: innermostFunction(scope, node) }));
-
-  scope.components = localComponents(ast);
+  for (const declaration of declarations) {
+    const owner = innermostFunction(scope, declaration);
+    const enclosing = blocks.filter((block) => covers(block, declaration));
+    const lexical = enclosing.sort((a, b) => size(a) - size(b))[0] ?? ast.program;
+    // `var` is visible throughout its function, whatever block declares it.
+    const block = declaration.kind === 'var' ? (owner?.body ?? ast.program) : lexical;
+    for (const node of declaration.declarations) scope.declarators.push({ node, owner, block });
+  }
   return scope;
 }
 
@@ -208,13 +258,17 @@ function declaredBinding(
   use: t.Node,
 ): Binding | false {
   let found: Binding | false = null;
-  for (const { node, owner: declaredIn } of scope.declarators) {
-    if (declaredIn !== owner) continue;
+  let innermost = Number.POSITIVE_INFINITY;
+  for (const { node, owner: declaredIn, block } of scope.declarators) {
+    if (declaredIn !== owner || !covers(block, use) || size(block) > innermost) continue;
     // Module-level data may sit below the component that reads it at render time.
     if (owner && (node.start ?? 0) > (use.start ?? 0)) continue;
     const key = bindingKey(node.id, name);
     if (key === undefined) continue;
-    found = key === false || !node.init ? false : { kind: 'const', init: node.init, key };
+    innermost = size(block);
+    // A value written to later is no longer what its initializer says.
+    const traceable = key !== false && node.init && !scope.written.has(name);
+    found = traceable ? { kind: 'const', init: node.init as t.Expression, key } : false;
   }
   return found;
 }
@@ -226,7 +280,8 @@ function lookup(scope: Scope, name: string, use: t.Node): Binding {
     for (const [index, param] of fn.params.entries()) {
       const key = bindingKey(param, name);
       if (key === undefined) continue;
-      return key === false || index !== 0 ? null : { kind: 'param', fn, key };
+      if (key === false || index !== 0 || scope.written.has(name)) return null;
+      return { kind: 'param', fn, key };
     }
   }
   return declaredBinding(scope, null, name, use) || null;
@@ -283,10 +338,10 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
         trail: extend(trail, key, call.start ?? 0),
       }));
     }
-    const array = scope.mapCallbacks.get(fn);
-    if (!array) return unknown(trail);
+    const mapped = scope.mapCallbacks.get(fn);
+    if (!mapped) return unknown(trail);
     const out: Alternative[] = [];
-    for (const alt of resolve(array, trail, depth + 1)) {
+    for (const alt of resolve(mapped.array, trail, depth + 1)) {
       if (alt.value.kind !== 'expr' || !t.isArrayExpression(alt.value.node)) continue;
       for (const element of alt.value.node.elements) {
         if (!element || t.isSpreadElement(element)) continue;
@@ -300,61 +355,86 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
     return out.length ? out : unknown(trail);
   }
 
-  function spreadMember(
-    spreads: t.Node[],
+  type Entry = { spread: t.Node } | { key: string | null; read: (trail: Trail) => Alternative[] };
+
+  // The last entry that supplies `key` wins, as it does at runtime: a later
+  // spread overrides an earlier prop unless it is known not to carry the key.
+  function readEntries(
+    entries: Entry[],
+    end: number,
     key: string,
     trail: Trail,
     depth: number,
-  ): Alternative[] | null {
-    for (const argument of spreads.reverse()) {
-      const found = resolve(argument, trail, depth + 1)
-        .flatMap((alt) => member(alt, key, depth + 1))
-        .filter((alt) => alt.value.kind !== 'unknown');
-      if (found.length) return found;
+  ): Alternative[] {
+    if (depth > MAX_DEPTH) return unknown(trail);
+    for (let index = end - 1; index >= 0; index--) {
+      const entry = entries[index];
+      if ('spread' in entry) {
+        return resolve(entry.spread, trail, depth + 1)
+          .flatMap((alt) => lookupMember(alt, key, depth + 1))
+          .flatMap((alt) =>
+            alt.value.kind === 'absent'
+              ? readEntries(entries, index, key, alt.trail, depth + 1)
+              : [alt],
+          );
+      }
+      if (entry.key === null) return unknown(trail);
+      if (entry.key === key) return entry.read(trail);
     }
-    return null;
+    return [{ value: { kind: 'absent' }, trail }];
   }
 
-  function member(alt: Alternative, key: string, depth: number): Alternative[] {
+  function readAttribute(attribute: t.JSXAttribute, trail: Trail, depth: number): Alternative[] {
+    const holder = attribute.value;
+    if (t.isStringLiteral(holder)) {
+      return [{ value: { kind: 'attr', holder, literal: holder }, trail }];
+    }
+    if (!t.isJSXExpressionContainer(holder)) return unknown(trail);
+    const expression = unwrap(holder.expression);
+    if (isTextLiteral(expression)) {
+      return [{ value: { kind: 'attr', holder, literal: expression }, trail }];
+    }
+    return resolve(expression, trail, depth + 1);
+  }
+
+  function lookupMember(alt: Alternative, key: string, depth: number): Alternative[] {
     const { value, trail } = alt;
     if (value.kind === 'expr' && t.isObjectExpression(value.node)) {
-      for (const property of value.node.properties) {
-        if (!t.isObjectProperty(property)) continue;
-        if (propertyKey(property.key, property.computed) !== key) continue;
-        return resolve(property.value, trail, depth + 1);
-      }
-      const spreads = value.node.properties.flatMap((p) =>
-        t.isSpreadElement(p) ? [p.argument] : [],
-      );
-      return spreadMember(spreads, key, trail, depth) ?? unknown(trail);
+      const entries = value.node.properties.map((property): Entry => {
+        if (t.isSpreadElement(property)) return { spread: property.argument };
+        const name = propertyKey(property.key, property.computed);
+        if (t.isObjectMethod(property)) return { key: name, read: unknown };
+        return { key: name, read: (next) => resolve(property.value, next, depth + 1) };
+      });
+      return readEntries(entries, entries.length, key, trail, depth);
     }
     if (value.kind === 'expr' && t.isArrayExpression(value.node)) {
-      const element = /^\d+$/.test(key) ? value.node.elements[Number(key)] : null;
-      if (!element || t.isSpreadElement(element)) return unknown(trail);
+      const index = /^\d+$/.test(key) ? Number(key) : -1;
+      const leading = value.node.elements.slice(0, index + 1);
+      const element = leading[index];
+      if (!element || leading.some((item) => t.isSpreadElement(item))) return unknown(trail);
       return resolve(element, trail, depth + 1);
     }
     if (value.kind !== 'props') return unknown(trail);
 
     const { call } = value;
-    if (key === 'children' && hasChildren(call))
+    if (key === 'children' && hasChildren(call)) {
       return [{ value: { kind: 'children', call }, trail }];
-    const attributes = call.openingElement.attributes;
-    for (const attribute of attributes) {
-      if (!t.isJSXAttribute(attribute) || !t.isJSXIdentifier(attribute.name)) continue;
-      if (attribute.name.name !== key) continue;
-      const holder = attribute.value;
-      if (t.isStringLiteral(holder)) {
-        return [{ value: { kind: 'attr', holder, literal: holder }, trail }];
-      }
-      if (!t.isJSXExpressionContainer(holder)) return unknown(trail);
-      const expression = unwrap(holder.expression);
-      if (isTextLiteral(expression)) {
-        return [{ value: { kind: 'attr', holder, literal: expression }, trail }];
-      }
-      return resolve(expression, trail, depth + 1);
     }
-    const spreads = attributes.flatMap((a) => (t.isJSXSpreadAttribute(a) ? [a.argument] : []));
-    return spreadMember(spreads, key, trail, depth) ?? unknown(trail);
+    const entries = call.openingElement.attributes.map((attribute): Entry => {
+      if (t.isJSXSpreadAttribute(attribute)) return { spread: attribute.argument };
+      const name = t.isJSXIdentifier(attribute.name)
+        ? attribute.name.name
+        : `${attribute.name.namespace.name}:${attribute.name.name.name}`;
+      return { key: name, read: (next) => readAttribute(attribute, next, depth) };
+    });
+    return readEntries(entries, entries.length, key, trail, depth);
+  }
+
+  function member(alt: Alternative, key: string, depth: number): Alternative[] {
+    return lookupMember(alt, key, depth).map((found) =>
+      found.value.kind === 'absent' ? { value: { kind: 'unknown' }, trail: found.trail } : found,
+    );
   }
 
   function resolve(input: t.Node, trail: Trail, depth: number): Alternative[] {
@@ -403,4 +483,56 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
       }
       return { value: { kind: 'unknown' }, trail: next };
     });
+}
+
+const PASS_THROUGH = new Set([
+  'JSXElement',
+  'JSXFragment',
+  'JSXExpressionContainer',
+  'ParenthesizedExpression',
+  'TSAsExpression',
+  'TSSatisfiesExpression',
+  'TSNonNullExpression',
+  'ReturnStatement',
+  'BlockStatement',
+]);
+
+// Whether `node` is rendered exactly once for the instance `trail` picks: no
+// branch, early return or loop other than the traced `.map()` calls can skip
+// or repeat it. Only then does a position among rendered copies name a source.
+export function rendersOncePerInstance(ast: t.File, node: t.Node, trail: Trail): boolean {
+  const scope = scopeOf(ast);
+  let current = node;
+  for (let depth = 0; depth < MAX_DEPTH; depth++) {
+    const ancestors: t.Node[] = [];
+    const span = size(current);
+    walkAll(ast, (candidate) => {
+      // A self-closing element's opening tag spans the same range as the element.
+      if (size(candidate) > span && covers(candidate, current)) ancestors.push(candidate);
+    });
+    ancestors.sort((a, b) => size(a) - size(b));
+    const fn = ancestors.find(isFn);
+    if (!fn) return false;
+    const between = ancestors.slice(0, ancestors.indexOf(fn));
+    if (between.some((ancestor) => !PASS_THROUGH.has(ancestor.type))) return false;
+    let returns = 0;
+    walkAll(fn.body, (inner) => {
+      if (t.isReturnStatement(inner) && innermostFunction(scope, inner) === fn) returns += 1;
+    });
+    if (returns > 1) return false;
+
+    const mapped = scope.mapCallbacks.get(fn);
+    if (mapped) {
+      current = mapped.call;
+      continue;
+    }
+    const component = scope.components.get(fn);
+    // An unnamed page function in the default export is rendered once by the deck.
+    if (!component) return t.isArrayExpression(ancestors[ancestors.indexOf(fn) + 1]);
+    const sites = scope.callSites.get(component) ?? [];
+    const chosen = sites.find((site) => site.start === trail.get(fn.start ?? 0));
+    if (!chosen) return sites.length <= 1;
+    current = chosen;
+  }
+  return false;
 }

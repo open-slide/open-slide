@@ -326,4 +326,25 @@ export default () => (
     expect(result.results).toEqual([{ ok: true }, { ok: true }]);
     expect(result.source).toContain('<Card title="A much longer title" /><Card title="Second" />');
   });
+
+  it('fails a text edit whose call site an earlier edit removed', () => {
+    const source = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [() => <section><Card title="Same" /><Card title="Same" /></section>];',
+    ].join('\n');
+    const call = source.indexOf('<Card');
+    const column = call - source.lastIndexOf('\n', call) - 1;
+    const result = applyEditBatch(source, [
+      { line: 2, column, ops: [{ kind: 'remove-element' }] },
+      {
+        ...edit(source, '<h3', [{ kind: 'set-text', value: 'Changed', prevText: 'Same' }]),
+        instance: { calls: [`2:${column}`], ordinal: 0 },
+      },
+    ]);
+    expect(result.results).toEqual([
+      { ok: true },
+      { ok: false, error: 'target was removed by an earlier edit' },
+    ]);
+    expect(result.source).toContain('<section><Card title="Same" /></section>');
+  });
 });

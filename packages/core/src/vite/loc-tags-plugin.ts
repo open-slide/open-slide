@@ -45,8 +45,11 @@ export function injectLocTags(code: string): string | null {
         ? 'data-slide-call'
         : null;
     if (!attribute || hasAttribute(opening, attribute)) return;
+    // The call marker goes last: a component that forwards `{...props}` would
+    // otherwise overwrite the inner call site with its own.
+    const last = attribute === 'data-slide-call' ? opening.attributes.at(-1) : undefined;
     insertions.push({
-      offset: name.end ?? 0,
+      offset: last?.end ?? opening.typeParameters?.end ?? name.end ?? 0,
       text: ` ${attribute}="${node.loc.start.line}:${node.loc.start.column}"`,
     });
   });

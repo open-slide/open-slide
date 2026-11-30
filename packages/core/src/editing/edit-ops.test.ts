@@ -1201,6 +1201,174 @@ describe('applyEdit / reused component text', () => {
     );
   });
 
+  const refused = (result: ReturnType<typeof applyEdit>, reason: RegExp) => {
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error('expected failure');
+    expect(result.error).toMatch(reason);
+  };
+
+  it('does not pick an identical row by position when a row can be skipped', () => {
+    const src = [
+      "const rows = [{ label: 'Same' }, { label: 'Same' }, { label: 'Same' }];",
+      'export default [() => (',
+      '  <ul>',
+      '    {rows.map((row, index) => (index === 0 ? null : <li key={index}>{row.label}</li>))}',
+      '  </ul>',
+      ')];',
+      '',
+    ].join('\n');
+    refused(
+      editText(src, '<li', 'Same', 'Changed', { calls: [], ordinal: 0 }),
+      /cannot disambiguate/,
+    );
+  });
+
+  it('keeps an edit on computed text away from the same words spelled out elsewhere', () => {
+    const src = [
+      'export default [() => (',
+      '  <section>',
+      '    <h3>{formatTitle()}</h3>',
+      '    <p>Pricing</p>',
+      '  </section>',
+      ')];',
+      '',
+    ].join('\n');
+    refused(
+      editText(src, '<h3>', 'Pricing', 'Plans', { calls: [], ordinal: 0 }),
+      /no editable text/,
+    );
+  });
+
+  const labelled = [
+    'const Card = ({ children }) => <h3>Label: {children}</h3>;',
+    'export default [() => (',
+    '  <section>',
+    '    <Card>One</Card>',
+    '    <Card>Two</Card>',
+    '  </section>',
+    ')];',
+    '',
+  ].join('\n');
+
+  it('refuses an edit that would drop fixed text along with call-site children', () => {
+    refused(editText(labelled, '<h3>', 'Label: One', 'New'), /shared by every copy/);
+  });
+
+  it('writes call-site children that sit beside fixed text', () => {
+    const out = ok(editText(labelled, '<h3>', 'Label: One', 'Label: Uno'));
+    expect(out).toContain('<Card>Uno</Card>');
+    expect(out).toContain('<h3>Label: {children}</h3>');
+  });
+
+  it('stops following children through a component that renders itself', () => {
+    const src = [
+      'const Card = ({ depth, children }) =>',
+      '  depth ? <Card depth={0}>{children}</Card> : <h3>{children}</h3>;',
+      'export default [() => <Card depth={1}>Title</Card>];',
+      '',
+    ].join('\n');
+    expect(() => editText(src, '<h3>', 'Title', 'Renamed')).not.toThrow();
+  });
+
+  it('refuses an edit when computed text could be either side of the fixed text', () => {
+    const src = ['export default [() => <h3>{left()}X{right()}</h3>];', ''].join('\n');
+    refused(editText(src, '<h3>', 'XXY', 'ZXY'), /computed in code/);
+  });
+
+  const doubled = [
+    'const Card = ({ title }: { title: string }) => <h3>{title} / {title}</h3>;',
+    'export default [() => <Card title="Same" />];',
+    '',
+  ].join('\n');
+
+  it('refuses to change one of two showings of the same prop', () => {
+    refused(editText(doubled, '<h3>', 'Same / Same', 'New / Same'), /more than once/);
+  });
+
+  it('writes a prop shown twice once when both showings change alike', () => {
+    expect(ok(editText(doubled, '<h3>', 'Same / Same', 'New / New'))).toContain(
+      '<Card title="New" />',
+    );
+  });
+
+  it('does not trace props through a factory that may replace them', () => {
+    const src = [
+      'const Card = withTitle(({ title }) => <h3>{title}</h3>);',
+      'export default [() => <Card title="Same" />];',
+      '',
+    ].join('\n');
+    refused(editText(src, '<h3>', 'Same', 'Changed'), /no editable text/);
+  });
+
+  it('reads a binding from the block that can see it', () => {
+    const src = [
+      'function Card() {',
+      "  const data = { title: 'Outer' };",
+      '  {',
+      "    const data = { title: 'Inner' };",
+      '    log(data);',
+      '  }',
+      '  return <h3>{data.title}</h3>;',
+      '}',
+      'export default [() => <Card />];',
+      '',
+    ].join('\n');
+    const out = ok(editText(src, '<h3>', 'Outer', 'Changed'));
+    expect(out).toContain("const data = { title: 'Changed' };");
+    expect(out).toContain("const data = { title: 'Inner' };");
+  });
+
+  it('does not trace a binding that is assigned again', () => {
+    const src = [
+      'function Card() {',
+      "  let data = { title: 'Same' };",
+      "  data = { title: 'Same' };",
+      '  return <h3>{data.title}</h3>;',
+      '}',
+      'export default [() => <Card />];',
+      '',
+    ].join('\n');
+    refused(editText(src, '<h3>', 'Same', 'Changed'), /no editable text/);
+  });
+
+  it('writes the spread that overrides an earlier prop', () => {
+    const src = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [() => <Card title="First" {...{ title: \'Same\' }} />];',
+      '',
+    ].join('\n');
+    expect(ok(editText(src, '<h3>', 'Same', 'Changed'))).toContain(
+      '<Card title="First" {...{ title: \'Changed\' }} />',
+    );
+  });
+
+  it('leaves a prop alone when a later spread may override it', () => {
+    const src = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [({ rest }) => <Card title="Same" {...rest} />];',
+      '',
+    ].join('\n');
+    refused(editText(src, '<h3>', 'Same', 'Changed'), /no editable text/);
+  });
+
+  it('refuses to rewrite one literal that two calls both read', () => {
+    const src = [
+      "const data = { title: 'Same' };",
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [() => (',
+      '  <section>',
+      '    <Card {...data} />',
+      '    <Card {...data} />',
+      '  </section>',
+      ')];',
+      '',
+    ].join('\n');
+    refused(
+      editText(src, '<h3>', 'Same', 'Changed', { calls: [loc(src, '<Card {')], ordinal: 0 }),
+      /shared by every copy/,
+    );
+  });
+
   it('styles the clicked element even when its text is spelled out elsewhere', () => {
     const src = [
       'const Card = ({ title }: { title: string }) => (',

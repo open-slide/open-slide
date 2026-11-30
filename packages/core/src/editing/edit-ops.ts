@@ -4,6 +4,7 @@ import { findJsxAncestors, parseSource, walkJsx } from './babel-walk.ts';
 import {
   createSlotResolver,
   type InstanceHint,
+  rendersOncePerInstance,
   type SlotValue,
   type Trail,
 } from './instance-values.ts';
@@ -241,6 +242,14 @@ export function findElementForEdit(
       return element;
     }
     if (instanceRendersText(ast, element, prevText, hint)) return element;
+    // An exact location whose computed text could read `prevText` is the
+    // clicked element; text spelled out elsewhere must not take the edit.
+    if (
+      element === findJsxByStart(ast, line, column) &&
+      instanceCouldRenderText(ast, element, prevText, hint)
+    ) {
+      return element;
+    }
   }
   return findUniqueElementByText(ast, prevText) ?? element;
 }
@@ -388,8 +397,10 @@ type TextRangeLeaf = {
   // Set on text that lives outside the element (a call-site prop, an array
   // entry): the whole source literal is rewritten instead of a slice of it.
   replace?: (value: string) => Splice;
+  // Written between the tags of the call site, so it belongs to one instance.
+  local?: boolean;
 };
-type TextRangeBreak = { node: t.JSXElement; current: '\n' };
+type TextRangeBreak = { node: t.JSXElement; current: '\n'; local?: boolean };
 // Rendered text whose source cannot be traced to a literal.
 type TextRangeOpaque = { opaque: true; current: string };
 type TextRangePart = TextRangeLeaf | TextRangeBreak | TextRangeOpaque;
@@ -793,10 +804,15 @@ function buildTextRangeStyleSplices(
 
 const COMPUTED_TEXT_ERROR = 'this text is computed in code and cannot be edited here';
 const SHARED_TEXT_ERROR = 'this edit would change text shared by every copy of the component';
+const REPEATED_TEXT_ERROR =
+  'this text appears more than once in the element; every copy must change the same way';
 const MAX_INSTANCE_TEXTS = 512;
 
 type InstanceText = { parts: TextRangePart[]; trail: Trail };
 type SlotResolver = ReturnType<typeof createSlotResolver>;
+// `local` is set inside call-site children; `calls` are the call sites whose
+// children are being expanded, so a component that renders itself stops.
+type Expansion = { local: boolean; calls: ReadonlySet<t.JSXElement> };
 
 function isComponentElement(node: t.Node): node is t.JSXElement {
   if (!t.isJSXElement(node)) return false;
@@ -858,6 +874,7 @@ function expandInstanceTexts(
   resolve: SlotResolver,
   parent: JsxParent,
   trail: Trail,
+  expansion: Expansion,
 ): InstanceText[] {
   let texts: InstanceText[] = [{ parts: [], trail }];
   const append = (expand: (trail: Trail) => InstanceText[]) => {
@@ -873,29 +890,36 @@ function expandInstanceTexts(
   const appendPart = (part: TextRangePart | null) => {
     if (part) append((next) => [{ parts: [part], trail: next }]);
   };
+  const owned = <T extends TextRangeLeaf | TextRangeBreak>(part: T | null): T | null =>
+    part && expansion.local ? { ...part, local: true } : part;
   for (const child of parent.children) {
     if (t.isJSXText(child)) {
-      appendPart(jsxTextLeaf(child, parent));
+      appendPart(owned(jsxTextLeaf(child, parent)));
     } else if (t.isJSXExpressionContainer(child)) {
       const expression = child.expression;
       if (t.isJSXEmptyExpression(expression)) continue;
       if (t.isStringLiteral(expression) || t.isNumericLiteral(expression)) {
-        appendPart(literalChildLeaf(child, parent));
+        appendPart(owned(literalChildLeaf(child, parent)));
         continue;
       }
       append((current) =>
         resolve(expression, current).flatMap(({ value, trail: next }): InstanceText[] => {
-          if (value.kind === 'children') return expandInstanceTexts(resolve, value.call, next);
           if (value.kind === 'literal') return [{ parts: [slotLeaf(value, parent)], trail: next }];
+          if (value.kind === 'children' && !expansion.calls.has(value.call)) {
+            return expandInstanceTexts(resolve, value.call, next, {
+              local: true,
+              calls: new Set([...expansion.calls, value.call]),
+            });
+          }
           return [{ parts: [{ opaque: true, current: '' }], trail: next }];
         }),
       );
     } else if (isJsxBrElement(child)) {
-      appendPart({ node: child, current: '\n' });
+      appendPart(owned({ node: child, current: '\n' }));
     } else if (t.isJSXElement(child) && rendersUntracedText(child)) {
       appendPart({ opaque: true, current: '' });
     } else if (t.isJSXElement(child) || t.isJSXFragment(child)) {
-      append((current) => expandInstanceTexts(resolve, child, current));
+      append((current) => expandInstanceTexts(resolve, child, current, expansion));
     }
   }
   return texts;
@@ -905,9 +929,10 @@ function instanceTexts(
   ast: t.File,
   element: t.JSXElement,
   hint: InstanceHint | undefined,
-): TextRangePart[][] {
-  return expandInstanceTexts(createSlotResolver(ast, hint), element, new Map()).map((text) =>
-    normalizeTextRangeParts(text.parts),
+): InstanceText[] {
+  const expansion: Expansion = { local: false, calls: new Set() };
+  return expandInstanceTexts(createSlotResolver(ast, hint), element, new Map(), expansion).map(
+    (text) => ({ parts: normalizeTextRangeParts(text.parts), trail: text.trail }),
   );
 }
 
@@ -915,25 +940,47 @@ function hasEditableText(parts: TextRangePart[]): boolean {
   return parts.some((part) => 'raw' in part);
 }
 
+function isSlot(part: TextRangePart): part is TextRangeLeaf & { replace: (v: string) => Splice } {
+  return 'raw' in part && !!part.replace;
+}
+
+// Text one rendered instance owns: a traced prop or array entry, or anything
+// written between the tags of its call site.
+function belongsToInstance(part: TextRangePart): boolean {
+  if ('opaque' in part) return false;
+  return isSlot(part) || !!part.local;
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Fills each opaque part with the text it rendered, or returns null when the
-// instance cannot have produced `expected`.
-function alignInstanceText(parts: TextRangePart[], expected: string): TextRangePart[] | null {
+// Every way the instance can have produced `expected`, with each opaque part
+// filled with the text it rendered. Computed text beside fixed text can line
+// up in more than one way (`{a()}X{b()}` showing `XXY`); the leftmost and
+// rightmost fits bracket them all.
+function alignInstanceText(parts: TextRangePart[], expected: string): TextRangePart[][] {
   if (!parts.some((part) => 'opaque' in part)) {
-    return textMatchesExpected(textRangeContent(parts), expected) ? parts : null;
+    return textMatchesExpected(textRangeContent(parts), expected) ? [parts] : [];
   }
-  const pattern = parts
-    .map((part) =>
-      'opaque' in part ? '([\\s\\S]*?)' : part.current.split(/\s+/).map(escapeRegExp).join('\\s*'),
-    )
-    .join('');
-  const match = new RegExp(`^\\s*${pattern}\\s*$`).exec(expected);
-  if (!match) return null;
-  let group = 0;
-  return parts.map((part) => ('opaque' in part ? { ...part, current: match[++group] } : part));
+  const fit = (computed: string): TextRangePart[] | null => {
+    const pattern = parts
+      .map((part) =>
+        'opaque' in part ? computed : part.current.split(/\s+/).map(escapeRegExp).join('\\s*'),
+      )
+      .join('');
+    const match = new RegExp(`^\\s*${pattern}\\s*$`).exec(expected);
+    if (!match) return null;
+    let group = 0;
+    return parts.map((part) => ('opaque' in part ? { ...part, current: match[++group] } : part));
+  };
+  const leftmost = fit('([\\s\\S]*?)');
+  const rightmost = fit('([\\s\\S]*)');
+  if (!leftmost || !rightmost) return [];
+  const sameFit = leftmost.every(
+    (part, index) => compactText(part.current) === compactText(rightmost[index].current),
+  );
+  return sameFit ? [leftmost] : [leftmost, rightmost];
 }
 
 function instanceRendersText(
@@ -944,30 +991,48 @@ function instanceRendersText(
 ): boolean {
   if (!hasDynamicText(element)) return false;
   return instanceTexts(ast, element, hint).some(
-    (parts) => hasEditableText(parts) && alignInstanceText(parts, expected),
+    ({ parts }) => hasEditableText(parts) && alignInstanceText(parts, expected).length > 0,
   );
 }
 
-// When an edit crosses slot boundaries, the fixed text around the slots still
-// pins down what each slot became.
-function matchSlotTemplate(parts: TextRangePart[], value: string): Splice[] | null {
+function instanceCouldRenderText(
+  ast: t.File,
+  element: t.JSXElement,
+  expected: string,
+  hint: InstanceHint | undefined,
+): boolean {
+  if (!hasDynamicText(element)) return false;
+  return instanceTexts(ast, element, hint).some(
+    ({ parts }) => alignInstanceText(parts, expected).length > 0,
+  );
+}
+
+// When an edit crosses from fixed text into an instance's own text, the fixed
+// text still pins down what each of the instance's parts became. A literal
+// shown more than once has to come out the same everywhere it appears.
+function matchInstanceTemplate(parts: TextRangePart[], value: string): Splice[] | null {
+  const editable = (part: TextRangePart): part is TextRangeLeaf =>
+    'raw' in part && belongsToInstance(part);
   const pattern = parts
-    .map((part) =>
-      'replace' in part && part.replace ? '([\\s\\S]*?)' : escapeRegExp(part.current),
-    )
+    .map((part) => (editable(part) ? '([\\s\\S]*?)' : escapeRegExp(part.current)))
     .join('');
   const match = new RegExp(`^${pattern}$`).exec(value);
   if (!match) return null;
-  const splices = new Map<string, Splice>();
+  const written = new Map<t.Node, string>();
+  const splices: Splice[] = [];
   let group = 0;
   for (const part of parts) {
-    if (!('replace' in part) || !part.replace) continue;
+    if (!editable(part)) continue;
     const next = match[++group];
-    if (next === part.current) continue;
-    const splice = part.replace(next);
-    splices.set(`${splice.from}:${splice.to}`, splice);
+    const earlier = written.get(part.node);
+    if (earlier !== undefined) {
+      if (earlier !== next) return null;
+      continue;
+    }
+    written.set(part.node, next);
+    if (next !== part.current) splices.push(textLeafSplice(part, next));
   }
-  return [...splices.values()];
+  return splices;
 }
 
 // Rewrites only the changed characters of a JSX text node, so the whitespace
@@ -1001,8 +1066,16 @@ function planInstanceTextEdit(parts: TextRangePart[], value: string): Splice[] |
     offset += part.current.length;
     return { part, start, end: offset };
   });
-  const isSlot = (part: TextRangePart): part is TextRangeLeaf => 'raw' in part && !!part.replace;
-  const rewrite = (span: (typeof spans)[number]) => {
+  type Span = (typeof spans)[number];
+  const shown = new Map<t.Node, number>();
+  for (const part of parts) {
+    if (isSlot(part)) shown.set(part.node, (shown.get(part.node) ?? 0) + 1);
+  }
+  const repeats = (span: Span) => isSlot(span.part) && (shown.get(span.part.node) ?? 0) > 1;
+  const rewrite = (span: Span) => {
+    if (repeats(span)) {
+      return matchInstanceTemplate(parts, value) ?? { error: REPEATED_TEXT_ERROR };
+    }
     const leaf = span.part as TextRangeLeaf;
     const from = Math.max(diff.start, span.start) - span.start;
     const to = Math.max(Math.min(diff.end, span.end) - span.start, from);
@@ -1011,22 +1084,41 @@ function planInstanceTextEdit(parts: TextRangePart[], value: string): Splice[] |
   };
 
   if (diff.start === diff.end) {
-    // Typing on the seam between fixed text and a slot belongs to the slot.
+    // Typing on the seam between fixed text and an instance's text belongs to the instance.
     const seam = spans.filter((span) => span.start <= diff.start && diff.start <= span.end);
     const target =
-      seam.find((span) => isSlot(span.part)) ?? seam.find((span) => 'raw' in span.part);
+      seam.find((span) => 'raw' in span.part && belongsToInstance(span.part)) ??
+      seam.find((span) => 'raw' in span.part);
     if (target) return rewrite(target);
   } else {
     const touched = spans.filter((span) => span.start < diff.end && span.end > diff.start);
     if (touched.some((span) => 'opaque' in span.part)) return { error: COMPUTED_TEXT_ERROR };
     if (touched.length === 1 && 'raw' in touched[0].part) return rewrite(touched[0]);
-    if (touched.some((span) => isSlot(span.part))) {
-      const template = matchSlotTemplate(parts, value);
-      if (template) return template;
-      if (touched.some((span) => !isSlot(span.part))) return { error: SHARED_TEXT_ERROR };
+    if (touched.some(repeats)) {
+      return matchInstanceTemplate(parts, value) ?? { error: REPEATED_TEXT_ERROR };
+    }
+    const own = touched.filter((span) => belongsToInstance(span.part));
+    if (own.length > 0 && own.length < touched.length) {
+      return matchInstanceTemplate(parts, value) ?? { error: SHARED_TEXT_ERROR };
     }
   }
   return buildTextRangeReplaceSplices(parts, diff.start, diff.end, diff.value);
+}
+
+// Source literals more than one rendered instance reads its text from, such as
+// `{...data}` spread into two calls. Rewriting one would change every reader.
+function sharedSlotRanges(ast: t.File, element: t.JSXElement): Set<string> {
+  const readers = new Map<t.Node, number>();
+  for (const { parts } of instanceTexts(ast, element, undefined)) {
+    for (const node of new Set(parts.filter(isSlot).map((part) => part.node))) {
+      readers.set(node, (readers.get(node) ?? 0) + 1);
+    }
+  }
+  const shared = new Set<string>();
+  for (const [node, count] of readers) {
+    if (count > 1) shared.add(`${node.start}:${node.end}`);
+  }
+  return shared;
 }
 
 function buildInstanceTextSplices(
@@ -1038,33 +1130,44 @@ function buildInstanceTextSplices(
 ): Splice[] | { error: string } {
   // Instances without editable text stay in the list: `hint.ordinal` counts them.
   const texts = instanceTexts(ast, element, hint);
-  const editable = texts.filter(hasEditableText);
+  const editable = texts.filter(({ parts }) => hasEditableText(parts));
   if (editable.length === 0) return { error: 'element has no editable text' };
-
-  let aligned: Array<TextRangePart[] | null>;
   if (prevText === undefined) {
-    if (editable.length > 1 || editable[0].some((part) => 'opaque' in part)) {
+    if (editable.length > 1 || editable[0].parts.some((part) => 'opaque' in part)) {
       return { error: 'element has multiple text candidates; missing prevText' };
     }
-    aligned = texts.map((parts) => (parts === editable[0] ? parts : null));
-  } else {
-    aligned = texts.map((parts) =>
-      hasEditableText(parts) ? alignInstanceText(parts, prevText) : null,
-    );
   }
 
   type Plan = { index: number; result: Splice[] | { error: string }; signature: string };
   const plans: Plan[] = [];
-  for (const [index, parts] of aligned.entries()) {
-    if (!parts) continue;
-    const result = planInstanceTextEdit(parts, value);
+  for (const [index, { parts }] of texts.entries()) {
+    if (!hasEditableText(parts)) continue;
+    const fits = prevText === undefined ? [parts] : alignInstanceText(parts, prevText);
+    if (fits.length === 0) continue;
+    const results = fits.map((fit) => planInstanceTextEdit(fit, value));
+    const signatures = new Set(results.map((result) => JSON.stringify(result)));
+    // The fits disagree about which characters are computed.
+    const result = signatures.size === 1 ? results[0] : { error: COMPUTED_TEXT_ERROR };
     plans.push({ index, result, signature: JSON.stringify(result) });
   }
   if (plans.length === 0) return { error: 'no text candidate matches the current value' };
-  if (new Set(plans.map((plan) => plan.signature)).size === 1) return plans[0].result;
-  const byOrdinal = plans.find((plan) => plan.index === hint?.ordinal);
-  if (byOrdinal) return byOrdinal.result;
-  return { error: 'multiple text candidates share the same value; cannot disambiguate' };
+
+  let chosen: Plan | undefined = plans[0];
+  if (new Set(plans.map((plan) => plan.signature)).size > 1) {
+    // A position among rendered copies only names a source when no copy can
+    // be skipped or repeated on the way to the screen.
+    const countable = texts.every((text) => rendersOncePerInstance(ast, element, text.trail));
+    chosen = countable ? plans.find((plan) => plan.index === hint?.ordinal) : undefined;
+  }
+  if (!chosen) {
+    return { error: 'multiple text candidates share the same value; cannot disambiguate' };
+  }
+  if ('error' in chosen.result) return chosen.result;
+  const shared = sharedSlotRanges(ast, element);
+  if (chosen.result.some((splice) => shared.has(`${splice.from}:${splice.to}`))) {
+    return { error: SHARED_TEXT_ERROR };
+  }
+  return chosen.result;
 }
 
 function textCandidateMatches(element: t.JSXElement, prevText: string): boolean {

@@ -126,9 +126,11 @@ export function applyEditBatch(
     for (const pending of tracked) {
       if (pending.offset !== null) pending.offset = rebaseOffset(pending.offset, splices, target);
       if (pending.hint) {
-        pending.hint.calls = pending.hint.calls.flatMap(
-          (call) => rebaseOffset(call, splices, -1) ?? [],
-        );
+        const calls = pending.hint.calls.flatMap((call) => rebaseOffset(call, splices, -1) ?? []);
+        // Without the call site that rendered it, the edit would land on
+        // whichever copies are left.
+        if (calls.length < pending.hint.calls.length) pending.offset = null;
+        pending.hint.calls = calls;
       }
     }
     next = result.source;
