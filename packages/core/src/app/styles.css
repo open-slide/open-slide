@@ -414,6 +414,37 @@ html[data-translucent] body {
 }
 
 /*
+ * Presenter view. The stage column is as wide as the height allows: the
+ * current slide, a 16px gap, then a console row at least as tall as a
+ * 30%-wide next-slide preview with its 22px label, and never shorter than
+ * the console's own ~160px. Spare height enlarges the next-slide preview;
+ * spare width goes to the notes.
+ */
+@media (min-width: 1024px) {
+  .presenter-main,
+  .presenter-row {
+    container-type: size;
+  }
+  .presenter-columns {
+    --notes-min: clamp(300px, 30cqw, 480px);
+    --fit-preview: calc((100cqh - 38px) * var(--slide-ar) / 1.3);
+    --fit-console: calc((100cqh - 176px) * var(--slide-ar));
+    grid-template-columns:
+      min(calc(100cqw - 20px - var(--notes-min)), var(--fit-preview), var(--fit-console))
+      minmax(0, 1fr);
+  }
+  .presenter-row {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .presenter-next {
+    width: min(45cqw, (100cqh - 22px) * var(--slide-ar));
+  }
+}
+
+/*
  * Indeterminate "line loader" — a hairline track with a short bar that
  * glides back and forth. Used for full-screen loading states in place of
  * a spinner; quieter, more typographic, easier on the eye.
