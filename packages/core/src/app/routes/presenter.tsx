@@ -51,10 +51,11 @@ export function Presenter() {
   // Local timer fallback — counts up from when the presenter window opened
   // until the projection window publishes its actual `startedAt`.
   const [localStart] = useState(() => Date.now());
-  // Once resumed, the presenter shifts its own start past the paused span
-  // instead of following the projection's `startedAt`.
-  const [resumedStart, setResumedStart] = useState<number | null>(null);
-  const [pausedAt, setPausedAt] = useState<number | null>(null);
+  // After a resume or reset the presenter keeps its own start instead of
+  // following the projection's `startedAt`. Pausing stores the elapsed
+  // duration, so a late projection handshake can't move the frozen value.
+  const [ownStart, setOwnStart] = useState<number | null>(null);
+  const [pausedElapsed, setPausedElapsed] = useState<number | null>(null);
   const [hasProjection, setHasProjection] = useState(false);
   const requestedRef = useRef(false);
   const t = useLocale();
@@ -161,15 +162,19 @@ export function Presenter() {
   const index = Math.max(0, Math.min(total - 1, state?.index ?? 0));
   const note = slide.notes?.[index];
   const blackout = state?.blackout ?? null;
-  const startedAt = resumedStart ?? state?.startedAt ?? localStart;
+  const startedAt = ownStart ?? state?.startedAt ?? localStart;
   const togglePause = () => {
     const now = Date.now();
-    if (pausedAt === null) {
-      setPausedAt(now);
+    if (pausedElapsed === null) {
+      setPausedElapsed(now - startedAt);
     } else {
-      setResumedStart(startedAt + (now - pausedAt));
-      setPausedAt(null);
+      setOwnStart(now - pausedElapsed);
+      setPausedElapsed(null);
     }
+  };
+  const resetTimer = () => {
+    setOwnStart(Date.now());
+    setPausedElapsed((p) => (p === null ? null : 0));
   };
   const stepIndex = Math.max(0, state?.stepIndex ?? 0);
   const stepCount = Math.max(0, state?.stepCount ?? 0);
@@ -214,7 +219,7 @@ export function Presenter() {
         index={index}
         total={total}
         startedAt={startedAt}
-        pausedAt={pausedAt}
+        pausedElapsed={pausedElapsed}
         slideId={slideId}
         slideTitle={slide.meta?.title ?? slideId}
         connected={hasProjection}
@@ -286,8 +291,9 @@ export function Presenter() {
         onNext={goNext}
         onBlackout={toggleBlack}
         onWhiteout={toggleWhite}
-        paused={pausedAt !== null}
+        paused={pausedElapsed !== null}
         onTogglePause={togglePause}
+        onResetTimer={resetTimer}
       />
     </div>
   );
@@ -297,7 +303,7 @@ function PresenterTopBar({
   index,
   total,
   startedAt,
-  pausedAt,
+  pausedElapsed,
   slideId,
   slideTitle,
   connected,
@@ -306,7 +312,7 @@ function PresenterTopBar({
   index: number;
   total: number;
   startedAt: number;
-  pausedAt: number | null;
+  pausedElapsed: number | null;
   slideId: string;
   slideTitle: string;
   connected: boolean;
@@ -332,7 +338,7 @@ function PresenterTopBar({
       </div>
       <div className="flex items-center gap-6">
         <Clock />
-        <ElapsedClock startedAt={startedAt} pausedAt={pausedAt} />
+        <ElapsedClock startedAt={startedAt} pausedElapsed={pausedElapsed} />
         <div className="font-mono text-[18px] tabular-nums">
           <span className="text-foreground">{pad2(index + 1)}</span>
           <span className="text-foreground/30"> / </span>
@@ -515,6 +521,7 @@ function PresenterBottomBar({
   onWhiteout,
   paused,
   onTogglePause,
+  onResetTimer,
 }: {
   index: number;
   total: number;
@@ -525,6 +532,7 @@ function PresenterBottomBar({
   onWhiteout: () => void;
   paused: boolean;
   onTogglePause: () => void;
+  onResetTimer: () => void;
 }) {
   const t = useLocale();
   return (
@@ -556,11 +564,7 @@ function PresenterBottomBar({
           {paused ? <Play className="size-4" /> : <Pause className="size-4" />}{' '}
           {paused ? t.presenter.resume : t.presenter.pause}
         </Button>
-        <Button
-          variant="ghost"
-          onClick={() => window.location.reload()}
-          title={t.presenter.resetTimer}
-        >
+        <Button variant="ghost" onClick={onResetTimer} title={t.presenter.resetTimer}>
           <RotateCcw className="size-4" /> {t.presenter.reset}
         </Button>
       </div>
@@ -692,14 +696,21 @@ function Clock() {
   );
 }
 
-function ElapsedClock({ startedAt, pausedAt }: { startedAt: number; pausedAt: number | null }) {
-  const [now, setNow] = useState(() => Date.now());
+function ElapsedClock({
+  startedAt,
+  pausedElapsed,
+}: {
+  startedAt: number;
+  pausedElapsed: number | null;
+}) {
+  const [, setTick] = useState(0);
   const t = useLocale();
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000);
+    const id = setInterval(() => setTick((n) => n + 1), 1000);
     return () => clearInterval(id);
   }, []);
-  const elapsed = Math.max(0, Math.floor(((pausedAt ?? now) - startedAt) / 1000));
+  const elapsedMs = pausedElapsed ?? Date.now() - startedAt;
+  const elapsed = Math.max(0, Math.floor(elapsedMs / 1000));
   const h = Math.floor(elapsed / 3600);
   const m = Math.floor((elapsed % 3600) / 60);
   const s = elapsed % 60;
@@ -709,7 +720,7 @@ function ElapsedClock({ startedAt, pausedAt }: { startedAt: number; pausedAt: nu
       title={t.presenter.elapsed}
       className={cn(
         'font-mono text-[18px] tabular-nums text-foreground',
-        pausedAt !== null && 'animate-pulse text-muted-foreground',
+        pausedElapsed !== null && 'animate-pulse text-muted-foreground',
       )}
     >
       {text}

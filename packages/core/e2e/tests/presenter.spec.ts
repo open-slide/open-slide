@@ -76,18 +76,39 @@ test.describe('presenter view', () => {
   test('pause freezes the elapsed timer and resume continues it', async ({ page }) => {
     await page.goto('/s/alpha/presenter');
     const elapsed = page.locator('time[title="Elapsed"]');
+    const seconds = async () => {
+      const [m, s] = ((await elapsed.textContent()) ?? '').split(':').map(Number);
+      return m * 60 + s;
+    };
     await expect(elapsed).toHaveText(/^00:0[1-9]$/, { timeout: 30_000 });
 
     const pause = page.getByRole('button', { name: 'Pause', exact: true });
     await pause.click();
     const resume = page.getByRole('button', { name: 'Resume', exact: true });
     await expect(resume).toHaveAttribute('aria-pressed', 'true');
-    const frozen = (await elapsed.textContent()) ?? '';
+    const frozen = await seconds();
     await page.waitForTimeout(2_500);
-    await expect(elapsed).toHaveText(frozen);
+    expect(await seconds()).toBe(frozen);
 
     await resume.click();
     await expect(pause).toHaveAttribute('aria-pressed', 'false');
-    await expect(elapsed).not.toHaveText(frozen, { timeout: 3_000 });
+    expect(await seconds()).toBe(frozen);
+    await expect.poll(seconds, { timeout: 3_000 }).toBe(frozen + 1);
+  });
+
+  test('reset while paused shows 00:00 and stays paused', async ({ page }) => {
+    await page.goto('/s/alpha/presenter');
+    const elapsed = page.locator('time[title="Elapsed"]');
+    await expect(elapsed).toHaveText(/^00:0[1-9]$/, { timeout: 30_000 });
+
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await page.getByRole('button', { name: 'Reset', exact: true }).click();
+    await expect(elapsed).toHaveText('00:00');
+    await page.waitForTimeout(1_500);
+    await expect(elapsed).toHaveText('00:00');
+    await expect(page.getByRole('button', { name: 'Resume', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 });
