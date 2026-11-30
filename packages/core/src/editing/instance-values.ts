@@ -25,7 +25,8 @@ export type SlotValue =
   // `holder` is the JSX attribute value to rewrite when the literal is a prop.
   | { kind: 'literal'; node: TextLiteral; holder?: t.StringLiteral | t.JSXExpressionContainer }
   | { kind: 'children'; call: t.JSXElement }
-  | { kind: 'unknown' };
+  // `mayRead` unless the code it stopped at reads no variable, like `total()`.
+  | { kind: 'unknown'; mayRead: boolean };
 
 export type SlotAlternative = { value: SlotValue; trail: Trail };
 
@@ -38,7 +39,8 @@ type Value =
   | { kind: 'children'; call: t.JSXElement }
   // A spread or object that is known not to supply the key being read.
   | { kind: 'absent' }
-  | { kind: 'unknown' };
+  // `at` is the expression the trace could not follow, when it is known.
+  | { kind: 'unknown'; at?: t.Node };
 
 type Alternative = { value: Value; trail: Trail };
 
@@ -144,7 +146,7 @@ const MUTATING_METHODS = new Set([
 ]);
 
 // Capitalized functions declared at the top of the module.
-export function localComponents(ast: t.File): Map<Fn, string> {
+function localComponents(ast: t.File): Map<Fn, string> {
   const components = new Map<Fn, string>();
   const declare = (name: string, fn: Fn | null) => {
     if (fn && /^[A-Z]/.test(name)) components.set(fn, name);
@@ -229,6 +231,18 @@ function buildScope(ast: t.File): Scope {
     // `var` is visible throughout its function, whatever block declares it.
     const block = declaration.kind === 'var' ? (owner?.body ?? ast.program) : lexical;
     for (const node of declaration.declarations) scope.declarators.push({ node, owner, block });
+  }
+  // `const alias = rows; alias.reverse()` writes to `rows` under another name.
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const { node } of scope.declarators) {
+      const aliased = node.init && rootIdentifier(unwrap(node.init));
+      if (!aliased || scope.written.has(aliased)) continue;
+      if (writtenNames(node.id).some((name) => scope.written.has(name))) {
+        scope.written.add(aliased);
+        grew = true;
+      }
+    }
   }
   // A caught value shadows outer names inside its clause and cannot be traced.
   for (const clause of catches) {
@@ -396,6 +410,23 @@ function isTextLiteral(node: t.Node | null | undefined): node is TextLiteral {
   );
 }
 
+// Whether code the trace stopped at reads a variable, and so may show data a
+// traced copy reads too. Calling a function by its name does not count.
+function readsVariable(node: t.Node): boolean {
+  const names = new Set<t.Node>();
+  let reads = false;
+  walkAll(node, (inner) => {
+    if (t.isCallExpression(inner) || t.isNewExpression(inner)) names.add(inner.callee);
+    else if (t.isMemberExpression(inner) && !inner.computed) names.add(inner.property);
+    else if (t.isObjectProperty(inner) && !inner.computed) names.add(inner.key);
+    if (t.isIdentifier(inner) && !names.has(inner)) {
+      reads = true;
+      return 'stop';
+    }
+  });
+  return reads;
+}
+
 function extend(trail: Trail, key: number, choice: number): Trail {
   return new Map(trail).set(key, choice);
 }
@@ -410,7 +441,9 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
   // spread or a hole, or one of the arrays it runs over could not be traced.
   // A row on screen may then be one the trace never saw.
   const incomplete = new Set<number>();
-  const unknown = (trail: Trail): Alternative[] => [{ value: { kind: 'unknown' }, trail }];
+  const unknown = (trail: Trail, at?: t.Node): Alternative[] => [
+    { value: { kind: 'unknown', at }, trail },
+  ];
 
   function paramValues(fn: Fn, trail: Trail, depth: number): Alternative[] {
     const key = fn.start ?? 0;
@@ -515,6 +548,8 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
     if (value.kind !== 'props') return unknown(trail);
 
     const { call } = value;
+    // React keeps `key` for itself; a component reading it never sees the attribute.
+    if (key === 'key') return unknown(trail);
     if (key === 'children' && hasChildren(call)) {
       return [{ value: { kind: 'children', call }, trail }];
     }
@@ -563,7 +598,7 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
       );
       return out.length > MAX_ALTERNATIVES ? unknown(trail) : out;
     }
-    return unknown(trail);
+    return unknown(trail, expr);
   }
 
   // Whether a position among rendered copies names one of `trails`: they must
@@ -595,10 +630,17 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
       if (value.kind === 'expr' && isTextLiteral(value.node)) {
         return { value: { kind: 'literal', node: value.node }, trail: next };
       }
-      return { value: { kind: 'unknown' }, trail: next };
+      const mayRead = value.kind !== 'unknown' || !value.at || readsVariable(value.at);
+      return { value: { kind: 'unknown', mayRead }, trail: next };
     });
 
   return { resolveSlot, positionNamesSource, listsEveryRow };
+}
+
+// JSX calls of the file's own components, leaving out tags a nearer binding of
+// the same name takes over.
+export function componentCallSites(ast: t.File): Set<t.JSXElement> {
+  return new Set([...scopeOf(ast).callSites.values()].flat());
 }
 
 // Whether the call sites the client listed still describe `node`: when the

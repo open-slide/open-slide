@@ -63,6 +63,19 @@ describe('injectLocTags', () => {
     expect(out).toContain('<Chart />');
   });
 
+  it('leaves a tag alone when a parameter shadows the component name', () => {
+    const src = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'const Grid = ({ Card }) => <Card title="Shadowed" />;',
+      'export default [() => <Card title="Local" />];',
+      '',
+    ].join('\n');
+    const out = injectLocTags(src);
+    if (out === null) throw new Error('expected transform');
+    expect(out).toContain('<Card title="Shadowed" />');
+    expect(out).toContain('<Card title="Local" data-slide-call="3:22" />');
+  });
+
   it('puts the call marker after forwarded props and type arguments', () => {
     const src = [
       'const Card = ({ title }) => <h3>{title}</h3>;',

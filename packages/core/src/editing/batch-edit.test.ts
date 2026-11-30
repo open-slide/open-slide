@@ -327,6 +327,46 @@ export default () => (
     expect(result.source).toContain('<Card title="A much longer title" /><Card title="Second" />');
   });
 
+  it('does not reuse a text target found for another instance', () => {
+    const source = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [() => <section><p>Old</p><Card title="Same" /></section>];',
+    ].join('\n');
+    const call = source.indexOf('<Card');
+    const column = call - source.lastIndexOf('\n', call) - 1;
+    const stale = { line: 2, column: 0 };
+    const result = applyEditBatch(source, [
+      { ...stale, ops: [{ kind: 'set-text', value: 'Same', prevText: 'Old' }] },
+      {
+        ...stale,
+        ops: [{ kind: 'set-text', value: 'Changed', prevText: 'Same' }],
+        instance: { calls: [`2:${column}`], ordinal: 0 },
+      },
+    ]);
+    expect(result.source).toContain('<p>Same</p>');
+  });
+
+  it('keeps a call site passed in a later attribute when a style moves past it', () => {
+    const source = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'const Frame = ({ footer }) => <div>{footer}</div>;',
+      'export default [() => <Frame style={{ color: \'red\' }} footer={<Card title="Same" />} />];',
+    ].join('\n');
+    const call = source.indexOf('<Card');
+    const column = call - source.lastIndexOf('\n', call) - 1;
+    const result = applyEditBatch(source, [
+      edit(source, '<Frame style', [style('color', 'blue')]),
+      {
+        ...edit(source, '<h3', [{ kind: 'set-text', value: 'Changed', prevText: 'Same' }]),
+        instance: { calls: [`3:${column}`], ordinal: 0 },
+      },
+    ]);
+    expect(result.results).toEqual([{ ok: true }, { ok: true }]);
+    expect(result.source).toContain(
+      '<Frame footer={<Card title="Changed" />} style={{ color: \'blue\' }} />',
+    );
+  });
+
   it('fails a text edit whose call site an earlier edit removed', () => {
     const source = [
       'const Card = ({ title }) => <h3>{title}</h3>;',

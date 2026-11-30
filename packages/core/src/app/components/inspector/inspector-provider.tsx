@@ -27,6 +27,7 @@ import { type Edit, type EditOp, useEditor } from '@/lib/inspector/use-editor';
 import { useVisualEditor, type VisualEdit } from '@/lib/inspector/use-visual-editor';
 import { independentTargets } from '@/lib/inspector/visual-dom';
 import { isShortcutControlTarget, isTypingTarget } from '@/lib/keys';
+import { slideChangeIncludes } from '@/lib/slides';
 import { textDiff } from '@/lib/text-diff';
 import { createSaveQueue, createWriteLedger, trackWrite, useUnsavedSource } from '@/lib/unsaved';
 import { format, plural, useLocale } from '@/lib/use-locale';
@@ -43,7 +44,12 @@ export type SelectedTarget = {
 
 // `instance` names the call site and array entry the text belongs to, read
 // while the element is mounted so an off-page edit still saves to its own copy.
-type TextTarget = SelectedTarget & { pageIndex: number; instance: InstanceRef };
+// It only holds for the source it was read from, counted by `sourceVersion`.
+type TextTarget = SelectedTarget & {
+  pageIndex: number;
+  instance: InstanceRef;
+  sourceVersion: number;
+};
 
 const INSTANCE_ID_ATTR = 'data-slide-instance-id';
 const REMOVED_ATTR = 'data-osd-removed';
@@ -603,6 +609,7 @@ export function InspectorProvider({
   );
   const previewBaselinesRef = useRef<PreviewBaselines>(new WeakMap());
   const instanceCounterRef = useRef(0);
+  const sourceVersionRef = useRef(0);
   const [commitQueue] = useState(createSaveQueue);
   const commitFailureRef = useRef<string | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
@@ -743,6 +750,7 @@ export function InspectorProvider({
             ...rememberTarget({ line, column, anchor }),
             pageIndex,
             instance: findInstanceRef(anchor),
+            sourceVersion: sourceVersionRef.current,
           });
           const prevText = op.prevText ?? readEditableText(anchor);
           if (!bucket.origTexts.has(instanceId)) {
@@ -1186,7 +1194,12 @@ export function InspectorProvider({
         const mounted = document.querySelector<HTMLElement>(
           `[data-inspector-root] [${INSTANCE_ID_ATTR}="${instanceId}"]`,
         );
-        const instance = mounted ? findInstanceRef(mounted) : target?.instance;
+        const live = mounted ? findInstanceRef(mounted) : target?.instance;
+        // Rows may have moved since, so the copy the edit was made on is no longer known.
+        const instance =
+          live && target?.sourceVersion !== sourceVersionRef.current
+            ? { ...live, stale: true }
+            : live;
         for (const step of steps) {
           pending.push({
             bucket,
@@ -1312,6 +1325,15 @@ export function InspectorProvider({
     }
   };
 
+  useEffect(() => {
+    if (!import.meta.hot) return;
+    const handler = (data: unknown) => {
+      if (slideChangeIncludes(data, slideId)) sourceVersionRef.current += 1;
+    };
+    import.meta.hot.on('open-slide:slide-changed', handler);
+    return () => import.meta.hot?.off('open-slide:slide-changed', handler);
+  }, [slideId]);
+
   // Auto-flush on inspector close and on route unmount so toggling
   // off or navigating away doesn't drop buffered edits. Failures are
   // surfaced via toast inside `commitEdits`; the catch here only
@@ -1387,10 +1409,12 @@ export function InspectorProvider({
           const hit = findSlideSource(anchor, slideId, { hostOnly: true });
           if (!hit || hit.anchor !== anchor) continue;
           anchor.setAttribute(INSTANCE_ID_ATTR, instanceId);
+          // Finding it again by position does not prove it is the copy that was edited.
           bucket.textTargets.set(instanceId, {
             ...rememberTarget(hit),
             pageIndex,
             instance: findInstanceRef(anchor),
+            sourceVersion: target.sourceVersion,
           });
           bucket.line = hit.line;
           bucket.column = hit.column;

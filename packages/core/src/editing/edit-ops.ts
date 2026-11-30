@@ -3,9 +3,9 @@ import { textDiff } from '../app/lib/text-diff.ts';
 import { findJsxAncestors, parseSource, walkJsx } from './babel-walk.ts';
 import {
   callsNameComponent,
+  componentCallSites,
   createSlotResolver,
   type InstanceHint,
-  localComponents,
   readByOneCopy,
   type SlotValue,
   type Trail,
@@ -14,8 +14,9 @@ import {
 export type { InstanceHint } from './instance-values.ts';
 
 // How the client names a rendered instance: `calls` are the `data-slide-call`
-// locations (`line:column`) of the component call sites around it.
-export type InstanceRef = { calls?: string[]; ordinal?: number };
+// locations (`line:column`) of the component call sites around it. `stale` is
+// set when the source changed after the client read them.
+export type InstanceRef = { calls?: string[]; ordinal?: number; stale?: boolean };
 
 export type EditOp =
   | { kind: 'set-style'; key: string; value: string | null; prevText?: string }
@@ -244,11 +245,13 @@ export function findElementForEdit(
       return element;
     }
     if (instanceRendersText(ast, element, prevText, hint)) return element;
-    // An exact location whose computed text could read `prevText` is the
-    // clicked element; text spelled out elsewhere must not take the edit.
+    // An exact location that names the clicked copy, or whose computed text
+    // could read `prevText`, keeps the edit: its planner refuses what it cannot
+    // trace, and text spelled out elsewhere must not take the edit.
     if (
       element === findJsxByStart(ast, line, column) &&
-      instanceCouldRenderText(ast, element, prevText, hint)
+      ((hasOnlyTextOps(ops) && hint?.listed && !hint.stale && hasDynamicText(element)) ||
+        instanceCouldRenderText(ast, element, prevText, hint))
     ) {
       return element;
     }
@@ -258,15 +261,14 @@ export function findElementForEdit(
 
 export function resolveInstanceHint(ast: t.File, ref: InstanceRef | undefined): InstanceHint {
   const listed = Array.isArray(ref?.calls);
-  const components = new Set(localComponents(ast).values());
+  const sites = componentCallSites(ast);
   const calls: number[] = [];
-  let stale = false;
+  let stale = ref?.stale === true;
   for (const loc of listed ? (ref?.calls ?? []) : []) {
     const [line, column] = String(loc).split(':').map(Number);
     const call = findJsxByStart(ast, line, column);
-    const name = call?.openingElement.name;
     // The source moved under the client if a call site now points elsewhere.
-    if (call && t.isJSXIdentifier(name) && components.has(name.name)) calls.push(call.start ?? 0);
+    if (call && sites.has(call)) calls.push(call.start ?? 0);
     else stale = true;
   }
   const ordinal = ref?.ordinal;
@@ -277,7 +279,7 @@ function buildStyleSplice(
   source: string,
   element: t.JSXElement,
   ops: Array<{ key: string; value: string | null }>,
-): Splice | { error: string } | null {
+): Splice[] | { error: string } {
   const opening = element.openingElement;
   const existing = findJsxAttr(opening, 'style');
   type StyleEntry =
@@ -349,10 +351,10 @@ function buildStyleSplice(
   }
 
   if (entries.length === 0) {
-    if (!existing) return null;
+    if (!existing) return [];
     let from = existing.start ?? 0;
     if (from > 0 && source[from - 1] === ' ') from -= 1;
-    return { from, to: existing.end ?? 0, text: '' };
+    return [{ from, to: existing.end ?? 0, text: '' }];
   }
 
   const propsText = entries
@@ -363,24 +365,29 @@ function buildStyleSplice(
   if (existing) {
     const lastAttr = opening.attributes[opening.attributes.length - 1];
     if (lastAttr && lastAttr !== existing && typeof lastAttr.end === 'number') {
-      const attrsAfterStyle = source.slice(existing.end ?? 0, lastAttr.end).replace(/^[ \t]+/, '');
-      return {
-        from: existing.start ?? 0,
-        to: lastAttr.end,
-        text: `${attrsAfterStyle} ${newAttr}`,
-      };
+      // The style moves after the attributes that follow it, which stay in
+      // place: JSX passed in one of them keeps its offsets for later edits.
+      let to = existing.end ?? 0;
+      while (source[to] === ' ' || source[to] === '\t') to += 1;
+      return [
+        { from: existing.start ?? 0, to, text: '' },
+        { from: lastAttr.end, to: lastAttr.end, text: ` ${newAttr}` },
+      ];
     }
-    return { from: existing.start ?? 0, to: existing.end ?? 0, text: newAttr };
+    return [{ from: existing.start ?? 0, to: existing.end ?? 0, text: newAttr }];
   }
   const lastAttr = opening.attributes[opening.attributes.length - 1];
   const at = lastAttr?.end ?? opening.name.end ?? 0;
-  return { from: at, to: at, text: ` ${newAttr}` };
+  return [{ from: at, to: at, text: ` ${newAttr}` }];
 }
+
+// JSX text decodes HTML entities, so `&amp;` written there renders as `&`.
+const JSX_ENTITY = /&(#\d+|#x[\da-f]+|[a-z][a-z\d]*);/i;
 
 function formatJsxText(value: string): string {
   // JSXText can't hold `{}<>` and collapses leading/trailing whitespace,
   // so wrap the value in an expression container when it would lose info.
-  if (/[{}<>]/.test(value) || /^\s|\s$/.test(value) || value === '') {
+  if (/[{}<>]/.test(value) || JSX_ENTITY.test(value) || /^\s|\s$/.test(value) || value === '') {
     return `{${jsString(value)}}`;
   }
   return value;
@@ -407,10 +414,15 @@ type TextRangeLeaf = {
   replace?: (value: string) => Splice;
   // Written between the tags of the call site, so it belongs to one instance.
   local?: boolean;
+  // The `{expression}` a traced literal was read through, and whether the
+  // literal is a call-site attribute rather than data other code can reach.
+  via?: t.JSXExpressionContainer;
+  atCall?: boolean;
 };
 type TextRangeBreak = { node: t.JSXElement; current: '\n'; local?: boolean };
 // Rendered text whose source cannot be traced to a literal.
-type TextRangeOpaque = { opaque: true; current: string };
+// `mayRead` is the `{expression}` behind it when that may read traced data.
+type TextRangeOpaque = { opaque: true; current: string; mayRead?: t.JSXExpressionContainer };
 type TextRangePart = TextRangeLeaf | TextRangeBreak | TextRangeOpaque;
 
 function meaningfulChildren(parent: JsxParent): t.Node[] {
@@ -747,13 +759,13 @@ function buildTextRangeStyleSplices(
   if (!current) return { error: 'element has no editable text' };
   if (end > current.length) return { error: 'text range is out of bounds' };
   if (prevText !== undefined && renderedText !== prevText) {
-    if (
-      textCandidateMatches(element, prevText) ||
-      instanceRendersText(ast, element, prevText, hint)
-    ) {
-      const result = buildStyleSplice(source, element, [op]);
-      if (result && 'error' in result) return result;
-      return result ? [result] : [];
+    if (textCandidateMatches(element, prevText)) return buildStyleSplice(source, element, [op]);
+    if (instanceRendersText(ast, element, prevText, hint)) {
+      // Only the whole element can be styled when its text comes from elsewhere.
+      if (prevText.slice(0, start).trim() || prevText.slice(end).trim()) {
+        return { error: PARTIAL_STYLE_ERROR };
+      }
+      return buildStyleSplice(source, element, [op]);
     }
     return { error: 'no text candidate matches the current value' };
   }
@@ -781,8 +793,8 @@ function buildTextRangeStyleSplices(
       isOnlyMeaningfulChild(leaf.parent, leaf.node)
     ) {
       const result = buildStyleSplice(source, leaf.parent, [op]);
-      if (result && 'error' in result) return result;
-      if (result) splices.push(result);
+      if ('error' in result) return result;
+      splices.push(...result);
       leafStart = leafEnd;
       continue;
     }
@@ -816,6 +828,8 @@ const REPEATED_TEXT_ERROR =
   'this text appears more than once in the element; every copy must change the same way';
 const UNLISTED_ROWS_ERROR =
   'this list is partly built in code, so its rows cannot be told apart here';
+const PARTIAL_STYLE_ERROR =
+  'part of this text comes from a prop or data; style the whole element instead';
 const MAX_INSTANCE_TEXTS = 512;
 
 type InstanceText = { parts: TextRangePart[]; trail: Trail };
@@ -858,6 +872,7 @@ function isCanonicalNumber(value: string): boolean {
 function slotLeaf(
   value: Extract<SlotValue, { kind: 'literal' }>,
   parent: JsxParent,
+  via: t.JSXExpressionContainer,
 ): TextRangeLeaf {
   const { node, holder } = value;
   const raw = t.isTemplateLiteral(node) ? (node.quasis[0]?.value.cooked ?? '') : String(node.value);
@@ -869,6 +884,8 @@ function slotLeaf(
     raw,
     text: (next) => next,
     offsets: Array.from({ length: raw.length }, (_, i) => i),
+    via,
+    atCall: !!holder,
     replace: (next) => {
       if (holder) {
         return spliceRange(holder, keepsNumber(next) ? `{${next}}` : formatJsxAttrValue(next));
@@ -916,7 +933,9 @@ function expandInstanceTexts(
       }
       append((current) =>
         resolve(expression, current).flatMap(({ value, trail: next }): InstanceText[] => {
-          if (value.kind === 'literal') return [{ parts: [slotLeaf(value, parent)], trail: next }];
+          if (value.kind === 'literal') {
+            return [{ parts: [slotLeaf(value, parent, child)], trail: next }];
+          }
           if (value.kind === 'children' && !expansion.calls.has(value.call)) {
             return expandInstanceTexts(resolve, value.call, next, {
               ...expansion,
@@ -924,7 +943,8 @@ function expandInstanceTexts(
               calls: new Set([...expansion.calls, value.call]),
             });
           }
-          return [{ parts: [{ opaque: true, current: '' }], trail: next }];
+          const mayRead = value.kind === 'unknown' && value.mayRead ? child : undefined;
+          return [{ parts: [{ opaque: true, current: '', mayRead }], trail: next }];
         }),
       );
     } else if (isJsxBrElement(child)) {
@@ -987,38 +1007,55 @@ function belongsToInstance(part: TextRangePart): boolean {
   return isSlot(part) || !!part.local;
 }
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Splits `text` into the fixed pieces in order and the captures (`null`)
+// between them, each capture as short as the rest allows, or as long. A table
+// of which suffixes the remaining pieces can still match keeps the work at
+// pieces × text length, however many captures there are.
+function fitCaptures(pieces: Array<string | null>, text: string, longest: boolean) {
+  const n = text.length;
+  const fits = Array.from({ length: pieces.length + 1 }, () => new Uint8Array(n + 1));
+  fits[pieces.length][n] = 1;
+  for (let i = pieces.length - 1; i >= 0; i--) {
+    const piece = pieces[i];
+    for (let pos = n; pos >= 0; pos--) {
+      if (piece === null) fits[i][pos] = fits[i + 1][pos] || (pos < n ? fits[i][pos + 1] : 0);
+      else if (text.startsWith(piece, pos)) fits[i][pos] = fits[i + 1][pos + piece.length];
+    }
+  }
+  if (!fits[0][0]) return null;
+  const captures: string[] = [];
+  let pos = 0;
+  for (const [i, piece] of pieces.entries()) {
+    if (piece !== null) {
+      pos += piece.length;
+      continue;
+    }
+    let end = longest ? n : pos;
+    while (!fits[i + 1][end]) end += longest ? -1 : 1;
+    captures.push(text.slice(pos, end));
+    pos = end;
+  }
+  return captures;
 }
 
-// Every way the instance can have produced `expected`, with each opaque part
-// filled with the text it rendered. Computed text beside fixed text can line
-// up in more than one way (`{a()}X{b()}` showing `XXY`); the leftmost and
-// rightmost fits bracket them all.
+// Every way the instance can have produced `expected` exactly, with each
+// opaque part filled with the text it rendered. Computed text beside fixed
+// text can line up in more than one way (`{a()}X{b()}` showing `XXY`); the
+// leftmost and rightmost fits bracket them all.
 function alignInstanceText(parts: TextRangePart[], expected: string): TextRangePart[][] {
   if (!parts.some((part) => 'opaque' in part)) {
     return textMatchesExpected(textRangeContent(parts), expected) ? [parts] : [];
   }
-  const fit = (computed: string): TextRangePart[] | null => {
-    const pattern = parts
-      .map((part) =>
-        'opaque' in part ? computed : part.current.split(/\s+/).map(escapeRegExp).join('\\s*'),
-      )
-      .join('');
-    // Space at either end belongs to computed text when that is what sits there.
-    const lead = 'opaque' in parts[0] ? '' : '\\s*';
-    const tail = 'opaque' in parts[parts.length - 1] ? '' : '\\s*';
-    const match = new RegExp(`^${lead}${pattern}${tail}$`).exec(expected);
-    if (!match) return null;
-    let group = 0;
-    return parts.map((part) => ('opaque' in part ? { ...part, current: match[++group] } : part));
+  const pieces = parts.map((part) => ('opaque' in part ? null : part.current));
+  const fill = (captures: string[] | null): TextRangePart[] | null => {
+    if (!captures) return null;
+    let index = 0;
+    return parts.map((part) => ('opaque' in part ? { ...part, current: captures[index++] } : part));
   };
-  const leftmost = fit('([\\s\\S]*?)');
-  const rightmost = fit('([\\s\\S]*)');
+  const leftmost = fill(fitCaptures(pieces, expected, false));
+  const rightmost = fill(fitCaptures(pieces, expected, true));
   if (!leftmost || !rightmost) return [];
-  const sameFit = leftmost.every(
-    (part, index) => compactText(part.current) === compactText(rightmost[index].current),
-  );
+  const sameFit = leftmost.every((part, index) => part.current === rightmost[index].current);
   return sameFit ? [leftmost] : [leftmost, rightmost];
 }
 
@@ -1052,17 +1089,18 @@ function instanceCouldRenderText(
 function matchInstanceTemplate(parts: TextRangePart[], value: string): Splice[] | null {
   const editable = (part: TextRangePart): part is TextRangeLeaf =>
     'raw' in part && belongsToInstance(part);
-  const pattern = parts
-    .map((part) => (editable(part) ? '([\\s\\S]*?)' : escapeRegExp(part.current)))
-    .join('');
-  const match = new RegExp(`^${pattern}$`).exec(value);
-  if (!match) return null;
+  const captures = fitCaptures(
+    parts.map((part) => (editable(part) ? null : part.current)),
+    value,
+    false,
+  );
+  if (!captures) return null;
   const written = new Map<t.Node, string>();
   const splices: Splice[] = [];
   let group = 0;
   for (const part of parts) {
     if (!editable(part)) continue;
-    const next = match[++group];
+    const next = captures[group++];
     const earlier = written.get(part.node);
     if (earlier !== undefined) {
       if (earlier !== next) return null;
@@ -1091,7 +1129,7 @@ function jsxTextSplice(
   const end = to > from ? (last === null ? null : last + 1) : start;
   if (start === null || end === null) return null;
   const raw = `${leaf.raw.slice(0, start)}${inserted}${leaf.raw.slice(end)}`;
-  if (cleanJsxTextWithOffsets(raw).text !== expected) return null;
+  if (JSX_ENTITY.test(raw) || cleanJsxTextWithOffsets(raw).text !== expected) return null;
   return spliceRange(leaf.node, raw);
 }
 
@@ -1150,9 +1188,15 @@ function sourceNode(part: TextRangePart): t.Node | null {
 
 // Source literals more than one rendered instance reads its text from, such as
 // `{...data}` spread into two calls. Rewriting one would change every reader.
-function sharedSlotRanges(ast: t.File, element: t.JSXElement): Set<string> {
+// `untraced` holds the expressions some instance could not trace: that copy
+// may read the same data a traced copy does.
+function slotReaders(ast: t.File, element: t.JSXElement) {
   const readers = new Map<t.Node | null, number>();
+  const untraced = new Set<t.Node>();
   for (const { parts } of instanceTexts(ast, element, undefined)) {
+    for (const part of parts) {
+      if ('opaque' in part && part.mayRead) untraced.add(part.mayRead);
+    }
     for (const node of new Set(parts.filter(belongsToInstance).map(sourceNode))) {
       readers.set(node, (readers.get(node) ?? 0) + 1);
     }
@@ -1161,7 +1205,7 @@ function sharedSlotRanges(ast: t.File, element: t.JSXElement): Set<string> {
   for (const [node, count] of readers) {
     if (node && count > 1) shared.add(`${node.start}:${node.end}`);
   }
-  return shared;
+  return { shared, untraced };
 }
 
 const STALE_INSTANCE_ERROR = 'the slide changed since this text was selected; select it again';
@@ -1234,14 +1278,18 @@ function buildInstanceTextSplices(
     const touched = splices.some(
       (splice) => splice.from <= (end ?? 0) && splice.to >= (start ?? 0),
     );
-    return touched ? [part.node] : [];
+    return touched ? [part] : [];
   });
   if (own.length === 0) return splices;
   if (!listsEveryCopy(trail)) return { error: UNLISTED_ROWS_ERROR };
   if (!readByOneCopy(ast, element, trail)) return { error: SHARED_TEXT_ERROR };
-  const shared = sharedSlotRanges(ast, element);
-  for (const node of own) {
+  const { shared, untraced } = slotReaders(ast, element);
+  for (const part of own) {
+    const { node } = part;
     if (shared.has(`${node.start}:${node.end}`)) return { error: SHARED_TEXT_ERROR };
+    if ('via' in part && part.via && !part.atCall && untraced.has(part.via)) {
+      return { error: SHARED_TEXT_ERROR };
+    }
     if (!readByOneCopy(ast, node)) return { error: SHARED_TEXT_ERROR };
   }
   return splices;
@@ -1433,10 +1481,8 @@ export function planEdit(
   );
   if (styleOps.length > 0) {
     const result = buildStyleSplice(source, element, styleOps);
-    if (result && 'error' in result) {
-      return { ok: false, status: 422, error: result.error };
-    }
-    if (result) splices.push(result);
+    if ('error' in result) return { ok: false, status: 422, error: result.error };
+    splices.push(...result);
   }
 
   for (const op of ops) {

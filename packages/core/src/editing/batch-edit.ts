@@ -64,7 +64,8 @@ export function applyEditBatch(
     }
     if (!edit.ops.length) return { offset: null, ops: [], dependsOn: edit.dependsOn };
     if (!ast) return { offset: null, ops: edit.ops, error: 'could not parse source' };
-    const location = `${edit.line}:${edit.column ?? 0}:`;
+    // A text target found for one instance must not stand in for another.
+    const location = `${edit.line}:${edit.column ?? 0}:${JSON.stringify(edit.instance ?? null)}:`;
     const textOp = edit.ops.find((op) => 'prevText' in op && op.prevText !== undefined);
     const prevText = textOp && 'prevText' in textOp ? textOp.prevText : undefined;
     const hint = resolveInstanceHint(ast, edit.instance);

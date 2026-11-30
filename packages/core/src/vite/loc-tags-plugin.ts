@@ -2,7 +2,7 @@ import path from 'node:path';
 import * as t from '@babel/types';
 import type { Plugin } from 'vite';
 import { tryParse, walkJsx } from '../editing/babel-walk.ts';
-import { localComponents } from '../editing/instance-values.ts';
+import { componentCallSites } from '../editing/instance-values.ts';
 
 // Inject `data-slide-loc="<line>:<col>"` onto every host JSX element in
 // slide source files so the inspector can map a click straight to a
@@ -29,10 +29,11 @@ export function injectLocTags(code: string): string | null {
   const ast = tryParse(code);
   if (!ast) return null;
 
-  // Only the slide's own components get `data-slide-call`: an imported one may
-  // validate or forward props we know nothing about, and the editor cannot
-  // follow text into another file.
-  const components = new Set(localComponents(ast).values());
+  // Only calls of the slide's own components get `data-slide-call`: an imported
+  // one may validate or forward props we know nothing about, and the editor
+  // cannot follow text into another file. A tag a parameter or local binding
+  // shadows is not one of those calls.
+  const calls = componentCallSites(ast);
   const insertions: { offset: number; text: string }[] = [];
   walkJsx(ast, (node) => {
     if (!t.isJSXElement(node) || !node.loc) return;
@@ -41,7 +42,7 @@ export function injectLocTags(code: string): string | null {
     if (!t.isJSXIdentifier(name)) return;
     const attribute = rendersHostElement(name)
       ? 'data-slide-loc'
-      : components.has(name.name)
+      : calls.has(node)
         ? 'data-slide-call'
         : null;
     if (!attribute || hasAttribute(opening, attribute)) return;

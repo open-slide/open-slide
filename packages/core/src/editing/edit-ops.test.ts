@@ -509,7 +509,7 @@ describe('applyEdit / set-text', () => {
     expect(r.source).toContain("style={{ fontWeight: 400, fontSize: '79px' }}");
   });
 
-  it('falls back to element style for partial expression-backed map text', () => {
+  it('refuses to widen a partial range over expression-backed map text', () => {
     const src = [
       'const steps = [',
       "  { label: 'Read' },",
@@ -524,18 +524,23 @@ describe('applyEdit / set-text', () => {
       ')];',
       '',
     ].join('\n');
-    const r = applyEdit(src, 8, 4, [
-      {
-        kind: 'set-text-range-style',
-        start: 1,
-        end: 3,
-        key: 'fontSize',
-        value: '81px',
-        prevText: 'Plan',
-      },
-    ]);
-    if (!r.ok) throw new Error(`expected ok, got ${r.error}`);
-    expect(r.source).toContain("style={{ fontWeight: 400, fontSize: '81px' }}");
+    const styleRange = (start: number, end: number) =>
+      applyEdit(src, 8, 4, [
+        {
+          kind: 'set-text-range-style',
+          start,
+          end,
+          key: 'fontSize',
+          value: '81px',
+          prevText: 'Plan',
+        },
+      ]);
+    const partial = styleRange(1, 3);
+    expect(partial.ok).toBe(false);
+    if (!partial.ok) expect(partial.error).toMatch(/style the whole element/);
+    const whole = styleRange(0, 4);
+    if (!whole.ok) throw new Error(`expected ok, got ${whole.error}`);
+    expect(whole.source).toContain("style={{ fontWeight: 400, fontSize: '81px' }}");
   });
 
   it('edits rich text content without flattening inline style', () => {
@@ -1806,6 +1811,115 @@ describe('applyEdit / reused component text', () => {
     const out = ok(r);
     expect(out).toContain("<h3 style={{ color: 'red' }}>{title}</h3>");
     expect(out).toContain('<p>Pricing</p>');
+  });
+
+  it('keeps an edit on the named copy when its text cannot be traced', () => {
+    const src = [
+      'const Badge = ({ children }) => null;',
+      'const Card = ({ title }: { title: string }) => (',
+      '  <h3><Badge>Ignored</Badge>{title}</h3>',
+      ');',
+      'export default [() => (',
+      '  <section>',
+      '    <p>Same</p>',
+      '    <Card title="Same" />',
+      '  </section>',
+      ')];',
+      '',
+    ].join('\n');
+    const result = editText(src, '<h3>', 'Same', 'Changed', {
+      calls: [loc(src, '<Card title')],
+      ordinal: 0,
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it('refuses an edit made before the source changed', () => {
+    const src = [
+      'const Card = ({ title }: { title: string }) => <h3>{title}</h3>;',
+      'export default [() => <Card title="Same" />];',
+      '',
+    ].join('\n');
+    refused(
+      editText(src, '<h3>', 'Same', 'Changed', {
+        calls: [loc(src, '<Card title')],
+        ordinal: 0,
+        stale: true,
+      }),
+      /slide changed/,
+    );
+  });
+
+  it('lines computed text up with the exact spacing it rendered', () => {
+    const src = 'export default [() => <h3>{left()} X {right()}</h3>];\n';
+    expect(ok(editText(src, '<h3>', 'A  X B', 'A  Z B'))).toContain(
+      '<h3>{left()} Z {right()}</h3>',
+    );
+  });
+
+  it('settles text with many computed parts without backtracking', () => {
+    const parts = Array.from({ length: 24 }, (_, i) => `{v${i}()}`).join(' ');
+    const src = `export default [() => <h3>${parts} !</h3>];\n`;
+    const started = performance.now();
+    const result = editText(src, '<h3>', `${' '.repeat(60)}?`, 'x');
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(result.ok).toBe(false);
+  });
+
+  it('keeps typed entities literal next to computed text', () => {
+    const src = 'export default [() => <div>{value.toFixed(1)} items</div>];\n';
+    expect(ok(editText(src, '<div>', '1.0 items', '1.0 items &amp; more'))).toContain(
+      "<div>{value.toFixed(1)}{' items &amp; more'}</div>",
+    );
+  });
+
+  it('refuses a data literal that an untraced copy may read as well', () => {
+    const src = [
+      "const data = { title: 'Same' };",
+      'const Card = ({ title }: { title: string }) => <h3>{title}</h3>;',
+      'export default [() => (',
+      '  <section>',
+      '    <Card {...data} />',
+      '    <Card title={String(data.title)} />',
+      '  </section>',
+      ')];',
+      '',
+    ].join('\n');
+    refused(
+      editText(src, '<h3>', 'Same', 'Changed', { calls: [loc(src, '<Card {')], ordinal: 0 }),
+      /shared by every copy/,
+    );
+  });
+
+  it('stops picking rows by position once an alias reorders the array', () => {
+    const src = [
+      "const rows = [{ label: 'Same' }, { label: 'Same' }];",
+      'const alias = rows;',
+      'alias.reverse();',
+      'export default [() => (',
+      '  <ul>',
+      '    {rows.map((row, index) => (',
+      '      <li key={index}>{row.label}</li>',
+      '    ))}',
+      '  </ul>',
+      ')];',
+      '',
+    ].join('\n');
+    const result = editText(src, '<li', 'Same', 'Changed', { calls: [], ordinal: 0 });
+    expect(result.ok).toBe(false);
+  });
+
+  it('does not trace a component reading `key` to the JSX key', () => {
+    const src = [
+      "const Card = ({ key = 'Same' }: { key?: string }) => <h3>{key}</h3>;",
+      'export default [() => <Card key="Same" />];',
+      '',
+    ].join('\n');
+    const result = editText(src, '<h3>', 'Same', 'Changed', {
+      calls: [loc(src, '<Card key')],
+      ordinal: 0,
+    });
+    expect(result.ok).toBe(false);
   });
 });
 

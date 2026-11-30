@@ -26,7 +26,7 @@ type FiberLike = {
 // Which rendering of shared JSX an element is: the component call sites
 // around it (innermost first) and its position among the elements those same
 // calls rendered from one source location.
-export type InstanceRef = { calls: string[]; ordinal: number };
+export type InstanceRef = { calls: string[]; ordinal: number; stale?: boolean };
 
 function getFiber(el: Element): FiberLike | null {
   const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
