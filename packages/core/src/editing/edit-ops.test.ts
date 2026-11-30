@@ -1496,6 +1496,104 @@ describe('applyEdit / reused component text', () => {
     );
   });
 
+  it('refuses to change one of two showings of a line break in children', () => {
+    const src = [
+      'const Card = ({ children }) => <h3>{children} / {children}</h3>;',
+      'export default [() => <Card>A<br />B</Card>];',
+      '',
+    ].join('\n');
+    refused(editText(src, '<h3>', 'A\nB / A\nB', 'A B / A\nB'), /more than once/);
+  });
+
+  it('refuses children that a loop renders for every row', () => {
+    const src = [
+      'const Card = ({ children }) => <h3>{children}</h3>;',
+      'export default [() => (',
+      '  <section>',
+      '    {rows.map((_, index) => (',
+      '      <Card key={index}>Same</Card>',
+      '    ))}',
+      '  </section>',
+      ')];',
+      '',
+    ].join('\n');
+    refused(editText(src, '<h3>', 'Same', 'Changed'), /shared by every copy/);
+  });
+
+  it('does not trace a binding that a for-of loop assigns', () => {
+    const src = [
+      'function Card() {',
+      "  let data = { title: 'Same' };",
+      "  for (data of [{ title: 'Same' }]) {}",
+      '  return <h3>{data.title}</h3>;',
+      '}',
+      'export default [() => <Card />];',
+      '',
+    ].join('\n');
+    refused(editText(src, '<h3>', 'Same', 'Changed'), /no editable text/);
+  });
+
+  it('refuses rows of a list whose other rows the trace cannot see', () => {
+    const spread = [
+      "const rows = [...extra, { label: 'Same' }];",
+      'export default [() => (',
+      '  <ul>',
+      '    {rows.map((row, index) => (',
+      '      <li key={index}>{row.label}</li>',
+      '    ))}',
+      '  </ul>',
+      ')];',
+      '',
+    ].join('\n');
+    refused(editText(spread, '<li', 'Same', 'Changed'), /partly built in code/);
+
+    const grouped = [
+      "const groups = [{ items: load() }, { items: [{ label: 'Same' }] }];",
+      'export default [() => (',
+      '  <ul>',
+      '    {groups.map((group) => group.items.map((row) => <li key={row.label}>{row.label}</li>))}',
+      '  </ul>',
+      ')];',
+      '',
+    ].join('\n');
+    refused(editText(grouped, '<li', 'Same', 'Changed'), /partly built in code/);
+  });
+
+  const wrapped = (wrapper: string) =>
+    [
+      wrapper,
+      "const rows = [{ label: 'Same' }, { label: 'Same' }];",
+      'export default [() => (',
+      '  <ul>',
+      '    {rows.map((row, index) => (',
+      '      <Frame key={index}><li>{row.label}</li></Frame>',
+      '    ))}',
+      '  </ul>',
+      ')];',
+      '',
+    ].join('\n');
+
+  it('does not count copies through a wrapper that may repeat its children', () => {
+    const src = wrapped("import { Frame } from './frame';");
+    refused(
+      editText(src, '<li>', 'Same', 'Changed', { calls: [], ordinal: 1 }),
+      /cannot disambiguate/,
+    );
+    const twice = wrapped('const Frame = ({ children }) => <>{children}{children}</>;');
+    refused(
+      editText(twice, '<li>', 'Same', 'Changed', { calls: [loc(twice, '<Frame')], ordinal: 1 }),
+      /cannot disambiguate/,
+    );
+  });
+
+  it('counts copies through a wrapper that shows its children once', () => {
+    const src = wrapped('const Frame = ({ children }) => <div>{children}</div>;');
+    const out = ok(
+      editText(src, '<li>', 'Same', 'Changed', { calls: [loc(src, '<Frame')], ordinal: 1 }),
+    );
+    expect(out).toContain("[{ label: 'Same' }, { label: 'Changed' }]");
+  });
+
   it('styles the clicked element even when its text is spelled out elsewhere', () => {
     const src = [
       'const Card = ({ title }: { title: string }) => (',

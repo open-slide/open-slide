@@ -6,7 +6,7 @@ import {
   createSlotResolver,
   type InstanceHint,
   localComponents,
-  repeatsBeyondTrail,
+  repeatsInLoop,
   type SlotValue,
   type Trail,
 } from './instance-values.ts';
@@ -814,13 +814,15 @@ const COMPUTED_TEXT_ERROR = 'this text is computed in code and cannot be edited 
 const SHARED_TEXT_ERROR = 'this edit would change text shared by every copy of the component';
 const REPEATED_TEXT_ERROR =
   'this text appears more than once in the element; every copy must change the same way';
+const UNLISTED_ROWS_ERROR =
+  'this list is partly built in code, so its rows cannot be told apart here';
 const MAX_INSTANCE_TEXTS = 512;
 
 type InstanceText = { parts: TextRangePart[]; trail: Trail };
 type SlotResolver = ReturnType<typeof createSlotResolver>['resolveSlot'];
 // `local` is set inside call-site children; `calls` are the call sites whose
 // children are being expanded, so a component that renders itself stops.
-type Expansion = { local: boolean; calls: ReadonlySet<t.JSXElement> };
+type Expansion = { local: boolean; calls: ReadonlySet<t.JSXElement>; onTruncate: () => void };
 
 function isComponentElement(node: t.Node): node is t.JSXElement {
   if (!t.isJSXElement(node)) return false;
@@ -886,14 +888,16 @@ function expandInstanceTexts(
 ): InstanceText[] {
   let texts: InstanceText[] = [{ parts: [], trail }];
   const append = (expand: (trail: Trail) => InstanceText[]) => {
-    texts = texts
-      .flatMap((text) =>
-        expand(text.trail).map((next) => ({
-          parts: [...text.parts, ...next.parts],
-          trail: next.trail,
-        })),
-      )
-      .slice(0, MAX_INSTANCE_TEXTS);
+    texts = texts.flatMap((text) =>
+      expand(text.trail).map((next) => ({
+        parts: [...text.parts, ...next.parts],
+        trail: next.trail,
+      })),
+    );
+    if (texts.length > MAX_INSTANCE_TEXTS) {
+      texts = texts.slice(0, MAX_INSTANCE_TEXTS);
+      expansion.onTruncate();
+    }
   };
   const appendPart = (part: TextRangePart | null) => {
     if (part) append((next) => [{ parts: [part], trail: next }]);
@@ -915,6 +919,7 @@ function expandInstanceTexts(
           if (value.kind === 'literal') return [{ parts: [slotLeaf(value, parent)], trail: next }];
           if (value.kind === 'children' && !expansion.calls.has(value.call)) {
             return expandInstanceTexts(resolve, value.call, next, {
+              ...expansion,
               local: true,
               calls: new Set([...expansion.calls, value.call]),
             });
@@ -934,14 +939,24 @@ function expandInstanceTexts(
 }
 
 function traceInstanceTexts(ast: t.File, element: t.JSXElement, hint: InstanceHint | undefined) {
-  const { resolveSlot, positionNamesSource } = createSlotResolver(ast, hint);
-  const expansion: Expansion = { local: false, calls: new Set() };
+  const { resolveSlot, positionNamesSource, listsEveryRow } = createSlotResolver(ast, hint);
+  let truncated = false;
+  const expansion: Expansion = {
+    local: false,
+    calls: new Set(),
+    onTruncate: () => {
+      truncated = true;
+    },
+  };
   const texts = expandInstanceTexts(resolveSlot, element, new Map(), expansion).map(
     (text): InstanceText => ({ parts: normalizeTextRangeParts(text.parts), trail: text.trail }),
   );
   return {
     texts,
+    // Whether every copy that can be on screen is in `texts`.
+    listsEveryCopy: (trail: Trail) => !truncated && listsEveryRow(trail),
     positionNamesSource: () =>
+      !truncated &&
       positionNamesSource(
         element,
         texts.map((text) => text.trail),
@@ -1093,9 +1108,9 @@ function planInstanceTextEdit(parts: TextRangePart[], value: string): Splice[] |
   type Span = (typeof spans)[number];
   const shown = new Map<t.Node, number>();
   for (const part of parts) {
-    if ('raw' in part) shown.set(part.node, (shown.get(part.node) ?? 0) + 1);
+    if (!('opaque' in part)) shown.set(part.node, (shown.get(part.node) ?? 0) + 1);
   }
-  const repeats = (span: Span) => 'raw' in span.part && (shown.get(span.part.node) ?? 0) > 1;
+  const repeats = (span: Span) => !('opaque' in span.part) && (shown.get(span.part.node) ?? 0) > 1;
   const rewrite = (span: Span) => {
     if (repeats(span)) {
       return matchInstanceTemplate(parts, value) ?? { error: REPEATED_TEXT_ERROR };
@@ -1129,18 +1144,22 @@ function planInstanceTextEdit(parts: TextRangePart[], value: string): Splice[] |
   return buildTextRangeReplaceSplices(parts, diff.start, diff.end, diff.value);
 }
 
+function sourceNode(part: TextRangePart): t.Node | null {
+  return 'opaque' in part ? null : part.node;
+}
+
 // Source literals more than one rendered instance reads its text from, such as
 // `{...data}` spread into two calls. Rewriting one would change every reader.
 function sharedSlotRanges(ast: t.File, element: t.JSXElement): Set<string> {
-  const readers = new Map<t.Node, number>();
+  const readers = new Map<t.Node | null, number>();
   for (const { parts } of instanceTexts(ast, element, undefined)) {
-    for (const node of new Set(parts.filter(isSlot).map((part) => part.node))) {
+    for (const node of new Set(parts.filter(belongsToInstance).map(sourceNode))) {
       readers.set(node, (readers.get(node) ?? 0) + 1);
     }
   }
   const shared = new Set<string>();
   for (const [node, count] of readers) {
-    if (count > 1) shared.add(`${node.start}:${node.end}`);
+    if (node && count > 1) shared.add(`${node.start}:${node.end}`);
   }
   return shared;
 }
@@ -1158,7 +1177,7 @@ function buildInstanceTextSplices(
     return { error: STALE_INSTANCE_ERROR };
   }
   // Instances without editable text stay in the list: `hint.ordinal` counts them.
-  const { texts, positionNamesSource } = traceInstanceTexts(ast, element, hint);
+  const { texts, positionNamesSource, listsEveryCopy } = traceInstanceTexts(ast, element, hint);
   const editable = texts.filter(({ parts }) => hasEditableText(parts));
   if (editable.length === 0) return { error: 'element has no editable text' };
   if (prevText === undefined) {
@@ -1201,15 +1220,25 @@ function buildInstanceTextSplices(
   }
   if ('error' in chosen.result) return chosen.result;
 
-  const written = new Set(chosen.result.map((splice) => `${splice.from}:${splice.to}`));
-  const shared = sharedSlotRanges(ast, element);
+  // Text the plan writes that should belong to the edited copy alone.
+  const splices = chosen.result;
   const { parts, trail } = texts[chosen.index];
-  for (const part of parts) {
-    if (!isSlot(part) || !written.has(`${part.node.start}:${part.node.end}`)) continue;
-    if (shared.has(`${part.node.start}:${part.node.end}`)) return { error: SHARED_TEXT_ERROR };
-    if (repeatsBeyondTrail(ast, part.node, trail)) return { error: SHARED_TEXT_ERROR };
+  const own = parts.flatMap((part) => {
+    if ('opaque' in part || !belongsToInstance(part)) return [];
+    const { start, end } = part.node;
+    const touched = splices.some(
+      (splice) => splice.from <= (end ?? 0) && splice.to >= (start ?? 0),
+    );
+    return touched ? [part.node] : [];
+  });
+  if (own.length === 0) return splices;
+  if (!listsEveryCopy(trail)) return { error: UNLISTED_ROWS_ERROR };
+  const shared = sharedSlotRanges(ast, element);
+  for (const node of own) {
+    if (shared.has(`${node.start}:${node.end}`)) return { error: SHARED_TEXT_ERROR };
+    if (repeatsInLoop(ast, node)) return { error: SHARED_TEXT_ERROR };
   }
-  return chosen.result;
+  return splices;
 }
 
 function textCandidateMatches(element: t.JSXElement, prevText: string): boolean {

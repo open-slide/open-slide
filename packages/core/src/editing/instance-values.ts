@@ -67,6 +67,8 @@ type Scope = {
   // Functions handed to a call other than a traced `.map()`: they may run any
   // number of times.
   callbacks: Set<Fn>;
+  // Functions written straight into an array, as the default export's pages are.
+  pages: Set<Fn>;
 };
 
 const MAX_DEPTH = 16;
@@ -174,6 +176,7 @@ function buildScope(ast: t.File): Scope {
     declarators: [],
     written: new Set(),
     callbacks: new Set(),
+    pages: new Set(),
   };
   const catches: t.CatchClause[] = [];
   const declarations: t.VariableDeclaration[] = [];
@@ -185,6 +188,14 @@ function buildScope(ast: t.File): Scope {
       declarations.push(node);
     } else if (t.isBlockStatement(node) || t.isFor(node) || t.isSwitchStatement(node)) {
       blocks.push(node);
+      // `for (data of rows)` assigns to a binding declared elsewhere.
+      if (t.isForXStatement(node) && !t.isVariableDeclaration(node.left)) {
+        for (const name of writtenNames(node.left)) scope.written.add(name);
+      }
+    } else if (t.isArrayExpression(node)) {
+      for (const element of node.elements) {
+        if (isFn(element)) scope.pages.add(element);
+      }
     } else if (t.isCatchClause(node)) {
       blocks.push(node);
       catches.push(node);
@@ -367,9 +378,10 @@ function hasChildren(call: t.JSXElement): boolean {
 
 export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) {
   const scope = scopeOf(ast);
-  // Traced `.map()` callbacks whose array has spreads or holes: its entries
-  // cannot be counted off against what is on screen.
-  const uncounted = new Set<number>();
+  // Traced `.map()` callbacks whose rows are not all listed: the array has a
+  // spread or a hole, or one of the arrays it runs over could not be traced.
+  // A row on screen may then be one the trace never saw.
+  const incomplete = new Set<number>();
   const unknown = (trail: Trail): Alternative[] => [{ value: { kind: 'unknown' }, trail }];
 
   function paramValues(fn: Fn, trail: Trail, depth: number): Alternative[] {
@@ -394,10 +406,13 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
     if (!mapped) return unknown(trail);
     const out: Alternative[] = [];
     for (const alt of resolve(mapped.array, trail, depth + 1)) {
-      if (alt.value.kind !== 'expr' || !t.isArrayExpression(alt.value.node)) continue;
+      if (alt.value.kind !== 'expr' || !t.isArrayExpression(alt.value.node)) {
+        incomplete.add(key);
+        continue;
+      }
       for (const element of alt.value.node.elements) {
         if (!element || t.isSpreadElement(element)) {
-          uncounted.add(key);
+          incomplete.add(key);
           continue;
         }
         if (chosen !== undefined && element.start !== chosen) continue;
@@ -527,10 +542,14 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
   // Whether a position among rendered copies names one of `trails`: they must
   // differ only in which array entry they picked, and each entry must reach
   // the screen exactly once, in source order.
+  function listsEveryRow(trail: Trail): boolean {
+    return ![...trail.keys()].some((key) => incomplete.has(key));
+  }
+
   function positionNamesSource(node: t.Node, trails: Trail[]): boolean {
     const componentKeys = [...scope.components.keys()].map((fn) => fn.start ?? 0);
     return trails.every((trail) => {
-      if ([...trail.keys()].some((key) => uncounted.has(key))) return false;
+      if (!listsEveryRow(trail)) return false;
       if (componentKeys.some((key) => trail.get(key) !== trails[0].get(key))) return false;
       return rendersOncePerInstance(ast, node, trail);
     });
@@ -551,7 +570,7 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
       return { value: { kind: 'unknown' }, trail: next };
     });
 
-  return { resolveSlot, positionNamesSource };
+  return { resolveSlot, positionNamesSource, listsEveryRow };
 }
 
 // Whether the call sites the client listed still describe `node`: when the
@@ -563,14 +582,13 @@ export function callsNameComponent(ast: t.File, node: t.Node, calls: number[]): 
   return sites.length === 0 || sites.some((site) => calls.includes(site.start ?? -1));
 }
 
-// Whether the source at `node` is rendered by a loop the instance's trail does
-// not pin to one iteration, so more copies than the edited one read it.
-export function repeatsBeyondTrail(ast: t.File, node: t.Node, trail: Trail): boolean {
+// Whether the source at `node` sits inside a loop body, so every iteration
+// renders it. Text tied to one iteration lives in the array, outside the body.
+export function repeatsInLoop(ast: t.File, node: t.Node): boolean {
   const scope = scopeOf(ast);
   for (const fn of enclosingFunctions(scope, node)) {
     if (scope.components.has(fn)) return false;
-    if (scope.callbacks.has(fn)) return true;
-    if (scope.mapCallbacks.has(fn) && !trail.has(fn.start ?? 0)) return true;
+    if (scope.callbacks.has(fn) || scope.mapCallbacks.has(fn)) return true;
   }
   return false;
 }
@@ -587,30 +605,64 @@ const PASS_THROUGH = new Set([
   'BlockStatement',
 ]);
 
-// Whether `node` is rendered exactly once for the instance `trail` picks: no
-// branch, early return or loop other than the traced `.map()` calls can skip
-// or repeat it. Only then does a position among rendered copies name a source.
+function isComponentTag(node: t.Node): node is t.JSXElement {
+  if (!t.isJSXElement(node)) return false;
+  const name = node.openingElement.name;
+  return !t.isJSXIdentifier(name) || /^[A-Z]/.test(name.name);
+}
+
+function readsChildren(scope: Scope, fn: Fn, node: t.Node): boolean {
+  if (!t.isJSXExpressionContainer(node) || innermostFunction(scope, node) !== fn) return false;
+  const expression = node.expression;
+  if (t.isIdentifier(expression)) return expression.name === 'children';
+  return t.isMemberExpression(expression) && propertyKey(expression.property, false) === 'children';
+}
+
+// The function around `node`, if nothing between the two can skip or repeat
+// it: no branch, no early return, no loop, and no wrapper component other than
+// one of the slide's own that shows its children in a single such place.
+function straightLineFunction(scope: Scope, ast: t.File, node: t.Node, depth = 0): Fn | null {
+  if (depth > MAX_DEPTH) return null;
+  const span = size(node);
+  const ancestors: t.Node[] = [];
+  walkAll(ast, (candidate) => {
+    // A self-closing element's opening tag spans the same range as the element.
+    if (size(candidate) > span && covers(candidate, node)) ancestors.push(candidate);
+  });
+  ancestors.sort((a, b) => size(a) - size(b));
+  const fn = ancestors.find(isFn);
+  if (!fn) return null;
+  for (const ancestor of ancestors.slice(0, ancestors.indexOf(fn))) {
+    if (!PASS_THROUGH.has(ancestor.type)) return null;
+    if (!isComponentTag(ancestor)) continue;
+    const name = ancestor.openingElement.name;
+    const wrapper = [...scope.components].find(
+      ([, component]) => t.isJSXIdentifier(name) && component === name.name,
+    )?.[0];
+    if (!wrapper) return null;
+    const slots: t.Node[] = [];
+    walkAll(wrapper.body, (inner) => {
+      if (readsChildren(scope, wrapper, inner)) slots.push(inner);
+    });
+    if (slots.length !== 1) return null;
+    if (straightLineFunction(scope, ast, slots[0], depth + 1) !== wrapper) return null;
+  }
+  let returns = 0;
+  walkAll(fn.body, (inner) => {
+    if (t.isReturnStatement(inner) && innermostFunction(scope, inner) === fn) returns += 1;
+  });
+  return returns > 1 ? null : fn;
+}
+
+// Whether `node` is rendered exactly once for the instance `trail` picks, all
+// the way up through the traced `.map()` calls and call sites. Only then does
+// a position among rendered copies name a source.
 function rendersOncePerInstance(ast: t.File, node: t.Node, trail: Trail): boolean {
   const scope = scopeOf(ast);
   let current = node;
   for (let depth = 0; depth < MAX_DEPTH; depth++) {
-    const ancestors: t.Node[] = [];
-    const span = size(current);
-    walkAll(ast, (candidate) => {
-      // A self-closing element's opening tag spans the same range as the element.
-      if (size(candidate) > span && covers(candidate, current)) ancestors.push(candidate);
-    });
-    ancestors.sort((a, b) => size(a) - size(b));
-    const fn = ancestors.find(isFn);
+    const fn = straightLineFunction(scope, ast, current);
     if (!fn) return false;
-    const between = ancestors.slice(0, ancestors.indexOf(fn));
-    if (between.some((ancestor) => !PASS_THROUGH.has(ancestor.type))) return false;
-    let returns = 0;
-    walkAll(fn.body, (inner) => {
-      if (t.isReturnStatement(inner) && innermostFunction(scope, inner) === fn) returns += 1;
-    });
-    if (returns > 1) return false;
-
     const mapped = scope.mapCallbacks.get(fn);
     if (mapped) {
       current = mapped.call;
@@ -618,7 +670,7 @@ function rendersOncePerInstance(ast: t.File, node: t.Node, trail: Trail): boolea
     }
     const component = scope.components.get(fn);
     // An unnamed page function in the default export is rendered once by the deck.
-    if (!component) return t.isArrayExpression(ancestors[ancestors.indexOf(fn) + 1]);
+    if (!component) return scope.pages.has(fn);
     const sites = scope.callSites.get(component) ?? [];
     const chosen = sites.find((site) => site.start === trail.get(fn.start ?? 0));
     if (!chosen) return sites.length <= 1;
