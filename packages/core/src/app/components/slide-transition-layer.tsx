@@ -163,7 +163,19 @@ function measureLocalRect(el: HTMLElement, wrapper: HTMLElement, wrapperRect: DO
   });
 }
 
-const REPLACED_ELEMENTS = new Set(['img', 'svg', 'video', 'canvas', 'iframe', 'embed', 'object']);
+const ATOMIC_INLINE_ELEMENTS = new Set([
+  'img',
+  'svg',
+  'video',
+  'canvas',
+  'iframe',
+  'embed',
+  'object',
+  'input',
+  'button',
+  'select',
+  'textarea',
+]);
 
 // An inline's rect hugs its glyphs, but its absolutely positioned clone is blockified and lays
 // the text out in a line-height box. Measure single-line inlines as that box so glyphs don't shift.
@@ -173,7 +185,7 @@ function lineBoxRect(el: HTMLElement, rect: LocalRect): LocalRect {
   if (
     styles.display !== 'inline' ||
     styles.writingMode !== 'horizontal-tb' ||
-    REPLACED_ELEMENTS.has(el.localName) ||
+    ATOMIC_INLINE_ELEMENTS.has(el.localName) ||
     lineHeight === null ||
     el.getClientRects().length > 1
   ) {
