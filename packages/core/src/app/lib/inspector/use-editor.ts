@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import type { InstanceRef } from './fiber';
 
 export type EditOp =
   | { kind: 'set-style'; key: string; value: string | null; prevText?: string }
@@ -15,7 +16,13 @@ export type EditOp =
   | { kind: 'replace-placeholder-with-image'; assetPath: string }
   | { kind: 'remove-element' };
 
-export type Edit = { line: number; column: number; ops: EditOp[]; dependsOn?: number };
+export type Edit = {
+  line: number;
+  column: number;
+  ops: EditOp[];
+  dependsOn?: number;
+  instance?: InstanceRef;
+};
 
 export type EditResult = { ok: boolean; error?: string };
 

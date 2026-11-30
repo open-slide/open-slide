@@ -307,4 +307,23 @@ export default () => (
     ]);
     expect(result.source).toBe("<p style={{ color: 'blue' }}>Body</p>");
   });
+
+  it('keeps each copy of a reused component on its own call site across a batch', () => {
+    const source = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [() => <section><Card title="Same" /><Card title="Same" /></section>];',
+    ].join('\n');
+    const first = source.indexOf('<Card');
+    const column = (offset: number) => offset - source.lastIndexOf('\n', offset) - 1;
+    const rename = (call: number, value: string): BatchEdit => ({
+      ...edit(source, '<h3', [{ kind: 'set-text', value, prevText: 'Same' }]),
+      instance: { calls: [`2:${column(call)}`], ordinal: 0 },
+    });
+    const result = applyEditBatch(source, [
+      rename(first, 'A much longer title'),
+      rename(source.indexOf('<Card', first + 1), 'Second'),
+    ]);
+    expect(result.results).toEqual([{ ok: true }, { ok: true }]);
+    expect(result.source).toContain('<Card title="A much longer title" /><Card title="Second" />');
+  });
 });

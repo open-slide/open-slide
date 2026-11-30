@@ -16,7 +16,7 @@ import { IconTooltip } from '@/components/icon-tooltip';
 import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { TooltipTrigger } from '@/components/ui/tooltip';
-import { findSlideSource } from '@/lib/inspector/fiber';
+import { findInstanceRef, findSlideSource, type InstanceRef } from '@/lib/inspector/fiber';
 import {
   appendTextEdit,
   type TextEditOp,
@@ -40,6 +40,10 @@ export type SelectedTarget = {
   anchor: HTMLElement;
   canvasPath?: number[];
 };
+
+// `instance` names the call site and array entry the text belongs to, read
+// while the element is mounted so an off-page edit still saves to its own copy.
+type TextTarget = SelectedTarget & { pageIndex: number; instance: InstanceRef };
 
 const INSTANCE_ID_ATTR = 'data-slide-instance-id';
 const REMOVED_ATTR = 'data-osd-removed';
@@ -146,7 +150,7 @@ type Bucket = {
   // `data-slide-loc`, but each call site's prop literal is independent.
   // Style/attr ops stay shared because they edit the JSX definition.
   textEdits: Map<string, TextEditStep[]>;
-  textTargets: Map<string, SelectedTarget & { pageIndex: number }>;
+  textTargets: Map<string, TextTarget>;
   attrOps: Map<string, Sequenced<AssetAttrOp>>;
   // Pre-edit snapshot of the DOM, captured the first time we touch
   // each style key / text / attribute. Used by `cancelEdits` to revert.
@@ -156,6 +160,62 @@ type Bucket = {
   origAttrs: Map<string, string | null>;
   removed: boolean;
 };
+
+// Style and attribute edits rewrite the JSX every copy of a reused component
+// or `.map()` item renders from, so the preview goes onto all of them. Each
+// element keeps what it showed before, since copies can start out different.
+type PreviewBaselines = WeakMap<HTMLElement, Map<string, string | null>>;
+
+function locInstances(line: number, column: number, anchor?: HTMLElement | null): HTMLElement[] {
+  const found = document.querySelectorAll<HTMLElement>(
+    `[data-inspector-root] [data-slide-loc="${line}:${column}"]`,
+  );
+  const instances = new Set(found);
+  if (anchor?.isConnected) instances.add(anchor);
+  return [...instances];
+}
+
+function previewStyles(
+  baselines: PreviewBaselines,
+  el: HTMLElement,
+  entries: [key: string, value: string][],
+) {
+  const style = el.style as unknown as Record<string, string>;
+  let saved = baselines.get(el);
+  if (!saved) {
+    saved = new Map();
+    baselines.set(el, saved);
+  }
+  // Every key is read before any is written: clearing a shorthand such as
+  // `background` also clears the longhands a later entry sets.
+  for (const [key] of entries) {
+    if (!saved.has(`style:${key}`)) saved.set(`style:${key}`, style[key] ?? '');
+  }
+  for (const [key, value] of entries) {
+    if (style[key] !== value) style[key] = value;
+  }
+}
+
+function previewAttr(baselines: PreviewBaselines, el: HTMLElement, attr: string, value: string) {
+  let saved = baselines.get(el);
+  if (!saved) {
+    saved = new Map();
+    baselines.set(el, saved);
+  }
+  if (!saved.has(`attr:${attr}`)) saved.set(`attr:${attr}`, el.getAttribute(attr));
+  if (el.getAttribute(attr) !== value) el.setAttribute(attr, value);
+}
+
+function revertPreview(baselines: PreviewBaselines, el: HTMLElement, key: string) {
+  const saved = baselines.get(el);
+  if (!saved?.has(key)) return;
+  const value = saved.get(key) ?? null;
+  saved.delete(key);
+  const name = key.slice(key.indexOf(':') + 1);
+  if (key.startsWith('style:')) (el.style as unknown as Record<string, string>)[name] = value ?? '';
+  else if (value === null) el.removeAttribute(name);
+  else el.setAttribute(name, value);
+}
 
 function createBucket(line: number, column: number): Bucket {
   return {
@@ -541,6 +601,7 @@ export function InspectorProvider({
   const inlineBaselinesRef = useRef(
     new WeakMap<HTMLElement, { text: string; html: TextDomSnapshot }>(),
   );
+  const previewBaselinesRef = useRef<PreviewBaselines>(new WeakMap());
   const instanceCounterRef = useRef(0);
   const [commitQueue] = useState(createSaveQueue);
   const commitFailureRef = useRef<string | null>(null);
@@ -597,25 +658,22 @@ export function InspectorProvider({
 
   const pageIndexRef = useRef(pageIndex);
   pageIndexRef.current = pageIndex;
-  const findTextAnchor = useCallback(
-    (instanceId: string, target?: SelectedTarget & { pageIndex: number }) => {
-      const root = document.querySelector<HTMLElement>('[data-inspector-root]');
-      if (!root) return null;
-      const stamped = root.querySelector<HTMLElement>(`[${INSTANCE_ID_ATTR}="${instanceId}"]`);
-      if (stamped) return stamped;
-      // Off-page instances must not fall back to the loc: a reused component on
-      // the visible page shares it, and replaying this instance's HTML there
-      // would clobber that page's text. Their page's remount replays the buffer.
-      if (!target || target.pageIndex !== pageIndexRef.current) return null;
-      const anchor =
-        findRememberedTarget(root, target.canvasPath) ??
-        root.querySelector<HTMLElement>(`[data-slide-loc="${target.line}:${target.column}"]`);
-      if (!anchor || anchor.tagName !== target.anchor.tagName) return null;
-      anchor.setAttribute(INSTANCE_ID_ATTR, instanceId);
-      return anchor;
-    },
-    [],
-  );
+  const findTextAnchor = useCallback((instanceId: string, target?: TextTarget) => {
+    const root = document.querySelector<HTMLElement>('[data-inspector-root]');
+    if (!root) return null;
+    const stamped = root.querySelector<HTMLElement>(`[${INSTANCE_ID_ATTR}="${instanceId}"]`);
+    if (stamped) return stamped;
+    // Off-page instances must not fall back to the loc: a reused component on
+    // the visible page shares it, and replaying this instance's HTML there
+    // would clobber that page's text. Their page's remount replays the buffer.
+    if (!target || target.pageIndex !== pageIndexRef.current) return null;
+    const anchor =
+      findRememberedTarget(root, target.canvasPath) ??
+      root.querySelector<HTMLElement>(`[data-slide-loc="${target.line}:${target.column}"]`);
+    if (!anchor || anchor.tagName !== target.anchor.tagName) return null;
+    anchor.setAttribute(INSTANCE_ID_ATTR, instanceId);
+    return anchor;
+  }, []);
 
   const flushReveal = useCallback((): boolean => {
     const pending = pendingRevealRef.current;
@@ -660,25 +718,31 @@ export function InspectorProvider({
         bucket = createBucket(line, column);
         pendingRef.current.set(key, bucket);
       }
+      const baselines = previewBaselinesRef.current;
+      const instances = locInstances(line, column, anchor);
       const style = (anchor?.style ?? {}) as unknown as Record<string, string>;
-      // Every key is read before any is written: clearing a shorthand such as
-      // `background` also clears the longhands a later op in the batch sets.
+      const styleEntries: [string, string][] = [];
       for (const op of ops) {
-        if (op.kind === 'set-style' && anchor && !bucket.origStyle.has(op.key)) {
+        if (op.kind !== 'set-style') continue;
+        if (anchor && !bucket.origStyle.has(op.key)) {
           bucket.origStyle.set(op.key, style[op.key] ?? '');
         }
+        styleEntries.push([op.key, op.value ?? '']);
+      }
+      if (styleEntries.length) {
+        for (const el of instances) previewStyles(baselines, el, styleEntries);
       }
       for (const op of ops) {
         const seq = editLedger.next();
         if (op.kind === 'set-style') {
           bucket.styleOps.set(op.key, { value: op.value, prevText: op.prevText, seq });
-          if (anchor?.isConnected) style[op.key] = op.value ?? '';
         } else if (op.kind === 'set-text-range-style' || op.kind === 'set-text') {
           if (!anchor) continue;
           const instanceId = ensureInstanceId(anchor);
           bucket.textTargets.set(instanceId, {
             ...rememberTarget({ line, column, anchor }),
             pageIndex,
+            instance: findInstanceRef(anchor),
           });
           const prevText = op.prevText ?? readEditableText(anchor);
           if (!bucket.origTexts.has(instanceId)) {
@@ -722,7 +786,7 @@ export function InspectorProvider({
             previewUrl: op.previewUrl,
             seq,
           });
-          if (anchor?.isConnected) anchor.setAttribute(op.attr, op.previewUrl);
+          for (const el of instances) previewAttr(baselines, el, op.attr, op.previewUrl);
         }
       }
       refreshCount();
@@ -740,7 +804,7 @@ export function InspectorProvider({
   type TextSnap = {
     kind: 'text';
     instanceId: string;
-    target?: SelectedTarget & { pageIndex: number };
+    target?: TextTarget;
     steps: TextEditStep[];
     html?: TextDomSnapshot;
     text?: string;
@@ -826,22 +890,22 @@ export function InspectorProvider({
         pendingRef.current.set(key, bucket);
       }
       if (!bucket) return;
-      // Style/attr snaps share the loc-level anchor (first match);
-      // text snaps look up their per-instance node below.
-      const sharedAnchor = findAnchor(line, column);
-      const sharedStyle = (sharedAnchor?.style ?? {}) as unknown as Record<string, string>;
+      // Style/attr snaps cover every copy rendered from the loc; text snaps
+      // look up their per-instance node below.
+      const baselines = previewBaselinesRef.current;
+      const instances = locInstances(line, column);
       for (const snap of snaps) {
         if (snap.kind === 'style') {
           if (snap.existed) {
             const prev = snap.value;
-            const v = prev.value ?? '';
             // Undo restores the edit's original position in the text timeline.
             bucket.styleOps.set(snap.key, { ...prev });
-            if (sharedAnchor?.isConnected) sharedStyle[snap.key] = v;
+            for (const el of instances) {
+              previewStyles(baselines, el, [[snap.key, prev.value ?? '']]);
+            }
           } else {
             bucket.styleOps.delete(snap.key);
-            const orig = bucket.origStyle.get(snap.key);
-            if (sharedAnchor?.isConnected) sharedStyle[snap.key] = orig ?? '';
+            for (const el of instances) revertPreview(baselines, el, `style:${snap.key}`);
           }
         } else if (snap.kind === 'text') {
           if (snap.target) bucket.textTargets.set(snap.instanceId, snap.target);
@@ -861,21 +925,17 @@ export function InspectorProvider({
           if (snap.source === 'op') {
             const op = snap.value as Sequenced<AssetAttrOp>;
             bucket.attrOps.set(snap.attr, { ...op, seq: editLedger.next() });
-            if (sharedAnchor?.isConnected) sharedAnchor.setAttribute(snap.attr, op.previewUrl);
+            for (const el of instances) previewAttr(baselines, el, snap.attr, op.previewUrl);
           } else {
             bucket.attrOps.delete(snap.attr);
-            const orig = bucket.origAttrs.get(snap.attr);
-            if (sharedAnchor?.isConnected) {
-              if (orig === null || orig === undefined) sharedAnchor.removeAttribute(snap.attr);
-              else sharedAnchor.setAttribute(snap.attr, orig);
-            }
+            for (const el of instances) revertPreview(baselines, el, `attr:${snap.attr}`);
           }
         }
       }
       if (bucketIsEmpty(bucket)) pendingRef.current.delete(key);
       refreshCount();
     },
-    [findAnchor, findTextAnchor, refreshCount],
+    [findTextAnchor, refreshCount],
   );
 
   const bufferOps = useCallback(
@@ -1062,6 +1122,10 @@ export function InspectorProvider({
       onSuccess: (bucket: Bucket) => void;
     };
     const pending: PendingItem[] = [];
+    // A saved value is the element's own from here on, not a preview to revert.
+    const forgetPreview = (line: number, column: number, key: string) => {
+      for (const el of locInstances(line, column)) previewBaselinesRef.current.get(el)?.delete(key);
+    };
     for (const bucket of buckets.values()) {
       const { line, column, styleOps, textEdits, attrOps } = bucket;
       if (bucket.removed) {
@@ -1089,6 +1153,7 @@ export function InspectorProvider({
           onSuccess: (b) => {
             b.styleOps.delete(k);
             b.origStyle.delete(k);
+            forgetPreview(line, column, `style:${k}`);
           },
         });
       }
@@ -1112,11 +1177,16 @@ export function InspectorProvider({
           onSuccess: (b) => {
             b.attrOps.delete(attr);
             b.origAttrs.delete(attr);
+            forgetPreview(line, column, `attr:${attr}`);
           },
         });
       }
       for (const [instanceId, steps] of textEdits) {
         const target = bucket.textTargets.get(instanceId);
+        const mounted = document.querySelector<HTMLElement>(
+          `[data-inspector-root] [${INSTANCE_ID_ATTR}="${instanceId}"]`,
+        );
+        const instance = mounted ? findInstanceRef(mounted) : target?.instance;
         for (const step of steps) {
           pending.push({
             bucket,
@@ -1126,6 +1196,7 @@ export function InspectorProvider({
               line: target?.line ?? line,
               column: target?.column ?? column,
               ops: [step.op],
+              instance,
             },
             onSuccess: (b) => {
               const html = b.origHtmls.get(instanceId);
@@ -1206,15 +1277,11 @@ export function InspectorProvider({
       return;
     }
     const root = document.querySelector<HTMLElement>('[data-inspector-root]');
+    const baselines = previewBaselinesRef.current;
     for (const b of pendingRef.current.values()) {
-      const sharedEl = root?.querySelector<HTMLElement>(`[data-slide-loc="${b.line}:${b.column}"]`);
-      if (sharedEl) {
-        const style = sharedEl.style as unknown as Record<string, string>;
-        for (const [k, v] of b.origStyle) style[k] = v;
-        for (const [attr, value] of b.origAttrs) {
-          if (value === null) sharedEl.removeAttribute(attr);
-          else sharedEl.setAttribute(attr, value);
-        }
+      for (const el of locInstances(b.line, b.column)) {
+        for (const key of b.styleOps.keys()) revertPreview(baselines, el, `style:${key}`);
+        for (const attr of b.attrOps.keys()) revertPreview(baselines, el, `attr:${attr}`);
       }
       // Each text edit has its own anchor — locate by instance id.
       for (const [instanceId, html] of b.origHtmls) {
@@ -1282,14 +1349,15 @@ export function InspectorProvider({
       if (!loc) return;
       const bucket = pendingRef.current.get(loc);
       if (!bucket) return;
-      const style = el.style as unknown as Record<string, string>;
-      for (const [key, op] of bucket.styleOps) {
-        const v = op.value ?? '';
-        if (style[key] !== v) style[key] = v;
+      const baselines = previewBaselinesRef.current;
+      if (bucket.styleOps.size) {
+        previewStyles(
+          baselines,
+          el,
+          [...bucket.styleOps].map(([key, op]) => [key, op.value ?? '']),
+        );
       }
-      for (const [attr, op] of bucket.attrOps) {
-        if (el.getAttribute(attr) !== op.previewUrl) el.setAttribute(attr, op.previewUrl);
-      }
+      for (const [attr, op] of bucket.attrOps) previewAttr(baselines, el, attr, op.previewUrl);
       if (bucket.removed && !el.hasAttribute(REMOVED_ATTR)) el.setAttribute(REMOVED_ATTR, '');
     };
 
@@ -1319,7 +1387,11 @@ export function InspectorProvider({
           const hit = findSlideSource(anchor, slideId, { hostOnly: true });
           if (!hit || hit.anchor !== anchor) continue;
           anchor.setAttribute(INSTANCE_ID_ATTR, instanceId);
-          bucket.textTargets.set(instanceId, { ...rememberTarget(hit), pageIndex });
+          bucket.textTargets.set(instanceId, {
+            ...rememberTarget(hit),
+            pageIndex,
+            instance: findInstanceRef(anchor),
+          });
           bucket.line = hit.line;
           bucket.column = hit.column;
           // Native editing can mutate child nodes before its input event updates the buffer.

@@ -13,11 +13,20 @@ export type FindSlideSourceOptions = {
 
 type FiberLike = {
   return: FiberLike | null;
+  type?: unknown;
   stateNode?: unknown;
   _debugSource?: { fileName?: string; lineNumber?: number; columnNumber?: number };
-  memoizedProps?: { __source?: { fileName?: string; lineNumber?: number; columnNumber?: number } };
+  memoizedProps?: {
+    __source?: { fileName?: string; lineNumber?: number; columnNumber?: number };
+    'data-slide-call'?: unknown;
+  };
   _debugOwner?: { type?: unknown } | null;
 };
+
+// Which rendering of shared JSX an element is: the component call sites
+// around it (innermost first) and its position among the elements those same
+// calls rendered from one source location.
+export type InstanceRef = { calls: string[]; ordinal: number };
 
 function getFiber(el: Element): FiberLike | null {
   const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
@@ -83,6 +92,32 @@ export function findSlideSource(
     fiber = fiber.return;
   }
   return null;
+}
+
+function callChain(el: Element): string[] {
+  const calls: string[] = [];
+  for (let fiber = getFiber(el); fiber; fiber = fiber.return) {
+    // A host element only carries the prop when a component spread it there.
+    if (typeof fiber.type === 'string') continue;
+    const call = fiber.memoizedProps?.['data-slide-call'];
+    if (typeof call === 'string' && calls.at(-1) !== call) calls.push(call);
+  }
+  return calls;
+}
+
+export function findInstanceRef(el: HTMLElement): InstanceRef {
+  const calls = callChain(el);
+  const loc = el.dataset.slideLoc;
+  const scope = el.closest('[data-osd-current-page]') ?? el.closest('[data-inspector-root]');
+  let ordinal = 0;
+  if (loc && scope) {
+    const chain = calls.join(' ');
+    for (const peer of scope.querySelectorAll(`[data-slide-loc="${loc}"]`)) {
+      if (peer === el) break;
+      if (callChain(peer).join(' ') === chain) ordinal += 1;
+    }
+  }
+  return { calls, ordinal };
 }
 
 // The component whose render produced this element's JSX — dev builds only.

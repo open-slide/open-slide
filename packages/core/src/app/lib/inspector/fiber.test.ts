@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { findSlideSource } from './fiber.ts';
+import { findInstanceRef, findSlideSource } from './fiber.ts';
 
 class FakeHTMLElement {
   dataset: Record<string, string> = {};
@@ -150,5 +150,44 @@ describe('findSlideSource fallback', () => {
     expect(hit).not.toBeNull();
     expect(hit?.line).toBe(99);
     expect(hit?.column).toBe(3);
+  });
+});
+
+describe('findInstanceRef', () => {
+  type Rendered = { el: FakeHTMLElement; peers: FakeHTMLElement[] };
+
+  function render(loc: string, calls: string[], page: Rendered['peers']): FakeHTMLElement {
+    let fiber: Record<string, unknown> | null = null;
+    for (const call of [...calls].reverse()) {
+      fiber = { type: () => null, memoizedProps: { 'data-slide-call': call }, return: fiber };
+    }
+    const el = new FakeHTMLElement();
+    el.dataset.slideLoc = loc;
+    (el as unknown as Record<string, unknown>).__reactFiber$test = {
+      type: 'h3',
+      // A component that spreads its props onto the element leaves the call here too.
+      memoizedProps: { 'data-slide-call': 'spread' },
+      return: fiber,
+    };
+    (el as unknown as { closest: (selector: string) => unknown }).closest = (selector) =>
+      selector === '[data-osd-current-page]' ? { querySelectorAll: () => page } : null;
+    page.push(el);
+    return el;
+  }
+
+  it('lists the call sites around an element, innermost first', () => {
+    const el = render('3:4', ['12:6', '30:2'], []);
+    expect(findInstanceRef(el as unknown as HTMLElement).calls).toEqual(['12:6', '30:2']);
+  });
+
+  it('counts only the copies the same call sites rendered before it', () => {
+    const page: FakeHTMLElement[] = [];
+    render('3:4', ['9:4'], page);
+    render('3:4', ['14:6'], page);
+    const second = render('3:4', ['14:6'], page);
+    expect(findInstanceRef(second as unknown as HTMLElement)).toEqual({
+      calls: ['14:6'],
+      ordinal: 1,
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEdit, safeAssetIdentifier } from './edit-ops.ts';
+import { applyEdit, type InstanceRef, safeAssetIdentifier } from './edit-ops.ts';
 
 describe('applyEdit / set-style', () => {
   // Every JSX opening tag in these synthetic sources sits at column 0;
@@ -937,6 +937,289 @@ describe('applyEdit / set-text', () => {
     expect(r.ok).toBe(false);
     if (r.ok) throw new Error('expected failure');
     expect(r.error).toMatch(/no editable text/);
+  });
+});
+
+describe('applyEdit / reused component text', () => {
+  const at = (src: string, needle: string): [number, number] => {
+    const offset = src.indexOf(needle);
+    if (offset < 0) throw new Error(`Missing target: ${needle}`);
+    const before = src.slice(0, offset);
+    return [before.split('\n').length, offset - before.lastIndexOf('\n') - 1];
+  };
+  const loc = (src: string, needle: string) => at(src, needle).join(':');
+  const editText = (
+    src: string,
+    needle: string,
+    prevText: string,
+    value: string,
+    instance?: InstanceRef,
+  ) => applyEdit(src, ...at(src, needle), [{ kind: 'set-text', value, prevText }], instance);
+  const ok = (result: ReturnType<typeof applyEdit>) => {
+    if (!result.ok) throw new Error(`expected ok, got ${result.error}`);
+    return result.source;
+  };
+
+  const steps = [
+    'const Step = ({ n, title }: { n: number; title: string }) => (',
+    '  <h3>',
+    '    {n}. {title}',
+    '  </h3>',
+    ');',
+    'export default [() => (',
+    '  <section>',
+    '    <Step n={1} title="Juliet" />',
+    '    <Step n={2} title="Kilo" />',
+    '  </section>',
+    ')];',
+    '',
+  ].join('\n');
+
+  it('writes a title beside fixed text to its own call site', () => {
+    const out = ok(editText(steps, '<h3>', '2. Kilo', '2. Kilo edited'));
+    expect(out).toContain('<Step n={2} title="Kilo edited" />');
+    expect(out).toContain('<Step n={1} title="Juliet" />');
+    expect(out).toContain('    {n}. {title}');
+  });
+
+  it('writes a title beside a decorated span to its own call site', () => {
+    const src = [
+      'const Card = ({ title }: { title: string }) => (',
+      "  <h3><span style={{ color: 'red' }}>●</span> {title}</h3>",
+      ');',
+      'export default [() => (',
+      '  <section>',
+      '    <Card title="One" />',
+      '    <Card title="Two" />',
+      '  </section>',
+      ')];',
+      '',
+    ].join('\n');
+    const out = ok(editText(src, '<h3>', '● Two', '● Two!'));
+    expect(out).toContain('<Card title="Two!" />');
+    expect(out).toContain('<Card title="One" />');
+    expect(out).toContain("<span style={{ color: 'red' }}>●</span> {title}</h3>");
+  });
+
+  it('splits an edit across two props and keeps a number a number', () => {
+    const out = ok(editText(steps, '<h3>', '2. Kilo', '9. Kilo!'));
+    expect(out).toContain('<Step n={9} title="Kilo!" />');
+    expect(out).toContain('    {n}. {title}');
+  });
+
+  it('edits the fixed text of a component in the component', () => {
+    const out = ok(editText(steps, '<h3>', '2. Kilo', '2: Kilo'));
+    expect(out).toContain('{n}: {title}');
+    expect(out).toContain('<Step n={2} title="Kilo" />');
+  });
+
+  it('refuses an edit that would drop fixed text along with a prop', () => {
+    const r = editText(steps, '<h3>', '2. Kilo', 'Kilo');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected failure');
+    expect(r.error).toMatch(/shared by every copy/);
+  });
+
+  const mapped = [
+    'const cards = [',
+    "  { title: 'One', body: 'First' },",
+    "  { title: 'Two', body: 'Second' },",
+    '] as const;',
+    'const Card = ({ title, body }: { title: string; body: string }) => (',
+    '  <div>',
+    '    <h3>{title}</h3>',
+    '    <p>{body}</p>',
+    '  </div>',
+    ');',
+    'export default [() => (',
+    '  <section>',
+    '    {cards.map((card) => (',
+    '      <Card key={card.title} title={card.title} body={card.body} />',
+    '    ))}',
+    '  </section>',
+    ')];',
+    '',
+  ].join('\n');
+
+  it('follows a mapped component prop back to its array entry', () => {
+    const out = ok(editText(mapped, '<h3>', 'Two', 'Two!'));
+    expect(out).toContain("{ title: 'Two!', body: 'Second' }");
+    expect(out).toContain("{ title: 'One', body: 'First' }");
+    expect(out).toContain('<h3>{title}</h3>');
+  });
+
+  it('finds mapped data declared below the component that renders it', () => {
+    const src = [
+      'const List = () => (',
+      '  <ul>',
+      '    {rows.map((row) => (',
+      '      <li key={row.id}>{row.label}</li>',
+      '    ))}',
+      '  </ul>',
+      ');',
+      "const rows = [{ id: 1, label: 'First' }, { id: 2, label: 'Second' }];",
+      'export default [List];',
+      '',
+    ].join('\n');
+    expect(ok(editText(src, '<li', 'Second', 'Later'))).toContain("{ id: 2, label: 'Later' }");
+  });
+
+  it('counts copies with computed text when picking an identical one by position', () => {
+    const src = [
+      "const rows = [{ label: total() }, { label: 'Same' }, { label: 'Same' }];",
+      'export default [() => (',
+      '  <ul>',
+      '    {rows.map((row, index) => (',
+      '      <li key={index}>{row.label}</li>',
+      '    ))}',
+      '  </ul>',
+      ')];',
+      '',
+    ].join('\n');
+    const out = ok(editText(src, '<li', 'Same', 'Changed', { calls: [], ordinal: 2 }));
+    expect(out).toContain("{ label: 'Same' }, { label: 'Changed' }]");
+  });
+
+  it('follows spread props back to the array entry', () => {
+    const src = mapped.replace('title={card.title} body={card.body}', '{...card}');
+    const out = ok(editText(src, '<p>', 'Second', 'Second!'));
+    expect(out).toContain("{ title: 'Two', body: 'Second!' }");
+  });
+
+  it('follows props that are read without destructuring', () => {
+    const src = [
+      'function Card(props: { title: string; body: string }) {',
+      '  const { body } = props;',
+      '  return (',
+      '    <div>',
+      '      <h3>{props.title}</h3>',
+      '      <p>{body}</p>',
+      '    </div>',
+      '  );',
+      '}',
+      'export default [() => (',
+      '  <section>',
+      '    <Card title="One" body="First" />',
+      '    <Card title="Two" body="Second" />',
+      '  </section>',
+      ')];',
+      '',
+    ].join('\n');
+    expect(ok(editText(src, '<h3>', 'Two', 'Two!'))).toContain(
+      '<Card title="Two!" body="Second" />',
+    );
+    expect(ok(editText(src, '<p>', 'First', 'First!'))).toContain(
+      '<Card title="One" body="First!" />',
+    );
+  });
+
+  it('follows a memo-wrapped component and a mapped list of strings', () => {
+    const src = [
+      "const tags = ['Fast', 'Small'];",
+      'const Tag = memo(({ label }: { label: string }) => <li>{label}</li>);',
+      'export default [() => (',
+      '  <ul>',
+      '    {tags.map((tag) => (',
+      '      <Tag key={tag} label={tag} />',
+      '    ))}',
+      '  </ul>',
+      ')];',
+      '',
+    ].join('\n');
+    expect(ok(editText(src, '<li>', 'Small', 'Tiny'))).toContain("['Fast', 'Tiny']");
+  });
+
+  const repeated = [
+    'const Card = ({ title }: { title: string }) => (',
+    '  <h3>{title}</h3>',
+    ');',
+    'const First = () => (',
+    '  <section>',
+    '    <Card title="Same" />',
+    '    <Card title="Same" />',
+    '  </section>',
+    ');',
+    "const more = [{ title: 'Same' }, { title: 'Same' }, { title: 'Other' }];",
+    'const Second = () => (',
+    '  <section>',
+    '    {more.map((item) => (',
+    '      <Card key={item.title} title={item.title} />',
+    '    ))}',
+    '  </section>',
+    ');',
+    'export default [First, Second];',
+    '',
+  ].join('\n');
+
+  it('cannot tell identical copies apart without knowing the instance', () => {
+    const r = editText(repeated, '<h3>', 'Same', 'Changed');
+    expect(r.ok).toBe(false);
+    if (r.ok) throw new Error('expected failure');
+    expect(r.error).toMatch(/cannot disambiguate/);
+  });
+
+  it('writes to the call site that rendered the edited copy', () => {
+    const second = repeated.indexOf(
+      '<Card title="Same" />',
+      repeated.indexOf('<Card title="Same" />') + 1,
+    );
+    const before = repeated.slice(0, second);
+    const call = `${before.split('\n').length}:${second - before.lastIndexOf('\n') - 1}`;
+    const out = ok(editText(repeated, '<h3>', 'Same', 'Changed', { calls: [call], ordinal: 0 }));
+    expect(out).toContain('    <Card title="Same" />\n    <Card title="Changed" />');
+    expect(out).toContain("[{ title: 'Same' }, { title: 'Same' }, { title: 'Other' }]");
+  });
+
+  it('writes to the array entry at the position of the edited copy', () => {
+    const call = loc(repeated, '<Card key=');
+    const out = ok(editText(repeated, '<h3>', 'Same', 'Changed', { calls: [call], ordinal: 1 }));
+    expect(out).toContain("[{ title: 'Same' }, { title: 'Changed' }, { title: 'Other' }]");
+    expect(out).toContain('    <Card title="Same" />\n    <Card title="Same" />');
+  });
+
+  it('leaves computed text alone and still edits the words around it', () => {
+    const src = [
+      'const Stat = ({ value }: { value: number }) => (',
+      '  <div>{value.toFixed(1)} items</div>',
+      ');',
+      'export default [() => <Stat value={3} />];',
+      '',
+    ].join('\n');
+    const computed = editText(src, '<div>', '3.0 items', '4.0 items');
+    expect(computed.ok).toBe(false);
+    if (computed.ok) throw new Error('expected failure');
+    expect(computed.error).toMatch(/computed in code/);
+    expect(ok(editText(src, '<div>', '3.0 items', '3.0 units'))).toContain(
+      '<div>{value.toFixed(1)} units</div>',
+    );
+  });
+
+  it('edits a label that sits next to a childless component', () => {
+    const src = ['export default [() => (', '  <div><Dot /> Label</div>', ')];', ''].join('\n');
+    expect(ok(editText(src, '<div>', ' Label', ' Renamed'))).toContain(
+      '<div><Dot /> Renamed</div>',
+    );
+  });
+
+  it('styles the clicked element even when its text is spelled out elsewhere', () => {
+    const src = [
+      'const Card = ({ title }: { title: string }) => (',
+      '  <h3>{title}</h3>',
+      ');',
+      'export default [() => (',
+      '  <section>',
+      '    <p>Pricing</p>',
+      '    <Card title="Pricing" />',
+      '  </section>',
+      ')];',
+      '',
+    ].join('\n');
+    const r = applyEdit(src, ...at(src, '<h3>'), [
+      { kind: 'set-style', key: 'color', value: 'red', prevText: 'Pricing' },
+    ]);
+    const out = ok(r);
+    expect(out).toContain("<h3 style={{ color: 'red' }}>{title}</h3>");
+    expect(out).toContain('<p>Pricing</p>');
   });
 });
 

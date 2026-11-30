@@ -2,24 +2,26 @@ import path from 'node:path';
 import * as t from '@babel/types';
 import type { Plugin } from 'vite';
 import { tryParse, walkJsx } from '../editing/babel-walk.ts';
+import { localComponents } from '../editing/instance-values.ts';
 
 // Inject `data-slide-loc="<line>:<col>"` onto every host JSX element in
 // slide source files so the inspector can map a click straight to a
 // source location, sidestepping HMR-stale `_debugSource` on fibers.
+// Call sites of the file's own components get `data-slide-call` the same
+// way, so the inspector can tell apart the instances a reused component
+// renders from one piece of JSX.
 
 // Capitalized components that explicitly forward `data-slide-loc` to a
 // host root, so the inspector can target them like a host element.
 const FORWARDING_COMPONENTS = new Set(['ImagePlaceholder']);
 
-function isTaggableJsxName(name: t.JSXOpeningElement['name']): name is t.JSXIdentifier {
-  if (!t.isJSXIdentifier(name)) return false;
+function rendersHostElement(name: t.JSXIdentifier): boolean {
   return /^[a-z]/.test(name.name) || FORWARDING_COMPONENTS.has(name.name);
 }
 
-function alreadyTagged(opening: t.JSXOpeningElement): boolean {
+function hasAttribute(opening: t.JSXOpeningElement, name: string): boolean {
   return opening.attributes.some(
-    (attr) =>
-      t.isJSXAttribute(attr) && t.isJSXIdentifier(attr.name) && attr.name.name === 'data-slide-loc',
+    (attr) => t.isJSXAttribute(attr) && t.isJSXIdentifier(attr.name) && attr.name.name === name,
   );
 }
 
@@ -27,15 +29,25 @@ export function injectLocTags(code: string): string | null {
   const ast = tryParse(code);
   if (!ast) return null;
 
+  // Only the slide's own components get `data-slide-call`: an imported one may
+  // validate or forward props we know nothing about, and the editor cannot
+  // follow text into another file.
+  const components = new Set(localComponents(ast).values());
   const insertions: { offset: number; text: string }[] = [];
   walkJsx(ast, (node) => {
     if (!t.isJSXElement(node) || !node.loc) return;
     const opening = node.openingElement;
     const name = opening.name;
-    if (!isTaggableJsxName(name) || alreadyTagged(opening)) return;
+    if (!t.isJSXIdentifier(name)) return;
+    const attribute = rendersHostElement(name)
+      ? 'data-slide-loc'
+      : components.has(name.name)
+        ? 'data-slide-call'
+        : null;
+    if (!attribute || hasAttribute(opening, attribute)) return;
     insertions.push({
       offset: name.end ?? 0,
-      text: ` data-slide-loc="${node.loc.start.line}:${node.loc.start.column}"`,
+      text: ` ${attribute}="${node.loc.start.line}:${node.loc.start.column}"`,
     });
   });
 

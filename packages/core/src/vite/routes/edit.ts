@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import type { ViteDevServer } from 'vite';
 import { applyEditBatch, type BatchEdit } from '../../editing/batch-edit.ts';
-import { applyEdit, type EditOp } from '../../editing/edit-ops.ts';
+import { applyEdit, type EditOp, type InstanceRef } from '../../editing/edit-ops.ts';
 import { applyRevertAsset } from '../../editing/revert-asset.ts';
 import { validateMutationRequest } from '../../http/request-guard.ts';
 import {
@@ -21,6 +21,7 @@ type EditBody = {
   line?: number;
   column?: number;
   ops?: EditOp[];
+  instance?: InstanceRef;
 };
 
 type EditBatchBody = {
@@ -48,7 +49,7 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
         const source = await readSlideSource(file);
         if (source === null) return json(res, 404, { error: 'slide not found' });
 
-        const result = applyEdit(source, body.line, body.column ?? 0, body.ops);
+        const result = applyEdit(source, body.line, body.column ?? 0, body.ops, body.instance);
         if (!result.ok) return json(res, result.status, { error: result.error });
         const changed = result.source !== source;
         if (changed) await fs.writeFile(file, result.source, 'utf8');

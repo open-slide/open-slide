@@ -40,6 +40,29 @@ describe('injectLocTags', () => {
     expect(out).toBeNull();
   });
 
+  it('tags call sites of components declared in the slide file', () => {
+    const src = [
+      "import { Chart } from './chart';",
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export function Badge() {',
+      '  return <span>New</span>;',
+      '}',
+      'export default [() => (',
+      '  <section>',
+      '    <Card title="One" />',
+      '    <Badge />',
+      '    <Chart />',
+      '  </section>',
+      ')];',
+      '',
+    ].join('\n');
+    const out = injectLocTags(src);
+    if (out === null) throw new Error('expected transform');
+    expect(out).toContain('<Card data-slide-call="8:4" title="One" />');
+    expect(out).toContain('<Badge data-slide-call="9:4" />');
+    expect(out).toContain('<Chart />');
+  });
+
   it('tags every host element including nested ones', () => {
     const src = [
       'export default [() => (',

@@ -3,7 +3,10 @@ import {
   applySplices,
   type EditOp,
   findElementForEdit,
+  type InstanceHint,
+  type InstanceRef,
   planEdit,
+  resolveInstanceHint,
   type Splice,
 } from './edit-ops.ts';
 
@@ -12,6 +15,7 @@ export type BatchEdit = {
   column?: number;
   ops?: EditOp[];
   dependsOn?: number;
+  instance?: InstanceRef;
 };
 export type BatchEditResult = { ok: boolean; error?: string };
 
@@ -20,6 +24,7 @@ type TrackedEdit = {
   ops: EditOp[];
   dependsOn?: number;
   error?: string;
+  hint?: InstanceHint;
 };
 
 function rebaseOffset(offset: number, splices: Splice[], target: number): number | null {
@@ -62,10 +67,11 @@ export function applyEditBatch(
     const location = `${edit.line}:${edit.column ?? 0}:`;
     const textOp = edit.ops.find((op) => 'prevText' in op && op.prevText !== undefined);
     const prevText = textOp && 'prevText' in textOp ? textOp.prevText : undefined;
+    const hint = resolveInstanceHint(ast, edit.instance);
     const offset =
       (edit.dependsOn === undefined ? undefined : targets.get(edit.dependsOn)) ??
       (prevText === undefined ? undefined : textTargets.get(`${location}${prevText}`)) ??
-      findElementForEdit(ast, edit.line ?? 0, edit.column ?? 0, edit.ops)?.start ??
+      findElementForEdit(ast, edit.line ?? 0, edit.column ?? 0, edit.ops, hint)?.start ??
       null;
     if (offset !== null) {
       targets.set(index, offset);
@@ -77,6 +83,7 @@ export function applyEditBatch(
       offset,
       ops: edit.ops,
       dependsOn: edit.dependsOn,
+      hint,
       ...(offset === null ? { error: 'no JSX element at location' } : {}),
     };
   });
@@ -102,7 +109,7 @@ export function applyEditBatch(
     const before = next.slice(0, edit.offset);
     const line = before.split('\n').length;
     const column = edit.offset - before.lastIndexOf('\n') - 1;
-    const plan = planEdit(next, line, column, edit.ops, true);
+    const plan = planEdit(next, line, column, edit.ops, true, edit.hint);
     if (!plan.ok) {
       results.push({ ok: false, error: plan.error });
       continue;
@@ -118,6 +125,11 @@ export function applyEditBatch(
     const splices = [...plan.splices].sort((a, b) => a.from - b.from || a.to - b.to);
     for (const pending of tracked) {
       if (pending.offset !== null) pending.offset = rebaseOffset(pending.offset, splices, target);
+      if (pending.hint) {
+        pending.hint.calls = pending.hint.calls.flatMap(
+          (call) => rebaseOffset(call, splices, -1) ?? [],
+        );
+      }
     }
     next = result.source;
     results.push({ ok: true });

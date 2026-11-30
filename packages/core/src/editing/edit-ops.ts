@@ -1,6 +1,18 @@
 import * as t from '@babel/types';
 import { textDiff } from '../app/lib/text-diff.ts';
-import { findJsxAncestors, parseSource, walkAll, walkJsx } from './babel-walk.ts';
+import { findJsxAncestors, parseSource, walkJsx } from './babel-walk.ts';
+import {
+  createSlotResolver,
+  type InstanceHint,
+  type SlotValue,
+  type Trail,
+} from './instance-values.ts';
+
+export type { InstanceHint } from './instance-values.ts';
+
+// How the client names a rendered instance: `calls` are the `data-slide-call`
+// locations (`line:column`) of the component call sites around it.
+export type InstanceRef = { calls?: string[]; ordinal?: number };
 
 export type EditOp =
   | { kind: 'set-style'; key: string; value: string | null; prevText?: string }
@@ -214,20 +226,34 @@ export function findElementForEdit(
   line: number,
   column: number,
   ops: EditOp[],
+  hint?: InstanceHint,
 ): t.JSXElement | null {
   // Removal never falls back to an enclosing element: a guess would delete too much.
   if (ops.some((op) => op.kind === 'remove-element')) return findJsxByStart(ast, line, column);
   const element = findInnermostJsxElement(ast, line, column);
   const prevText = fallbackTextForOps(ops);
   if (prevText === null) return element;
-  if (
-    hasOnlyTextOps(ops) &&
-    element &&
-    (elementTextMatches(element, prevText) || elementTextCandidateMatches(ast, element, prevText))
-  ) {
-    return element;
+  if (element) {
+    if (
+      hasOnlyTextOps(ops) &&
+      (elementTextMatches(element, prevText) || textCandidateMatches(element, prevText))
+    ) {
+      return element;
+    }
+    if (instanceRendersText(ast, element, prevText, hint)) return element;
   }
   return findUniqueElementByText(ast, prevText) ?? element;
+}
+
+export function resolveInstanceHint(ast: t.File, ref: InstanceRef | undefined): InstanceHint {
+  const calls: number[] = [];
+  for (const loc of Array.isArray(ref?.calls) ? ref.calls : []) {
+    const [line, column] = String(loc).split(':').map(Number);
+    const start = findJsxByStart(ast, line, column)?.start;
+    if (typeof start === 'number') calls.push(start);
+  }
+  const ordinal = ref?.ordinal;
+  return { calls, ordinal: Number.isInteger(ordinal) ? ordinal : undefined };
 }
 
 function buildStyleSplice(
@@ -353,15 +379,20 @@ type TextCandidate = {
 
 type JsxParent = t.JSXElement | t.JSXFragment;
 type TextRangeLeaf = {
-  node: t.JSXText | t.JSXExpressionContainer;
+  node: t.Node;
   parent: JsxParent;
   current: string;
   raw: string;
   text: (value: string) => string;
   offsets: Array<number | null>;
+  // Set on text that lives outside the element (a call-site prop, an array
+  // entry): the whole source literal is rewritten instead of a slice of it.
+  replace?: (value: string) => Splice;
 };
 type TextRangeBreak = { node: t.JSXElement; current: '\n' };
-type TextRangePart = TextRangeLeaf | TextRangeBreak;
+// Rendered text whose source cannot be traced to a literal.
+type TextRangeOpaque = { opaque: true; current: string };
+type TextRangePart = TextRangeLeaf | TextRangeBreak | TextRangeOpaque;
 
 function meaningfulChildren(parent: JsxParent): t.Node[] {
   return parent.children.filter((c) => {
@@ -480,36 +511,38 @@ function collectTextRangeParts(element: JsxParent): TextRangePart[] {
   return normalizeTextRangeParts(parts);
 }
 
+function jsxTextLeaf(child: t.JSXText, parent: JsxParent): TextRangeLeaf | null {
+  const { text: current, offsets } = cleanJsxTextWithOffsets(child.value);
+  if (!current) return null;
+  return { node: child, parent, current, raw: child.value, text: formatJsxText, offsets };
+}
+
+function literalChildLeaf(
+  child: t.JSXExpressionContainer,
+  parent: JsxParent,
+): TextRangeLeaf | null {
+  const expression = child.expression;
+  if (!t.isStringLiteral(expression) && !t.isNumericLiteral(expression)) return null;
+  const raw = String(expression.value);
+  if (!raw) return null;
+  return {
+    node: child,
+    parent,
+    current: raw,
+    raw,
+    text: (value) => `{${jsString(value)}}`,
+    offsets: Array.from({ length: raw.length }, (_, i) => i),
+  };
+}
+
 function collectTextRangePartsRaw(element: JsxParent, out: TextRangePart[]): void {
   for (const child of element.children) {
     if (t.isJSXText(child)) {
-      const { text: current, offsets } = cleanJsxTextWithOffsets(child.value);
-      if (current) {
-        out.push({
-          node: child,
-          parent: element,
-          current,
-          raw: child.value,
-          text: formatJsxText,
-          offsets,
-        });
-      }
+      const leaf = jsxTextLeaf(child, element);
+      if (leaf) out.push(leaf);
     } else if (t.isJSXExpressionContainer(child)) {
-      const expression = child.expression;
-      if (t.isStringLiteral(expression) || t.isNumericLiteral(expression)) {
-        const raw = String(expression.value);
-        const current = raw;
-        if (current) {
-          out.push({
-            node: child,
-            parent: element,
-            current,
-            raw,
-            text: (value) => `{${jsString(value)}}`,
-            offsets: Array.from({ length: current.length }, (_, i) => i),
-          });
-        }
-      }
+      const leaf = literalChildLeaf(child, element);
+      if (leaf) out.push(leaf);
     } else if (isJsxBrElement(child)) {
       out.push({ node: child, current: '\n' });
     } else if (t.isJSXElement(child) || t.isJSXFragment(child)) {
@@ -577,6 +610,7 @@ function formatOptionalText(value: string, formatText: (v: string) => string): s
 }
 
 function textLeafSplice(part: TextRangeLeaf, value: string): Splice {
+  if (part.replace) return part.replace(value);
   const rawRange = textLeafRawRange(part, 0, part.current.length);
   if (!rawRange) return spliceRange(part.node, part.text(value));
   const { rawStart, rawEnd } = rawRange;
@@ -625,6 +659,7 @@ function buildTextRangeReplaceSplices(
     const insertsHere = start === end && !inserted && start >= partStart && start <= partEnd;
     if (!overlaps && !insertsHere) continue;
 
+    if ('opaque' in part) return { error: COMPUTED_TEXT_ERROR };
     if ('raw' in part) {
       const localStart = Math.max(start, partStart) - partStart;
       const localEnd = overlaps ? Math.min(end, partEnd) - partStart : localStart;
@@ -643,6 +678,7 @@ function buildTextRangeReplaceSplices(
   if (!inserted && start === end && start === offset) {
     const last = parts[parts.length - 1];
     if (!last) return { error: 'element has no editable text' };
+    if ('opaque' in last) return { error: COMPUTED_TEXT_ERROR };
     if ('raw' in last) {
       splices.push(textLeafSplice(last, `${last.current}${value}`));
     } else {
@@ -680,6 +716,7 @@ function buildTextRangeStyleSplices(
   end: number,
   op: { key: string; value: string | null },
   prevText?: string,
+  hint?: InstanceHint,
 ): Splice[] | { error: string } | null {
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start) {
     return { error: 'invalid text range' };
@@ -691,7 +728,10 @@ function buildTextRangeStyleSplices(
   if (!current) return { error: 'element has no editable text' };
   if (end > current.length) return { error: 'text range is out of bounds' };
   if (prevText !== undefined && renderedText !== prevText) {
-    if (elementTextCandidateMatches(ast, element, prevText)) {
+    if (
+      textCandidateMatches(element, prevText) ||
+      instanceRendersText(ast, element, prevText, hint)
+    ) {
       const result = buildStyleSplice(source, element, [op]);
       if (result && 'error' in result) return result;
       return result ? [result] : [];
@@ -751,280 +791,296 @@ function buildTextRangeStyleSplices(
   return splices.length > 0 ? splices : null;
 }
 
-// `<Wrap>{children}</Wrap>` and `<h2>{title}</h2>` — sole child is a
-// JSXExpressionContainer wrapping a bare Identifier. Returns the identifier
-// name; callers branch on `'children'` vs. a generic prop passthrough.
-function propPassthroughName(element: t.JSXElement): string | null {
-  const meaningful = meaningfulChildren(element);
-  if (meaningful.length !== 1) return null;
-  const child = meaningful[0];
-  if (!t.isJSXExpressionContainer(child)) return null;
-  return t.isIdentifier(child.expression) ? child.expression.name : null;
+const COMPUTED_TEXT_ERROR = 'this text is computed in code and cannot be edited here';
+const SHARED_TEXT_ERROR = 'this edit would change text shared by every copy of the component';
+const MAX_INSTANCE_TEXTS = 512;
+
+type InstanceText = { parts: TextRangePart[]; trail: Trail };
+type SlotResolver = ReturnType<typeof createSlotResolver>;
+
+function isComponentElement(node: t.Node): node is t.JSXElement {
+  if (!t.isJSXElement(node)) return false;
+  const name = node.openingElement.name;
+  return !t.isJSXIdentifier(name) || /^[A-Z]/.test(name.name);
 }
 
-type EnclosingComponent = {
-  name: string;
-  fn: t.FunctionDeclaration | t.FunctionExpression | t.ArrowFunctionExpression;
-};
+// A component without children renders text this element's JSX does not spell out.
+function rendersUntracedText(node: t.JSXElement): boolean {
+  return isComponentElement(node) && meaningfulChildren(node).length === 0;
+}
 
-// Smallest top-level capitalized function whose body covers `target`.
-function findEnclosingComponent(ast: t.File, target: t.Node): EnclosingComponent | null {
-  let best: EnclosingComponent | null = null;
-  let bestSize = Number.POSITIVE_INFINITY;
-  const targetStart = target.start ?? 0;
-  const targetEnd = target.end ?? 0;
-  const consider = (name: string, fn: EnclosingComponent['fn']) => {
-    if (!/^[A-Z]/.test(name)) return;
-    const fnStart = fn.start ?? 0;
-    const fnEnd = fn.end ?? 0;
-    if (fnStart > targetStart || fnEnd < targetEnd) return;
-    const size = fnEnd - fnStart;
-    if (size < bestSize) {
-      best = { name, fn };
-      bestSize = size;
+function hasDynamicText(element: JsxParent): boolean {
+  return element.children.some((child) => {
+    if (t.isJSXExpressionContainer(child)) {
+      const expression = child.expression;
+      return (
+        !t.isJSXEmptyExpression(expression) &&
+        !t.isStringLiteral(expression) &&
+        !t.isNumericLiteral(expression)
+      );
     }
-  };
-  const visitDecl = (decl: t.Statement) => {
-    if (t.isFunctionDeclaration(decl) && decl.id) {
-      consider(decl.id.name, decl);
-    } else if (t.isVariableDeclaration(decl)) {
-      for (const d of decl.declarations) {
-        if (!t.isVariableDeclarator(d) || !t.isIdentifier(d.id) || !d.init) continue;
-        if (t.isArrowFunctionExpression(d.init) || t.isFunctionExpression(d.init)) {
-          consider(d.id.name, d.init);
-        }
+    if (t.isJSXFragment(child)) return hasDynamicText(child);
+    if (!t.isJSXElement(child) || isJsxBrElement(child)) return false;
+    return rendersUntracedText(child) || hasDynamicText(child);
+  });
+}
+
+function isCanonicalNumber(value: string): boolean {
+  return /^-?\d+(\.\d+)?$/.test(value) && String(Number(value)) === value;
+}
+
+function slotLeaf(
+  value: Extract<SlotValue, { kind: 'literal' }>,
+  parent: JsxParent,
+): TextRangeLeaf {
+  const { node, holder } = value;
+  const raw = t.isTemplateLiteral(node) ? (node.quasis[0]?.value.cooked ?? '') : String(node.value);
+  const keepsNumber = (next: string) => t.isNumericLiteral(node) && isCanonicalNumber(next);
+  return {
+    node: holder ?? node,
+    parent,
+    current: raw,
+    raw,
+    text: (next) => next,
+    offsets: Array.from({ length: raw.length }, (_, i) => i),
+    replace: (next) => {
+      if (holder) {
+        return spliceRange(holder, keepsNumber(next) ? `{${next}}` : formatJsxAttrValue(next));
       }
-    }
+      return spliceRange(node, keepsNumber(next) ? next : jsString(next));
+    },
   };
-  for (const decl of ast.program.body) {
-    visitDecl(decl);
-    if (t.isExportNamedDeclaration(decl) || t.isExportDefaultDeclaration(decl)) {
-      const inner = decl.declaration;
-      if (inner && (t.isStatement(inner) || t.isFunctionDeclaration(inner))) {
-        visitDecl(inner as t.Statement);
-      }
-    }
-  }
-  return best;
 }
 
-function componentDestructuresProp(fn: EnclosingComponent['fn'], propName: string): boolean {
-  if (fn.params.length === 0) return false;
-  let first: t.Node = fn.params[0];
-  // Handle `({ title }: Props = defaults)` — strip the default-value wrapper.
-  if (t.isAssignmentPattern(first)) first = first.left;
-  if (!t.isObjectPattern(first)) return false;
-  for (const prop of first.properties) {
-    if (!t.isObjectProperty(prop)) continue;
-    if (t.isIdentifier(prop.key) && prop.key.name === propName) return true;
-    if (t.isStringLiteral(prop.key) && prop.key.value === propName) return true;
-  }
-  return false;
-}
-
-function collectCallSiteCandidates(ast: t.Node, componentName: string): TextCandidate[] {
-  const out: TextCandidate[] = [];
-  walkJsx(ast, (n) => {
-    if (!t.isJSXElement(n)) return;
-    const elName = n.openingElement.name;
-    if (t.isJSXIdentifier(elName) && elName.name === componentName) {
-      collectTextCandidates(n, out);
-    }
-  });
-  return out;
-}
-
-function collectPropCallSiteCandidates(
-  ast: t.Node,
-  componentName: string,
-  propName: string,
-): TextCandidate[] {
-  const out: TextCandidate[] = [];
-  walkJsx(ast, (n) => {
-    if (!t.isJSXElement(n)) return;
-    const elName = n.openingElement.name;
-    if (!t.isJSXIdentifier(elName) || elName.name !== componentName) return;
-    const attr = findJsxAttr(n.openingElement, propName);
-    if (!attr?.value) return; // shorthand-true: not editable text.
-    const v = attr.value;
-    if (t.isStringLiteral(v)) {
-      out.push({
-        current: v.value,
-        splice: (s) => spliceRange(v, formatJsxAttrValue(s)),
-      });
-    } else if (t.isJSXExpressionContainer(v)) {
-      const expr = v.expression;
-      if (t.isStringLiteral(expr) || t.isNumericLiteral(expr)) {
-        out.push({
-          current: String(expr.value),
-          splice: (s) => spliceRange(v, formatJsxAttrValue(s)),
-        });
-      }
-    }
-  });
-  return out;
-}
-
-// Smallest enclosing `arr.map((p) => …)` callback (or `.flatMap`) that
-// covers `target`. Returns the callback fn plus the array argument node.
-function findEnclosingMapCallback(
-  ast: t.Node,
-  target: t.Node,
-): { fn: t.ArrowFunctionExpression | t.FunctionExpression; arrayArg: t.Expression } | null {
-  type Best = {
-    fn: t.ArrowFunctionExpression | t.FunctionExpression;
-    arrayArg: t.Expression;
-    size: number;
+// One entry per instance the element can render as: the parts in reading
+// order, with every `{expression}` traced to the literal that instance shows.
+function expandInstanceTexts(
+  resolve: SlotResolver,
+  parent: JsxParent,
+  trail: Trail,
+): InstanceText[] {
+  let texts: InstanceText[] = [{ parts: [], trail }];
+  const append = (expand: (trail: Trail) => InstanceText[]) => {
+    texts = texts
+      .flatMap((text) =>
+        expand(text.trail).map((next) => ({
+          parts: [...text.parts, ...next.parts],
+          trail: next.trail,
+        })),
+      )
+      .slice(0, MAX_INSTANCE_TEXTS);
   };
-  let best: Best | null = null;
-  const targetStart = target.start ?? 0;
-  const targetEnd = target.end ?? 0;
-  walkAll(ast, (node) => {
-    if (!t.isCallExpression(node)) return;
-    const callee = node.callee;
-    if (!t.isMemberExpression(callee) || callee.computed) return;
-    if (!t.isIdentifier(callee.property)) return;
-    if (callee.property.name !== 'map' && callee.property.name !== 'flatMap') return;
-    const fn = node.arguments[0];
-    if (!fn || (!t.isArrowFunctionExpression(fn) && !t.isFunctionExpression(fn))) return;
-    const fnStart = fn.start ?? 0;
-    const fnEnd = fn.end ?? 0;
-    if (fnStart > targetStart || fnEnd < targetEnd) return;
-    if (!t.isExpression(callee.object)) return;
-    const size = fnEnd - fnStart;
-    if (!best || size < best.size) best = { fn, arrayArg: callee.object, size };
-  });
-  if (!best) return null;
-  const found: Best = best;
-  return { fn: found.fn, arrayArg: found.arrayArg };
-}
-
-type ArrayElement = t.Expression | t.SpreadElement;
-
-// `[ {...}, {...} ]` literal, either inline or via a `const x = [ ... ]`
-// declaration the receiver resolves to. Returns the ArrayExpression's
-// element list, or null if we can't resolve to a literal.
-function resolveArrayLiteralElements(ast: t.Node, expr: t.Expression): ArrayElement[] | null {
-  const dropHoles = (arr: t.ArrayExpression): ArrayElement[] =>
-    arr.elements.filter((e): e is ArrayElement => e != null);
-  if (t.isArrayExpression(expr)) return dropHoles(expr);
-  if (!t.isIdentifier(expr)) return null;
-  const name = expr.name;
-  const useStart = expr.start ?? 0;
-  let init: t.ArrayExpression | null = null;
-  walkAll(ast, (node) => {
-    if (!t.isVariableDeclarator(node)) return;
-    if (!t.isIdentifier(node.id) || node.id.name !== name) return;
-    if (!node.init || !t.isArrayExpression(node.init)) return;
-    // Must be declared before the use site; pick the most local match.
-    if ((node.init.start ?? 0) > useStart) return;
-    init = node.init;
-  });
-  return init ? dropHoles(init) : null;
-}
-
-function findObjectProperty(obj: t.Node, name: string): t.ObjectProperty | null {
-  if (!t.isObjectExpression(obj)) return null;
-  for (const prop of obj.properties) {
-    if (!t.isObjectProperty(prop) || prop.computed) continue;
-    if (t.isIdentifier(prop.key) && prop.key.name === name) return prop;
-    if (t.isStringLiteral(prop.key) && prop.key.value === name) return prop;
-  }
-  return null;
-}
-
-// Decode `{p.field}` (MemberExpression) or `{field}` (Identifier
-// destructured from the callback param) into a single field name.
-function decodeMapPassthrough(
-  element: t.JSXElement,
-  callbackParam: t.Node | undefined,
-): string | null {
-  const meaningful = meaningfulChildren(element);
-  if (meaningful.length !== 1) return null;
-  const child = meaningful[0];
-  if (!t.isJSXExpressionContainer(child)) return null;
-  const expr = child.expression;
-
-  if (t.isMemberExpression(expr)) {
-    if (expr.computed) return null;
-    if (!t.isIdentifier(expr.object) || !t.isIdentifier(expr.property)) return null;
-    if (!callbackParam || !t.isIdentifier(callbackParam)) return null;
-    if (callbackParam.name !== expr.object.name) return null;
-    return expr.property.name;
-  }
-
-  if (t.isIdentifier(expr)) {
-    const fieldName = expr.name;
-    // Param is `{ field, ... }` destructuring — the identifier names the
-    // destructured property. Skip alias/rename forms (`{ field: alias }`).
-    if (!callbackParam || !t.isObjectPattern(callbackParam)) return null;
-    for (const prop of callbackParam.properties) {
-      if (!t.isObjectProperty(prop) || prop.computed) continue;
-      if (!t.isIdentifier(prop.key) || prop.key.name !== fieldName) continue;
-      // Shorthand `{ field }` → value is also an Identifier with same name.
-      // Aliased `{ field: other }` → value is a different identifier; skip.
-      return t.isIdentifier(prop.value) && prop.value.name === fieldName ? fieldName : null;
+  const appendPart = (part: TextRangePart | null) => {
+    if (part) append((next) => [{ parts: [part], trail: next }]);
+  };
+  for (const child of parent.children) {
+    if (t.isJSXText(child)) {
+      appendPart(jsxTextLeaf(child, parent));
+    } else if (t.isJSXExpressionContainer(child)) {
+      const expression = child.expression;
+      if (t.isJSXEmptyExpression(expression)) continue;
+      if (t.isStringLiteral(expression) || t.isNumericLiteral(expression)) {
+        appendPart(literalChildLeaf(child, parent));
+        continue;
+      }
+      append((current) =>
+        resolve(expression, current).flatMap(({ value, trail: next }): InstanceText[] => {
+          if (value.kind === 'children') return expandInstanceTexts(resolve, value.call, next);
+          if (value.kind === 'literal') return [{ parts: [slotLeaf(value, parent)], trail: next }];
+          return [{ parts: [{ opaque: true, current: '' }], trail: next }];
+        }),
+      );
+    } else if (isJsxBrElement(child)) {
+      appendPart({ node: child, current: '\n' });
+    } else if (t.isJSXElement(child) && rendersUntracedText(child)) {
+      appendPart({ opaque: true, current: '' });
+    } else if (t.isJSXElement(child) || t.isJSXFragment(child)) {
+      append((current) => expandInstanceTexts(resolve, child, current));
     }
   }
-
-  return null;
+  return texts;
 }
 
-function collectArrayMapCandidates(ast: t.Node, element: t.JSXElement): TextCandidate[] {
-  const ctx = findEnclosingMapCallback(ast, element);
-  if (!ctx) return [];
-  const fieldName = decodeMapPassthrough(element, ctx.fn.params[0]);
-  if (!fieldName) return [];
-  const elements = resolveArrayLiteralElements(ast, ctx.arrayArg);
-  if (!elements) return [];
-  const out: TextCandidate[] = [];
-  for (const obj of elements) {
-    const prop = findObjectProperty(obj, fieldName);
-    if (!prop) continue;
-    const v = prop.value;
-    if (t.isStringLiteral(v)) {
-      out.push({ current: v.value, splice: (s) => spliceRange(v, jsString(s)) });
-    } else if (t.isNumericLiteral(v)) {
-      out.push({ current: String(v.value), splice: (s) => spliceRange(v, jsString(s)) });
-    }
-  }
-  return out;
-}
-
-function collectElementTextCandidates(ast: t.File, element: t.JSXElement): TextCandidate[] {
-  const candidates: TextCandidate[] = [];
-  collectTextCandidates(element, candidates);
-  if (candidates.length === 0) {
-    const passthrough = propPassthroughName(element);
-    const enclosing = passthrough ? findEnclosingComponent(ast, element) : null;
-    if (passthrough === 'children' && enclosing) {
-      candidates.push(...collectCallSiteCandidates(ast, enclosing.name));
-    } else if (passthrough && enclosing && componentDestructuresProp(enclosing.fn, passthrough)) {
-      candidates.push(...collectPropCallSiteCandidates(ast, enclosing.name, passthrough));
-    }
-  }
-  if (candidates.length === 0) {
-    candidates.push(...collectArrayMapCandidates(ast, element));
-  }
-  return candidates;
-}
-
-function elementTextCandidateMatches(
+function instanceTexts(
   ast: t.File,
   element: t.JSXElement,
-  prevText: string,
+  hint: InstanceHint | undefined,
+): TextRangePart[][] {
+  return expandInstanceTexts(createSlotResolver(ast, hint), element, new Map()).map((text) =>
+    normalizeTextRangeParts(text.parts),
+  );
+}
+
+function hasEditableText(parts: TextRangePart[]): boolean {
+  return parts.some((part) => 'raw' in part);
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// Fills each opaque part with the text it rendered, or returns null when the
+// instance cannot have produced `expected`.
+function alignInstanceText(parts: TextRangePart[], expected: string): TextRangePart[] | null {
+  if (!parts.some((part) => 'opaque' in part)) {
+    return textMatchesExpected(textRangeContent(parts), expected) ? parts : null;
+  }
+  const pattern = parts
+    .map((part) =>
+      'opaque' in part ? '([\\s\\S]*?)' : part.current.split(/\s+/).map(escapeRegExp).join('\\s*'),
+    )
+    .join('');
+  const match = new RegExp(`^\\s*${pattern}\\s*$`).exec(expected);
+  if (!match) return null;
+  let group = 0;
+  return parts.map((part) => ('opaque' in part ? { ...part, current: match[++group] } : part));
+}
+
+function instanceRendersText(
+  ast: t.File,
+  element: t.JSXElement,
+  expected: string,
+  hint: InstanceHint | undefined,
 ): boolean {
-  const norm = prevText.trim();
-  return collectElementTextCandidates(ast, element).some((candidate) => candidate.current === norm);
+  if (!hasDynamicText(element)) return false;
+  return instanceTexts(ast, element, hint).some(
+    (parts) => hasEditableText(parts) && alignInstanceText(parts, expected),
+  );
+}
+
+// When an edit crosses slot boundaries, the fixed text around the slots still
+// pins down what each slot became.
+function matchSlotTemplate(parts: TextRangePart[], value: string): Splice[] | null {
+  const pattern = parts
+    .map((part) =>
+      'replace' in part && part.replace ? '([\\s\\S]*?)' : escapeRegExp(part.current),
+    )
+    .join('');
+  const match = new RegExp(`^${pattern}$`).exec(value);
+  if (!match) return null;
+  const splices = new Map<string, Splice>();
+  let group = 0;
+  for (const part of parts) {
+    if (!('replace' in part) || !part.replace) continue;
+    const next = match[++group];
+    if (next === part.current) continue;
+    const splice = part.replace(next);
+    splices.set(`${splice.from}:${splice.to}`, splice);
+  }
+  return [...splices.values()];
+}
+
+// Rewrites only the changed characters of a JSX text node, so the whitespace
+// that separates it from its neighbours stays as written.
+function jsxTextSplice(
+  leaf: TextRangeLeaf,
+  from: number,
+  to: number,
+  inserted: string,
+  expected: string,
+): Splice | null {
+  if (!t.isJSXText(leaf.node) || /[{}<>\n\r]/.test(inserted)) return null;
+  const offsetAt = (index: number) => leaf.offsets[index] ?? null;
+  const prior = from > 0 ? offsetAt(from - 1) : null;
+  const start = offsetAt(from) ?? (prior === null ? null : prior + 1);
+  const last = to > from ? offsetAt(to - 1) : null;
+  const end = to > from ? (last === null ? null : last + 1) : start;
+  if (start === null || end === null) return null;
+  const raw = `${leaf.raw.slice(0, start)}${inserted}${leaf.raw.slice(end)}`;
+  if (cleanJsxTextWithOffsets(raw).text !== expected) return null;
+  return spliceRange(leaf.node, raw);
+}
+
+function planInstanceTextEdit(parts: TextRangePart[], value: string): Splice[] | { error: string } {
+  const diff = textDiff(textRangeContent(parts), value);
+  if (diff.start === diff.end && diff.value === '') return [];
+
+  let offset = 0;
+  const spans = parts.map((part) => {
+    const start = offset;
+    offset += part.current.length;
+    return { part, start, end: offset };
+  });
+  const isSlot = (part: TextRangePart): part is TextRangeLeaf => 'raw' in part && !!part.replace;
+  const rewrite = (span: (typeof spans)[number]) => {
+    const leaf = span.part as TextRangeLeaf;
+    const from = Math.max(diff.start, span.start) - span.start;
+    const to = Math.max(Math.min(diff.end, span.end) - span.start, from);
+    const next = `${leaf.current.slice(0, from)}${diff.value}${leaf.current.slice(to)}`;
+    return [jsxTextSplice(leaf, from, to, diff.value, next) ?? textLeafSplice(leaf, next)];
+  };
+
+  if (diff.start === diff.end) {
+    // Typing on the seam between fixed text and a slot belongs to the slot.
+    const seam = spans.filter((span) => span.start <= diff.start && diff.start <= span.end);
+    const target =
+      seam.find((span) => isSlot(span.part)) ?? seam.find((span) => 'raw' in span.part);
+    if (target) return rewrite(target);
+  } else {
+    const touched = spans.filter((span) => span.start < diff.end && span.end > diff.start);
+    if (touched.some((span) => 'opaque' in span.part)) return { error: COMPUTED_TEXT_ERROR };
+    if (touched.length === 1 && 'raw' in touched[0].part) return rewrite(touched[0]);
+    if (touched.some((span) => isSlot(span.part))) {
+      const template = matchSlotTemplate(parts, value);
+      if (template) return template;
+      if (touched.some((span) => !isSlot(span.part))) return { error: SHARED_TEXT_ERROR };
+    }
+  }
+  return buildTextRangeReplaceSplices(parts, diff.start, diff.end, diff.value);
+}
+
+function buildInstanceTextSplices(
+  ast: t.File,
+  element: t.JSXElement,
+  value: string,
+  prevText: string | undefined,
+  hint: InstanceHint | undefined,
+): Splice[] | { error: string } {
+  // Instances without editable text stay in the list: `hint.ordinal` counts them.
+  const texts = instanceTexts(ast, element, hint);
+  const editable = texts.filter(hasEditableText);
+  if (editable.length === 0) return { error: 'element has no editable text' };
+
+  let aligned: Array<TextRangePart[] | null>;
+  if (prevText === undefined) {
+    if (editable.length > 1 || editable[0].some((part) => 'opaque' in part)) {
+      return { error: 'element has multiple text candidates; missing prevText' };
+    }
+    aligned = texts.map((parts) => (parts === editable[0] ? parts : null));
+  } else {
+    aligned = texts.map((parts) =>
+      hasEditableText(parts) ? alignInstanceText(parts, prevText) : null,
+    );
+  }
+
+  type Plan = { index: number; result: Splice[] | { error: string }; signature: string };
+  const plans: Plan[] = [];
+  for (const [index, parts] of aligned.entries()) {
+    if (!parts) continue;
+    const result = planInstanceTextEdit(parts, value);
+    plans.push({ index, result, signature: JSON.stringify(result) });
+  }
+  if (plans.length === 0) return { error: 'no text candidate matches the current value' };
+  if (new Set(plans.map((plan) => plan.signature)).size === 1) return plans[0].result;
+  const byOrdinal = plans.find((plan) => plan.index === hint?.ordinal);
+  if (byOrdinal) return byOrdinal.result;
+  return { error: 'multiple text candidates share the same value; cannot disambiguate' };
+}
+
+function textCandidateMatches(element: t.JSXElement, prevText: string): boolean {
+  const candidates: TextCandidate[] = [];
+  collectTextCandidates(element, candidates);
+  const expected = prevText.trim();
+  return candidates.some((candidate) => candidate.current === expected);
 }
 
 function buildTextSplice(
-  ast: t.File,
   element: t.JSXElement,
   value: string,
   prevText?: string,
 ): Splice | { error: string } {
-  const candidates = collectElementTextCandidates(ast, element);
+  const candidates: TextCandidate[] = [];
+  collectTextCandidates(element, candidates);
   if (candidates.length === 0) {
     return { error: 'element has no editable text' };
   }
@@ -1160,8 +1216,11 @@ export function applyEdit(
   line: number,
   column: number,
   ops: EditOp[],
+  instance?: InstanceRef,
 ): ApplyEditResult {
-  const plan = planEdit(source, line, column, ops);
+  const ast = instance ? parseSource(source) : null;
+  const hint = ast ? resolveInstanceHint(ast, instance) : undefined;
+  const plan = planEdit(source, line, column, ops, false, hint);
   if (!plan.ok) return plan;
   return plan.splices.length ? applySplices(source, plan.splices) : { ok: true, source };
 }
@@ -1172,6 +1231,7 @@ export function planEdit(
   column: number,
   ops: EditOp[],
   exactLocation = false,
+  hint?: InstanceHint,
 ): { ok: true; splices: Splice[] } | { ok: false; status: number; error: string } {
   if (ops.length === 0) return { ok: true, splices: [] };
 
@@ -1179,7 +1239,7 @@ export function planEdit(
   if (!ast) return { ok: false, status: 422, error: 'could not parse source' };
   const element = exactLocation
     ? findJsxByStart(ast, line, column)
-    : findElementForEdit(ast, line, column, ops);
+    : findElementForEdit(ast, line, column, ops, hint);
   if (!element) return { ok: false, status: 422, error: 'no JSX element at location' };
 
   if (ops.some((op) => op.kind === 'remove-element')) {
@@ -1209,6 +1269,7 @@ export function planEdit(
       op.end,
       { key: op.key, value: op.value },
       op.prevText,
+      hint,
     );
     if (result && 'error' in result) return { ok: false, status: 422, error: result.error };
     if (result) splices.push(...result);
@@ -1216,6 +1277,12 @@ export function planEdit(
 
   for (const op of ops) {
     if (op.kind !== 'set-text') continue;
+    if (hasDynamicText(element)) {
+      const result = buildInstanceTextSplices(ast, element, op.value, op.prevText, hint);
+      if ('error' in result) return { ok: false, status: 422, error: result.error };
+      splices.push(...result);
+      continue;
+    }
     if (op.prevText !== undefined && (op.value.includes('\n') || op.prevText.includes('\n'))) {
       const richResult = buildTextContentSplices(element, op.value, op.prevText);
       if (!('error' in richResult)) {
@@ -1223,7 +1290,7 @@ export function planEdit(
         continue;
       }
     }
-    const result = buildTextSplice(ast, element, op.value, op.prevText);
+    const result = buildTextSplice(element, op.value, op.prevText);
     if ('error' in result) {
       if (op.prevText === undefined) return { ok: false, status: 422, error: result.error };
       const richResult = buildTextContentSplices(element, op.value, op.prevText);
