@@ -113,11 +113,23 @@ export function Presenter() {
   // Local-window key bindings mirror the projection's main shortcuts so the
   // presenter can drive without the mouse.
   useEffect(() => {
+    // Space advances even while a clicked button keeps focus, but activates a
+    // control the presenter tabbed to. `:focus-visible` can't tell these
+    // apart: Chrome turns it on for a clicked button at the next keydown.
+    let tabbedToControl = false;
+    const onPointerDown = () => {
+      tabbedToControl = false;
+    };
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') {
+        tabbedToControl = true;
+        return;
+      }
       // The deck-switcher menu owns its own arrow-key navigation.
       if (e.defaultPrevented) return;
       if (isTypingTarget(e.target)) return;
       if (hasModifier(e)) return;
+      if (e.key === ' ' && tabbedToControl && e.target instanceof HTMLButtonElement) return;
       if (isForwardKey(e)) {
         e.preventDefault();
         goNext();
@@ -133,7 +145,11 @@ export function Presenter() {
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
   }, [goNext, goPrev, toggleBlack, toggleWhite]);
 
   if (error && !slide) {

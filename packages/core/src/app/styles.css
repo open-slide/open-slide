@@ -417,8 +417,9 @@ html[data-translucent] body {
  * Presenter view. The stage column is as wide as the height allows: the
  * current slide, a 16px gap, then a console row at least as tall as a
  * 30%-wide next-slide preview with its 22px label, and never shorter than
- * the console's own ~160px. Spare height enlarges the next-slide preview;
- * spare width goes to the notes.
+ * the console's own ~160px. Spare height enlarges the next-slide preview
+ * until the console is down to the 288px its readouts need; spare width
+ * goes to the notes.
  */
 @media (min-width: 1024px) {
   .presenter-main,
@@ -440,7 +441,15 @@ html[data-translucent] body {
     grid-template-rows: minmax(0, 1fr);
   }
   .presenter-next {
-    width: min(45cqw, (100cqh - 22px) * var(--slide-ar));
+    width: min(45cqw, 100cqw - 16px - 288px, (100cqh - 22px) * var(--slide-ar));
+  }
+  @container (max-width: 439px) {
+    .presenter-next {
+      display: none;
+    }
+    .presenter-row > :first-child {
+      grid-column: 1 / -1;
+    }
   }
 }
 
