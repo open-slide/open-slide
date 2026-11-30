@@ -11,6 +11,12 @@ type Tweet = {
   handle: string;
   avatar: string;
   body: string;
+  org?: Org;
+};
+
+type Org = {
+  name: string;
+  logo: { light: string; dark: string };
 };
 
 const thread: Tweet[] = [
@@ -19,12 +25,26 @@ const thread: Tweet[] = [
     handle: '@hanghuang_',
     avatar: '/assets/avatar/hanghuang_.png',
     body: 'what’s the secret sauce you landed on 👀',
+    org: {
+      name: 'InsForge',
+      logo: {
+        light: '/assets/insforge-light.svg',
+        dark: '/assets/insforge-dark.svg',
+      },
+    },
   },
   {
     name: 'Sam Lambert',
     handle: '@samlambert',
     avatar: '/assets/avatar/samlambert.png',
     body: 'open-slide + cursor',
+    org: {
+      name: 'PlanetScale',
+      logo: {
+        light: '/assets/planetscale-light.svg',
+        dark: '/assets/planetscale-dark.svg',
+      },
+    },
   },
 ];
 
@@ -61,6 +81,7 @@ export function UsedBy() {
                       <span className="text-[15px] font-semibold tracking-[-0.01em] text-[color:var(--color-text)]">
                         {t.name}
                       </span>
+                      {t.org && <OrgBadge org={t.org} />}
                       <span className="font-[family-name:var(--font-mono)] text-[13px] text-[color:var(--color-muted)]">
                         {t.handle}
                       </span>
@@ -158,6 +179,20 @@ function VideoPlayer() {
         </svg>
       </span>
     </button>
+  );
+}
+
+function OrgBadge({ org }: { org: Org }) {
+  return (
+    <span
+      role="img"
+      aria-label={org.name}
+      title={org.name}
+      className="flex size-[18px] shrink-0 items-center justify-center rounded-[4px] border border-[color:var(--color-rule)] bg-[color:var(--color-panel-hi)]"
+    >
+      <img src={org.logo.light} alt="" className="logo-light size-[11px]" />
+      <img src={org.logo.dark} alt="" className="logo-dark size-[11px]" />
+    </span>
   );
 }
 
