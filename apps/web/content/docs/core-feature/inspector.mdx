@@ -19,6 +19,42 @@ the agent panel share this sidebar, so opening one closes the others.
 Choose **Preview** to interact with the slide and play its animations, then
 **Edit** to resume editing. **Present** opens presentation mode.
 
+## Add content
+
+Build a page by hand from the **Text**, **Shape**, and **Image** buttons beside
+the Slides tab. New elements land in the middle of the slide, selected and
+ready to move:
+
+- **Text** (`T`) adds a text box and opens it for typing. It inherits the
+  page's font and colour.
+- **Shape** adds a rectangle (`R`), rounded rectangle, ellipse, or line filled
+  with the deck's accent colour.
+- **Image** picks a file from the slide's assets. You can also drop an image
+  onto the canvas or paste one from the clipboard; it is uploaded to the
+  slide's assets first.
+
+Copy, cut, and paste work on the selection, across pages and across decks open
+in the same tab. Pasting on the page an element came from places the copy
+beside it; pasting elsewhere adds it to that page. Plain text pasted onto the
+canvas becomes a text box. **Duplicate** (`Cmd` / `Ctrl` + `D`) copies the
+selection in place, and holding `Option` / `Alt` while dropping a drag leaves
+the original where it was and drops a copy instead. A free-floating copy is
+offset from its original; a copy of an element the page's layout positions
+takes the next slot in that layout.
+
+Right-click an element for the same actions, plus layer order, text editing,
+and image replacement. Adding, pasting, and duplicating write to the slide's
+source straight away, together with any pending edits, and each one is a
+single undo step.
+
+In the page rail, **New page** (`+`) adds an empty page after the current one
+that reuses its background wrapper, and **Duplicate** copies a page into its
+own component so the two can be edited independently.
+
+Elements rendered repeatedly from data, and values that only exist inside the
+page they were copied from, cannot be duplicated or pasted elsewhere; the
+editor says so instead of writing source that would not run.
+
 ## Arrange objects
 
 Click an element to select it. Drag the selection to move it, use its handles
@@ -28,10 +64,16 @@ use slide pixels, so the same movement works at any canvas zoom.
 Rotated elements scale proportionally when their width and height cannot be
 adjusted independently without distorting the shape.
 
-The **Arrange** tab provides exact position, size, and rotation inputs,
-plus alignment and layer controls:
+The top of the Format panel provides exact position, size, and rotation
+inputs, plus alignment and layer controls:
 
-![Open-slide Arrange tab showing position, size, rotation, align, and layer controls for a selected headline](/assets/screenshots/inspector-arrange.webp)
+![Open-slide Format panel showing position, size, rotation, align, and layer controls for a selected headline](/assets/screenshots/inspector-arrange.webp)
+
+Number fields work the way they do in a design tool. Drag a field's label to
+scrub its value, or press the arrow keys to step it; hold `Shift` for steps
+of 10. Type arithmetic such as `1920/3` or `240+16` and press `Enter` to
+apply it; `Escape` restores the previous value. Turn on **Constrain
+proportions** next to the width and height to resize both together.
 
 - **Align** — align left, center, right, top, middle, or bottom. Choose the
   slide or the combined selection as the reference.
@@ -39,7 +81,8 @@ plus alignment and layer controls:
   horizontally or vertically.
 - **Layer** — bring forward, send backward, bring to front, or send to back
   within the element's CSS stacking context.
-- **Smart guides** — toggle snapping, or hold `Alt` to bypass it temporarily.
+- **Smart guides** — toggle snapping, or hold `Cmd` / `Ctrl` while dragging to
+  bypass it temporarily.
 - **Select parent** — move up to the containing element to arrange a whole
   component, card, or text block. Hold `Cmd` / `Ctrl` while clicking to select a child
   inside an already selected container.
@@ -61,7 +104,14 @@ Width, height, and rotation inputs apply to one element at a time.
 | `Delete` / `Backspace` | Remove the selected elements |
 | `Shift` while dragging | Constrain movement to one axis |
 | `Shift` while resizing | Preserve the aspect ratio |
-| `Alt` while dragging | Temporarily bypass smart guides |
+| `Cmd` / `Ctrl` while dragging | Temporarily bypass smart guides |
+| `Option` / `Alt` while dropping a drag | Drop a copy instead of moving |
+| `Cmd` / `Ctrl` + `D` | Duplicate the selection |
+| `Cmd` / `Ctrl` + `C` / `X` / `V` | Copy, cut, and paste elements |
+| `T` / `R` | Add a text box / a rectangle |
+| `Tab` / `Shift` + `Tab` | Select the next / previous object |
+| `Cmd` / `Ctrl` + `]` / `[` | Bring forward / send backward |
+| `Cmd` / `Ctrl` + `Option` / `Alt` + `]` / `[` | Bring to front / send to back |
 | `Shift` while rotating | Snap to 15-degree increments |
 | `Escape` during a drag | Cancel the current gesture |
 | `Cmd` / `Ctrl` + `A` | Select all editable objects |
@@ -79,10 +129,11 @@ content prevents this, select a positioned parent container to change layers.
 
 ## Format text and images
 
-The Format panel shows controls for the selected object. Use the **Text** tab
-for typography, text colour, and paragraph alignment; the **Image** tab for
-replacement and cropping; and **Style** for a shape's appearance. Switch to
-**Arrange** for geometry, alignment, and layers.
+The Format panel lists every control for the selected object in one column:
+position and layout first, then appearance, then **Typography** and
+**Content** for text or **Image** for replacement and cropping. **Fill**,
+**Border**, and **Shadow** follow; click a section's **+** to add one and
+the **−** beside it to remove it. Colours take a hex value and an opacity.
 
 Select a word or phrase directly on the canvas, then change its size, weight,
 style, or colour in the panel. The selection stays active so you can continue
@@ -94,6 +145,10 @@ Line height and letter spacing sit in the **Typography** section, and
 **Content** lets you edit the object's complete text in a text area. The
 expandable **Source** section at the bottom shows the element tag and agent
 connection. Notes for your agent live in [comment mode](#comments).
+
+Every object also has an **Appearance** section: opacity, corner radius, a
+border colour and width, and a shadow preset (applied to the glyphs of a text
+object and to the box of anything else).
 
 Image replacement lets you choose any file in the deck's or the global assets
 folder; see the [assets manager](/docs/core-feature/assets-manager) for how the

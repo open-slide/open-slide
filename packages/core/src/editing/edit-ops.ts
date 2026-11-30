@@ -143,7 +143,7 @@ export function safeAssetIdentifier(filename: string, taken: Set<string>): strin
   return candidate;
 }
 
-function findJsxByStart(ast: t.Node, line: number, column: number): t.JSXElement | null {
+export function findJsxByStart(ast: t.Node, line: number, column: number): t.JSXElement | null {
   let hit: t.JSXElement | null = null;
   walkJsx(ast, (n) => {
     if (!t.isJSXElement(n) || !n.loc) return;
@@ -230,7 +230,7 @@ export function findElementForEdit(
   return findUniqueElementByText(ast, prevText) ?? element;
 }
 
-function buildStyleSplice(
+export function buildStyleSplice(
   source: string,
   element: t.JSXElement,
   ops: Array<{ key: string; value: string | null }>,
@@ -867,7 +867,7 @@ function collectPropCallSiteCandidates(
 
 // Smallest enclosing `arr.map((p) => …)` callback (or `.flatMap`) that
 // covers `target`. Returns the callback fn plus the array argument node.
-function findEnclosingMapCallback(
+export function findEnclosingMapCallback(
   ast: t.Node,
   target: t.Node,
 ): { fn: t.ArrowFunctionExpression | t.FunctionExpression; arrayArg: t.Expression } | null {
@@ -1052,7 +1052,7 @@ type AssetEditPlan = {
   attrSplice: Splice;
 };
 
-function planAssetImport(
+export function planAssetImport(
   ast: t.File,
   assetPath: string,
 ): { identifier: string; importSplice: Splice | null } {
@@ -1129,7 +1129,7 @@ function planReplacePlaceholder(
   return { importSplice, elementSplice: spliceRange(element, replacement) };
 }
 
-function isJsxChild(ast: t.File, element: t.JSXElement): boolean {
+export function isJsxChild(ast: t.File, element: t.JSXElement): boolean {
   let found = false;
   walkJsx(ast, (n) => {
     if ((t.isJSXElement(n) || t.isJSXFragment(n)) && n.children.includes(element)) {

@@ -48,7 +48,7 @@ export function EditorSidebar({
   );
   const [resizing, setResizing] = useState(false);
   const { loaded, draft } = useDesignPanelState();
-  const [preferredTab, setPreferredTab] = useState<'format' | 'arrange'>('format');
+  const [constrain, setConstrain] = useState(false);
   const mode: Mode | null =
     agentOpen && agent
       ? 'agent'
@@ -121,7 +121,7 @@ export function EditorSidebar({
           {lastEditor === 'design' ? (
             <DesignPanel onClose={onCloseDesign} />
           ) : (
-            <InspectorPanel preferredTab={preferredTab} onTabChange={setPreferredTab} page={page} />
+            <InspectorPanel page={page} constrain={constrain} onConstrainChange={setConstrain} />
           )}
         </SwapPane>
       )}

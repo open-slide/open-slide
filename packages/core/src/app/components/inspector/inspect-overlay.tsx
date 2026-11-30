@@ -49,6 +49,7 @@ type Gesture = {
   bounds: Rect | null;
   candidates: Rect[];
   moved: boolean;
+  delta: Point;
   edits: VisualEdit[];
   guideKeys: Set<string>;
   previousSelection: SelectedTarget[];
@@ -84,6 +85,7 @@ export function InspectOverlay() {
     committing,
     bufferBatch,
     visual,
+    structure,
     opsVersion,
   } = useInspector();
   const t = useLocale();
@@ -265,6 +267,7 @@ export function InspectOverlay() {
         bounds,
         candidates,
         moved: false,
+        delta: { x: 0, y: 0 },
         edits: [],
         guideKeys: new Set(),
         previousSelection: selection,
@@ -315,7 +318,9 @@ export function InspectOverlay() {
       if (!gesture.bounds || !gesture.snapshots.length) return;
       const cursor =
         gesture.mode === 'move'
-          ? 'grabbing'
+          ? event.altKey
+            ? 'copy'
+            : 'grabbing'
           : gesture.mode === 'rotate'
             ? 'crosshair'
             : `${gesture.mode}-resize`;
@@ -327,7 +332,7 @@ export function InspectOverlay() {
         const vertical = event.shiftKey && !horizontal;
         if (horizontal) delta.y = 0;
         if (vertical) delta.x = 0;
-        if (visual.snapping && !event.altKey) {
+        if (visual.snapping && !event.metaKey && !event.ctrlKey) {
           const snapped = snapMove(
             gesture.bounds,
             delta,
@@ -339,6 +344,7 @@ export function InspectOverlay() {
             (guide) => !(horizontal && guide.axis === 'y') && !(vertical && guide.axis === 'x'),
           );
         }
+        gesture.delta = delta;
         gesture.edits = gesture.snapshots.map((snapshot) => ({
           ...snapshot.target,
           ops: moveOps(snapshot, delta, gesture.canvas),
@@ -406,7 +412,14 @@ export function InspectOverlay() {
       }
       update(event);
       for (const snapshot of gesture.snapshots) restoreTransform(snapshot);
-      if (gesture.moved && gesture.edits.length) bufferBatch(gesture.edits);
+      // Holding Option while dropping leaves the originals in place and drops
+      // copies instead.
+      const copying = gesture.mode === 'move' && event.altKey;
+      if (gesture.moved && gesture.edits.length) {
+        if (copying)
+          void structure.duplicate(gesture.targets, { delta: gesture.delta, exact: true });
+        else bufferBatch(gesture.edits);
+      }
       setSelection(gesture.moved ? gesture.targets : gesture.clickSelection);
       clearGesture(false);
     };
@@ -505,6 +518,7 @@ export function InspectOverlay() {
     committing,
     bufferBatch,
     visual.snapping,
+    structure,
     cancel,
     openCrop,
   ]);

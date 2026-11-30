@@ -1,9 +1,8 @@
 import fs from 'node:fs/promises';
 import type { ViteDevServer } from 'vite';
+import { addPageInSource, duplicatePageInSource } from '../../editing/page-ops.ts';
 import {
   createBlankSlideDir,
-  duplicateNotesElementInSource,
-  duplicatePageInDefaultExportInSource,
   duplicateSlideDir,
   pageLayoutOfSource,
   removeNotesElementInSource,
@@ -27,6 +26,7 @@ import { type ApiContext, json, readBody } from './context.ts';
 // PUT    /__slides/:id/reorder            reorder pages { order: number[] } → { layout }
 // DELETE /__slides/:id/pages/:i           remove page → { layout }
 // POST   /__slides/:id/pages/:i/duplicate duplicate page → { layout }
+// POST   /__slides/:id/pages/:i/add       add an empty page after page i → { layout }
 // POST   /__slides/:id/duplicate          duplicate slide directory { newId? }
 // PATCH  /__slides/:id                    rename slide (writes meta.title)
 // DELETE /__slides/:id                    delete slide directory + folder assignment
@@ -127,7 +127,8 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
 
         const isDelete = method === 'DELETE' && !op;
         const isDuplicate = method === 'POST' && op === 'duplicate';
-        if (!isDelete && !isDuplicate) return next();
+        const isAdd = method === 'POST' && op === 'add';
+        if (!isDelete && !isDuplicate && !isAdd) return next();
         const requestCheck = validateMutationRequest(req);
         if (!requestCheck.ok) {
           return json(res, requestCheck.status, { error: requestCheck.error });
@@ -137,28 +138,31 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
         if (!entry) return json(res, 400, { error: 'invalid slideId' });
 
         const result = await editSlideSource(entry, (source) => {
-          const updated = isDelete
-            ? removePageFromDefaultExportInSource(source, pageIndex)
-            : duplicatePageInDefaultExportInSource(source, pageIndex);
+          if (!isDelete) {
+            const updated = isAdd
+              ? addPageInSource(source, pageIndex)
+              : duplicatePageInSource(source, pageIndex);
+            if (updated !== null) return { ok: true, source: updated };
+            return {
+              ok: false,
+              status: 422,
+              error: `could not ${isAdd ? 'add' : 'duplicate'} page — index out of range, or the default export or \`notes\` export has an unexpected shape`,
+            };
+          }
+          const updated = removePageFromDefaultExportInSource(source, pageIndex);
           if (updated === null) {
             return {
               ok: false,
               status: 422,
-              error: isDelete
-                ? 'could not delete page — index out of range or default export is not an array'
-                : 'could not duplicate page — index out of range or default export is not an array',
+              error: 'could not delete page — index out of range or default export is not an array',
             };
           }
-          const withNotes = isDelete
-            ? removeNotesElementInSource(updated, pageIndex)
-            : duplicateNotesElementInSource(updated, pageIndex);
+          const withNotes = removeNotesElementInSource(updated, pageIndex);
           if (withNotes === null) {
             return {
               ok: false,
               status: 422,
-              error: isDelete
-                ? 'could not delete page — `notes` export has an unexpected shape'
-                : 'could not duplicate page — `notes` export has an unexpected shape',
+              error: 'could not delete page — `notes` export has an unexpected shape',
             };
           }
           return { ok: true, source: withNotes };
