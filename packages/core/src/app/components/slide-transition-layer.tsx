@@ -155,12 +155,34 @@ function measureLocalRect(el: HTMLElement, wrapper: HTMLElement, wrapperRect: DO
   const rect = measureUntransformedClientRect(el);
   const scaleX = wrapperRect.width / (wrapper.offsetWidth || wrapperRect.width || 1) || 1;
   const scaleY = wrapperRect.height / (wrapper.offsetHeight || wrapperRect.height || 1) || 1;
-  return {
+  return lineBoxRect(el, {
     left: (rect.left - wrapperRect.left) / scaleX,
     top: (rect.top - wrapperRect.top) / scaleY,
     width: rect.width / scaleX,
     height: rect.height / scaleY,
-  };
+  });
+}
+
+const REPLACED_ELEMENTS = new Set(['img', 'svg', 'video', 'canvas', 'iframe', 'embed', 'object']);
+
+// An inline's rect hugs its glyphs, but its absolutely positioned clone is blockified and lays
+// the text out in a line-height box. Measure single-line inlines as that box so glyphs don't shift.
+function lineBoxRect(el: HTMLElement, rect: LocalRect): LocalRect {
+  const styles = getComputedStyle(el);
+  const lineHeight = parsePx(styles.lineHeight);
+  if (
+    styles.display !== 'inline' ||
+    REPLACED_ELEMENTS.has(el.localName) ||
+    lineHeight === null ||
+    el.getClientRects().length > 1
+  ) {
+    return rect;
+  }
+  const insetY = ['padding-top', 'padding-bottom', 'border-top-width', 'border-bottom-width']
+    .map((prop) => parsePx(styles.getPropertyValue(prop)) ?? 0)
+    .reduce((sum, n) => sum + n, 0);
+  const leading = lineHeight - (rect.height - insetY);
+  return { ...rect, top: rect.top - leading / 2, height: rect.height + leading };
 }
 
 function hasUsableRect(rect: LocalRect): boolean {
