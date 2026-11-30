@@ -1,11 +1,12 @@
 import fs from 'node:fs/promises';
 import type { ViteDevServer } from 'vite';
+import { addPageInSource, duplicatePageInSource } from '../../editing/page-ops.ts';
 import {
-  duplicatePageAlignedElementInSource,
-  duplicatePageInDefaultExportInSource,
+  createBlankSlideDir,
   duplicateSlideDir,
   PAGE_ALIGNED_EXPORTS,
   type PageAlignedExport,
+  pageLayoutOfSource,
   removePageAlignedElementInSource,
   removePageFromDefaultExportInSource,
   reorderDefaultExportPagesInSource,
@@ -18,16 +19,37 @@ import {
 } from '../../editing/slide-ops.ts';
 import { readManifest, writeManifest } from '../../files/folders.ts';
 import { validateMutationRequest } from '../../http/request-guard.ts';
+import { withFileLock } from '../file-lock.ts';
+import { invalidateSlidesModule } from '../open-slide-plugin.ts';
+import { recordWrite } from '../recent-writes.ts';
 import { type ApiContext, json, readBody } from './context.ts';
 
-// PUT    /__slides/:id/reorder            reorder pages { order: number[] }
-// DELETE /__slides/:id/pages/:i           remove page
-// POST   /__slides/:id/pages/:i/duplicate duplicate page
+// POST   /__slides                        create a blank slide → { slideId }
+// PUT    /__slides/:id/reorder            reorder pages { order: number[] } → { layout }
+// DELETE /__slides/:id/pages/:i           remove page → { layout }
+// POST   /__slides/:id/pages/:i/duplicate duplicate page → { layout }
+// POST   /__slides/:id/pages/:i/add       add an empty page after page i → { layout }
 // POST   /__slides/:id/duplicate          duplicate slide directory { newId? }
 // PATCH  /__slides/:id                    rename slide (writes meta.title)
 // DELETE /__slides/:id                    delete slide directory + folder assignment
 
 type DuplicateSlideBody = { newId?: unknown };
+type SourceEdit = { ok: true; source: string } | { ok: false; status: number; error: string };
+
+// Shares the notes lock so a notes save can't land between this read and write.
+function editSlideSource(entry: string, edit: (source: string) => SourceEdit): Promise<SourceEdit> {
+  return withFileLock(entry, async () => {
+    let source: string;
+    try {
+      source = await fs.readFile(entry, 'utf8');
+    } catch {
+      return { ok: false, status: 404, error: 'slide not found' };
+    }
+    const result = edit(source);
+    if (result.ok && result.source !== source) await fs.writeFile(entry, result.source, 'utf8');
+    return result;
+  });
+}
 type SlidePatchBody = { name?: unknown };
 
 function alignPageExports(
@@ -49,6 +71,18 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
     const method = req.method ?? 'GET';
 
     try {
+      if (url.pathname === '/' && method === 'POST') {
+        const requestCheck = validateMutationRequest(req);
+        if (!requestCheck.ok) {
+          return json(res, requestCheck.status, { error: requestCheck.error });
+        }
+        const created = await createBlankSlideDir(ctx.slidesRoot);
+        if (!created.ok) return json(res, created.status, { error: created.error });
+        recordWrite(created.file);
+        invalidateSlidesModule(server);
+        return json(res, 200, { ok: true, slideId: created.slideId });
+      }
+
       const reorderMatch = url.pathname.match(/^\/([^/]+)\/reorder$/);
       if (reorderMatch && method === 'PUT') {
         const requestCheck = validateMutationRequest(req, { requireJsonBody: true });
@@ -69,31 +103,34 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
         const entry = resolveSlideEntry(ctx.slidesRoot, slideId);
         if (!entry) return json(res, 400, { error: 'invalid slideId' });
 
-        let source: string;
-        try {
-          source = await fs.readFile(entry, 'utf8');
-        } catch {
-          return json(res, 404, { error: 'slide not found' });
-        }
-
-        const reordered = reorderDefaultExportPagesInSource(source, order);
-        if (reordered === null) {
-          return json(res, 422, {
-            error: 'could not reorder pages — order must be a permutation of the existing array',
-          });
-        }
-        const aligned = alignPageExports(reordered, (src, exportName) =>
-          reorderPageAlignedArrayInSource(src, exportName, order),
-        );
-        if ('invalid' in aligned) {
-          return json(res, 422, {
-            error: `could not reorder pages — \`${aligned.invalid}\` export has an unexpected shape`,
-          });
-        }
-        if (aligned.source !== source) {
-          await fs.writeFile(entry, aligned.source, 'utf8');
-        }
-        return json(res, 200, { ok: true, slideId, order });
+        const result = await editSlideSource(entry, (source) => {
+          const reordered = reorderDefaultExportPagesInSource(source, order);
+          if (reordered === null) {
+            return {
+              ok: false,
+              status: 422,
+              error: 'could not reorder pages — order must be a permutation of the existing array',
+            };
+          }
+          const aligned = alignPageExports(reordered, (src, exportName) =>
+            reorderPageAlignedArrayInSource(src, exportName, order),
+          );
+          if ('invalid' in aligned) {
+            return {
+              ok: false,
+              status: 422,
+              error: `could not reorder pages — \`${aligned.invalid}\` export has an unexpected shape`,
+            };
+          }
+          return { ok: true, source: aligned.source };
+        });
+        if (!result.ok) return json(res, result.status, { error: result.error });
+        return json(res, 200, {
+          ok: true,
+          slideId,
+          order,
+          layout: pageLayoutOfSource(result.source),
+        });
       }
 
       const pageOpMatch = url.pathname.match(/^\/([^/]+)\/pages\/(\d+)(?:\/([a-z]+))?$/);
@@ -107,7 +144,8 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
 
         const isDelete = method === 'DELETE' && !op;
         const isDuplicate = method === 'POST' && op === 'duplicate';
-        if (!isDelete && !isDuplicate) return next();
+        const isAdd = method === 'POST' && op === 'add';
+        if (!isDelete && !isDuplicate && !isAdd) return next();
         const requestCheck = validateMutationRequest(req);
         if (!requestCheck.ok) {
           return json(res, requestCheck.status, { error: requestCheck.error });
@@ -116,38 +154,45 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
         const entry = resolveSlideEntry(ctx.slidesRoot, slideId);
         if (!entry) return json(res, 400, { error: 'invalid slideId' });
 
-        let source: string;
-        try {
-          source = await fs.readFile(entry, 'utf8');
-        } catch {
-          return json(res, 404, { error: 'slide not found' });
-        }
-
-        const updated = isDelete
-          ? removePageFromDefaultExportInSource(source, pageIndex)
-          : duplicatePageInDefaultExportInSource(source, pageIndex);
-        if (updated === null) {
-          return json(res, 422, {
-            error: isDelete
-              ? 'could not delete page — index out of range or default export is not an array'
-              : 'could not duplicate page — index out of range or default export is not an array',
-          });
-        }
-        const aligned = alignPageExports(updated, (src, exportName) =>
-          isDelete
-            ? removePageAlignedElementInSource(src, exportName, pageIndex)
-            : duplicatePageAlignedElementInSource(src, exportName, pageIndex),
-        );
-        if ('invalid' in aligned) {
-          const action = isDelete ? 'delete' : 'duplicate';
-          return json(res, 422, {
-            error: `could not ${action} page — \`${aligned.invalid}\` export has an unexpected shape`,
-          });
-        }
-        if (aligned.source !== source) {
-          await fs.writeFile(entry, aligned.source, 'utf8');
-        }
-        return json(res, 200, { ok: true, slideId, index: pageIndex });
+        const result = await editSlideSource(entry, (source) => {
+          if (!isDelete) {
+            const updated = isAdd
+              ? addPageInSource(source, pageIndex)
+              : duplicatePageInSource(source, pageIndex);
+            if (updated !== null) return { ok: true, source: updated };
+            return {
+              ok: false,
+              status: 422,
+              error: `could not ${isAdd ? 'add' : 'duplicate'} page — index out of range, or the default export or a page-aligned export has an unexpected shape`,
+            };
+          }
+          const updated = removePageFromDefaultExportInSource(source, pageIndex);
+          if (updated === null) {
+            return {
+              ok: false,
+              status: 422,
+              error: 'could not delete page — index out of range or default export is not an array',
+            };
+          }
+          const aligned = alignPageExports(updated, (src, exportName) =>
+            removePageAlignedElementInSource(src, exportName, pageIndex),
+          );
+          if ('invalid' in aligned) {
+            return {
+              ok: false,
+              status: 422,
+              error: `could not delete page — \`${aligned.invalid}\` export has an unexpected shape`,
+            };
+          }
+          return { ok: true, source: aligned.source };
+        });
+        if (!result.ok) return json(res, result.status, { error: result.error });
+        return json(res, 200, {
+          ok: true,
+          slideId,
+          index: pageIndex,
+          layout: pageLayoutOfSource(result.source),
+        });
       }
 
       const duplicateMatch = url.pathname.match(/^\/([^/]+)\/duplicate$/);
@@ -193,22 +238,18 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
         const entry = resolveSlideEntry(ctx.slidesRoot, slideId);
         if (!entry) return json(res, 400, { error: 'invalid slideId' });
 
-        let source: string;
-        try {
-          source = await fs.readFile(entry, 'utf8');
-        } catch {
-          return json(res, 404, { error: 'slide not found' });
-        }
-
-        const updated = updateMetaTitleInSource(source, name);
-        if (updated === null) {
-          return json(res, 422, {
-            error: 'could not locate a safe place to write meta.title in index.tsx',
-          });
-        }
-        if (updated !== source) {
-          await fs.writeFile(entry, updated, 'utf8');
-        }
+        const result = await editSlideSource(entry, (source) => {
+          const updated = updateMetaTitleInSource(source, name);
+          if (updated === null) {
+            return {
+              ok: false,
+              status: 422,
+              error: 'could not locate a safe place to write meta.title in index.tsx',
+            };
+          }
+          return { ok: true, source: updated };
+        });
+        if (!result.ok) return json(res, result.status, { error: result.error });
         // The TSX edit lands through Vite's normal HMR pipeline, but the
         // React state holding `slide.meta` in the editor won't re-fetch on
         // its own — tell every client to refresh so the new title shows up.

@@ -1,6 +1,8 @@
 import { Crop, ImageIcon } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { haptic } from '@/lib/desktop';
 import { findSlideSource } from '@/lib/inspector/fiber';
+import { useFreezeSlideMotion } from '@/lib/inspector/freeze-motion';
 import {
   type Guide,
   type Point,
@@ -47,11 +49,15 @@ type Gesture = {
   bounds: Rect | null;
   candidates: Rect[];
   moved: boolean;
+  delta: Point;
   edits: VisualEdit[];
+  guideKeys: Set<string>;
   previousSelection: SelectedTarget[];
   clickSelection: SelectedTarget[];
   additive: boolean;
 };
+
+const guideKey = (guide: Guide) => `${guide.axis}:${guide.position}`;
 
 type ScreenRect = { left: number; top: number; width: number; height: number };
 const HANDLES: { handle: ResizeHandle; x: number; y: number; cursor: string }[] = [
@@ -79,6 +85,7 @@ export function InspectOverlay() {
     committing,
     bufferBatch,
     visual,
+    structure,
     opsVersion,
   } = useInspector();
   const t = useLocale();
@@ -98,19 +105,7 @@ export function InspectOverlay() {
   const [scale, setScale] = useState(1);
   const displayed = localTargets ?? selection;
 
-  useEffect(() => {
-    if (!active) return;
-    const root = document.querySelector<HTMLElement>('[data-inspector-root]');
-    if (!root) return;
-    const style = document.createElement('style');
-    style.textContent = EDITING_FREEZE_CSS;
-    document.head.appendChild(style);
-    root.dataset.inspectorEditing = 'true';
-    return () => {
-      style.remove();
-      delete root.dataset.inspectorEditing;
-    };
-  }, [active]);
+  useFreezeSlideMotion(active ? 'edit' : null);
 
   useLayoutEffect(() => {
     if (!active) return;
@@ -272,7 +267,9 @@ export function InspectOverlay() {
         bounds,
         candidates,
         moved: false,
+        delta: { x: 0, y: 0 },
         edits: [],
+        guideKeys: new Set(),
         previousSelection: selection,
         clickSelection,
         additive: event.shiftKey,
@@ -321,7 +318,9 @@ export function InspectOverlay() {
       if (!gesture.bounds || !gesture.snapshots.length) return;
       const cursor =
         gesture.mode === 'move'
-          ? 'grabbing'
+          ? event.altKey
+            ? 'copy'
+            : 'grabbing'
           : gesture.mode === 'rotate'
             ? 'crosshair'
             : `${gesture.mode}-resize`;
@@ -333,7 +332,7 @@ export function InspectOverlay() {
         const vertical = event.shiftKey && !horizontal;
         if (horizontal) delta.y = 0;
         if (vertical) delta.x = 0;
-        if (visual.snapping && !event.altKey) {
+        if (visual.snapping && !event.metaKey && !event.ctrlKey) {
           const snapped = snapMove(
             gesture.bounds,
             delta,
@@ -345,6 +344,7 @@ export function InspectOverlay() {
             (guide) => !(horizontal && guide.axis === 'y') && !(vertical && guide.axis === 'x'),
           );
         }
+        gesture.delta = delta;
         gesture.edits = gesture.snapshots.map((snapshot) => ({
           ...snapshot.target,
           ops: moveOps(snapshot, delta, gesture.canvas),
@@ -374,6 +374,9 @@ export function InspectOverlay() {
         ];
       }
       for (const edit of gesture.edits) previewOps(edit.anchor, edit.ops);
+      const guideKeys = new Set(nextGuides.map(guideKey));
+      if ([...guideKeys].some((key) => !gesture.guideKeys.has(key))) haptic('alignment');
+      gesture.guideKeys = guideKeys;
       setGuides(nextGuides);
       measureRef.current?.();
     };
@@ -409,7 +412,14 @@ export function InspectOverlay() {
       }
       update(event);
       for (const snapshot of gesture.snapshots) restoreTransform(snapshot);
-      if (gesture.moved && gesture.edits.length) bufferBatch(gesture.edits);
+      // Holding Option while dropping leaves the originals in place and drops
+      // copies instead.
+      const copying = gesture.mode === 'move' && event.altKey;
+      if (gesture.moved && gesture.edits.length) {
+        if (copying)
+          void structure.duplicate(gesture.targets, { delta: gesture.delta, exact: true });
+        else bufferBatch(gesture.edits);
+      }
       setSelection(gesture.moved ? gesture.targets : gesture.clickSelection);
       clearGesture(false);
     };
@@ -508,6 +518,7 @@ export function InspectOverlay() {
     committing,
     bufferBatch,
     visual.snapping,
+    structure,
     cancel,
     openCrop,
   ]);
@@ -601,7 +612,7 @@ export function InspectOverlay() {
       {canvasFrame &&
         guides.map((guide) => (
           <div
-            key={`${guide.axis}:${guide.position}`}
+            key={guideKey(guide)}
             data-alignment-guide={guide.axis}
             className="absolute bg-cyan-500"
             style={
@@ -656,29 +667,3 @@ export function InspectOverlay() {
     </div>
   );
 }
-
-const EDITING_FREEZE_CSS = `
-[data-inspector-editing] { touch-action: none; }
-[data-inspector-editing] *:not([data-inspector-ui], [data-inspector-ui] *),
-[data-inspector-editing] *:not([data-inspector-ui], [data-inspector-ui] *)::before,
-[data-inspector-editing] *:not([data-inspector-ui], [data-inspector-ui] *)::after {
-  animation-duration: 1ms !important;
-  animation-delay: 0s !important;
-  animation-iteration-count: 1 !important;
-  animation-fill-mode: forwards !important;
-  transition: none !important;
-  view-transition-name: none !important;
-  user-select: none;
-}
-[data-inspector-editing] *:not([data-inspector-ui], [data-inspector-ui] *, [data-visual-gesture], [data-visual-gesture] *),
-[data-inspector-editing] *:not([data-inspector-ui], [data-inspector-ui] *, [data-visual-gesture], [data-visual-gesture] *)::before,
-[data-inspector-editing] *:not([data-inspector-ui], [data-inspector-ui] *, [data-visual-gesture], [data-visual-gesture] *)::after {
-  cursor: default !important;
-}
-[data-inspector-editing] [data-visual-gesture],
-[data-inspector-editing] [data-visual-gesture] *,
-[data-inspector-editing] [data-visual-gesture] *::before,
-[data-inspector-editing] [data-visual-gesture] *::after {
-  cursor: var(--osd-gesture-cursor, default) !important;
-}
-`;

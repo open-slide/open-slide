@@ -1,7 +1,9 @@
+import type { AgentEffort, AgentPermissionMode } from '../agent/types.ts';
+
 export type Plural = { one: string; other: string };
 
 export type Locale = {
-  id: 'en' | 'zh-TW' | 'zh-CN' | 'ja';
+  id: 'en' | 'zh-TW' | 'zh-CN' | 'ja' | 'es';
 
   common: {
     cancel: string;
@@ -15,7 +17,6 @@ export type Locale = {
     close: string;
     loading: string;
     loadFailed: string;
-    failedToLoadSlide: string;
     home: string;
     add: string;
     done: string;
@@ -30,6 +31,21 @@ export type Locale = {
     title: string;
   };
 
+  slideError: {
+    compileTitle: string;
+    moduleTitle: string;
+    notFoundTitle: string;
+    /** {n} = page number */
+    renderTitle: string;
+    pageCrashed: string;
+    staleNotice: string;
+    fixHint: string;
+    details: string;
+    copyPrompt: string;
+    copied: string;
+    copyFailed: string;
+  };
+
   home: {
     appTitle: string;
     draft: string;
@@ -41,11 +57,6 @@ export type Locale = {
     menu: string;
     newFolder: string;
     folderName: string;
-    updateAvailable: string;
-    updatePackage: string;
-    updatingPackage: string;
-    updatePackageDone: string;
-    updatePackageFailed: string;
     restartServer: string;
     restartingServer: string;
     restartServerFailed: string;
@@ -100,17 +111,19 @@ export type Locale = {
   };
 
   slide: {
+    resizeSidePanel: string;
     home: string;
     backToHome: string;
-    agentConnected: string;
-    agentConnectedTooltip: string;
-    agentDisconnected: string;
-    agentDisconnectedTooltip: string;
     download: string;
     copyLink: string;
     moreActions: string;
     toastCopyLinkSuccess: string;
     toastCopyLinkFailed: string;
+    share: string;
+    copyEmbedLink: string;
+    copyEmbedCode: string;
+    toastCopyEmbedLinkSuccess: string;
+    toastCopyEmbedCodeSuccess: string;
     exportAsHtml: string;
     exportAsPdf: string;
     exportAsImagePptx: string;
@@ -155,6 +168,8 @@ export type Locale = {
     white: string;
     reset: string;
     resetTimer: string;
+    pause: string;
+    resume: string;
     currentTime: string;
     elapsed: string;
     slideTime: string;
@@ -184,9 +199,11 @@ export type Locale = {
     presenterAria: string;
     enterFullscreenAria: string;
     exitFullscreenAria: string;
+    openInNewTabAria: string;
     helpAria: string;
     exitAria: string;
     elapsedTime: string;
+    lastSlideHint: string;
     helpEyebrow: string;
     helpTitle: string;
     shortcutNext: string;
@@ -213,7 +230,6 @@ export type Locale = {
     previewMode: string;
     closeFormatPanel: string;
     editText: string;
-    emptySelectionTitle: string;
     emptySelectionHint: string;
     textSelectionHint: string;
     elementText: string;
@@ -222,7 +238,22 @@ export type Locale = {
     sourceSection: string;
     rotateHandle: string;
     resizeHandle: string;
-    arrangeSection: string;
+    layoutSection: string;
+    constrainProportions: string;
+    fillSection: string;
+    addProperty: string;
+    removeProperty: string;
+    pageLabel: string;
+    pageBackground: string;
+    pageBackgroundTheme: string;
+    pageBackgroundShared: string;
+    pageBackgroundComplex: string;
+    pageTransition: string;
+    pageTransitionInherited: string;
+    pageSteps: string;
+    pageStepsCount: Plural;
+    pageNone: string;
+    transitionKinds: Record<'fade' | 'slide' | 'zoom' | 'wipe' | 'morph' | 'custom', string>;
     selectionCount: string;
     positionLabel: string;
     positionX: string;
@@ -249,6 +280,35 @@ export type Locale = {
     sendToBack: string;
     smartGuides: string;
     selectParent: string;
+    restoreBlocked: string;
+    copyFailed: string;
+    newTextPlaceholder: string;
+    imageUploadFailed: string;
+    insertLabel: string;
+    insertText: string;
+    insertShape: string;
+    insertImage: string;
+    shapeRectangle: string;
+    shapeRounded: string;
+    shapeEllipse: string;
+    shapeLine: string;
+    cut: string;
+    copy: string;
+    paste: string;
+    duplicate: string;
+    deleteElement: string;
+    selectAll: string;
+    appearanceSection: string;
+    opacityLabel: string;
+    cornerRadiusLabel: string;
+    borderLabel: string;
+    borderWidthLabel: string;
+    shadowLabel: string;
+    shadowNone: string;
+    shadowSoft: string;
+    shadowMedium: string;
+    shadowStrong: string;
+    shadowCustom: string;
     visualEditorHint: string;
     sharedLayoutHint: string;
     inlineLayoutHint: string;
@@ -261,7 +321,6 @@ export type Locale = {
     agentNotWatchingTooltip: string;
     contentSection: string;
     typographySection: string;
-    colorSection: string;
     textColor: string;
     backgroundColor: string;
     imageSection: string;
@@ -295,20 +354,25 @@ export type Locale = {
     cropFitCover: string;
     cropFitContain: string;
     cropApply: string;
-    leaveComment: string;
+    commentMode: string;
     commentPlaceholder: string;
-    commentShortcutHint: string;
-    addComment: string;
+    commentPost: string;
     /** templates: "{count} unsaved change" / "{count} unsaved changes" */
     unsavedChanges: Plural;
     /** templates: "{count} comment" / "{count} comments" */
     commentsCount: Plural;
     /** template: "line {n}" */
     commentLineLabel: string;
-    commentsEmpty: string;
+    commentRegionLabel: string;
+    commentEmptyHint: string;
     commentsApplyHintPrefix: string;
     commentsApplyHintSuffix: string;
     commentDeleteAria: string;
+    /** Prefix for the toast shown when a comment edit fails to write to disk. */
+    commentUpdateFailed: string;
+    /** Prefix for the toast shown when a comment fails to write to disk. */
+    commentAddFailed: string;
+    commentRegionNoTarget: string;
     /** Prefix for the toast shown when one or more buffered edits fail to write to disk. */
     saveFailed: string;
     decreaseFontSize: string;
@@ -471,6 +535,8 @@ export type Locale = {
     /** template: "Deleted page {n}" */
     toastDeleted: string;
     toastDuplicateFailed: string;
+    addPage: string;
+    toastAddFailed: string;
     toastDeleteFailed: string;
     resizeRail: string;
     transitionIndicator: string;
@@ -487,6 +553,7 @@ export type Locale = {
     /** template: "Processing page {current} of {total}" */
     processing: string;
     printing: string;
+    saving: string;
     done: string;
   };
 
@@ -496,6 +563,29 @@ export type Locale = {
     processing: string;
     generating: string;
     done: string;
+  };
+
+  update: {
+    available: string;
+    cardFallbackTitle: string;
+    updateNow: string;
+    whatsNew: string;
+    dismiss: string;
+    later: string;
+    gotIt: string;
+    whatsNewIn: string;
+    updatedTo: string;
+    fixes: string;
+    stepInstall: string;
+    stepSync: string;
+    stepRestart: string;
+    keepTabOpen: string;
+    restartToFinish: string;
+    failed: string;
+    restartFailed: string;
+    notesUnavailable: string;
+    fullChangelog: string;
+    commandUpdate: string;
   };
 
   commandMenu: {
@@ -575,7 +665,129 @@ export type Locale = {
     openThemeAria: string;
     usedBy: string;
     usedByEmpty: string;
-    expandPromptAria: string;
-    collapsePromptAria: string;
+    expandPrompt: string;
+    collapsePrompt: string;
+    galleryHintPrefix: string;
+    galleryHintSuffix: string;
+    /** template: "{count} pages" */
+    pageCount: Plural;
+    /** template: "Used by {count} slides" */
+    usedByCount: Plural;
+    modeDark: string;
+    modeLight: string;
+    prompt: string;
+    palette: string;
+    copyPrompt: string;
+    copied: string;
+    copyFailed: string;
+    /** template: "Copy {hex}" */
+    copyColorAria: string;
+    previewAria: string;
+    /** template: "Go to page {n}" */
+    goToPageAria: string;
+  };
+
+  agent: {
+    title: string;
+    open: string;
+    openTitle: string;
+    close: string;
+    newSession: string;
+    sessions: string;
+    noSessions: string;
+    deleteSession: string;
+    historyThisDeck: string;
+    historyOtherDecks: string;
+    historyEmptyHint: string;
+    sessionRunning: string;
+    /** template: "Ask {provider} to create or edit slides…" */
+    composerPlaceholder: string;
+    send: string;
+    stop: string;
+    working: string;
+    /** template: "Page {n}" */
+    contextPage: string;
+    contextSelection: string;
+    /** plural, template: "{count} comments" */
+    pendingComments: Plural;
+    applyComments: string;
+    /** template: "Apply with {provider}" */
+    applyCommentsWith: string;
+    createDeck: string;
+    /** template: "Create a deck with {provider}" */
+    createDeckWith: string;
+    quickCreate: string;
+    quickCreateHint: string;
+    quickApply: string;
+    quickApplyHint: string;
+    quickTheme: string;
+    quickThemeHint: string;
+    quickEdit: string;
+    quickEditHint: string;
+    emptyTitle: string;
+    emptyHint: string;
+    questionSubmit: string;
+    questionOther: string;
+    questionOtherPlaceholder: string;
+    questionCancelled: string;
+    permissionTitle: string;
+    allow: string;
+    deny: string;
+    allowed: string;
+    denied: string;
+    permissionMode: string;
+    permissionModes: Record<AgentPermissionMode, string>;
+    permissionHints: Record<AgentPermissionMode, string>;
+    permissionHintsCodex: Record<AgentPermissionMode, string>;
+    /** template: "{seconds}s" */
+    errorEyebrow: string;
+    statusLoading: string;
+    disabled: string;
+    connectTitle: string;
+    connectDescription: string;
+    connect: string;
+    connecting: string;
+    connected: string;
+    /** template: "Adds {pkg} to this workspace with {pm}." */
+    connectInstallHint: string;
+    /** template: "CLI found · v{version}" */
+    cliFound: string;
+    cliFoundNoVersion: string;
+    cliMissing: string;
+    /** template: "Install the {name} CLI and sign in once; the panel reuses its login." */
+    cliHint: string;
+    needCliTitle: string;
+    needCliDescription: string;
+    checkAgain: string;
+    retry: string;
+    /** template: "{name} connected" */
+    toastConnected: string;
+    /** template: "Could not install {pkg}" */
+    toastConnectFailed: string;
+    manageConnections: string;
+    backToChat: string;
+    toastSendFailed: string;
+    newDeckTitle: string;
+    newDeckHint: string;
+    newDeckPlaceholder: string;
+    toastCreateDeckFailed: string;
+    steps: Plural;
+    questionSkip: string;
+    copyMessage: string;
+    copied: string;
+    editMessage: string;
+    cancelEdit: string;
+    sendEdit: string;
+    editHint: string;
+    modelDefault: string;
+    reasoning: string;
+    effortAuto: string;
+    effortFaster: string;
+    effortSmarter: string;
+    efforts: Record<AgentEffort, string>;
+    /** template: "{provider} is editing" */
+    presenceEditing: string;
+    presenceThinking: string;
+    presenceWaiting: string;
   };
 };

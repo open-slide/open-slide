@@ -2,11 +2,15 @@ import config from 'virtual:open-slide/config';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Toaster } from './components/ui/sonner';
 import { TooltipProvider } from './components/ui/tooltip';
+import { WhatsNewDialog } from './components/update/whats-new-dialog';
+import { DesktopBridge } from './lib/desktop';
 import { useLocale } from './lib/use-locale';
 import { AssetsPage } from './routes/assets';
+import { Embed } from './routes/embed';
 import { Home } from './routes/home';
 import { HomeShell } from './routes/home-shell';
 import { Presenter } from './routes/presenter';
+import { Preview } from './routes/preview';
 import { Slide } from './routes/slide';
 import { ThemeDetailPage, ThemesGalleryPage } from './routes/themes';
 
@@ -27,10 +31,15 @@ export function App() {
           )}
           <Route path="/s/:slideId" element={<Slide />} />
           <Route path="/s/:slideId/presenter" element={<Presenter />} />
+          <Route path="/s/:slideId/embed" element={<Embed />} />
+          {import.meta.env.DEV && <Route path="/s/:slideId/preview" element={<Preview />} />}
           <Route path="*" element={<NotFound />} />
         </Routes>
       </TooltipProvider>
+      {/* Above the routes so a locked update survives back/forward navigation. */}
+      {import.meta.env.DEV && <WhatsNewDialog />}
       <Toaster />
+      <DesktopBridge />
     </BrowserRouter>
   );
 }

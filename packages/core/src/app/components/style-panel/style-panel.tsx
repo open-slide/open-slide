@@ -1,5 +1,11 @@
 import { Palette, Shuffle, X } from 'lucide-react';
-import { ColorField, Field, NumberField, Section } from '@/components/panel/panel-fields';
+import {
+  ColorField,
+  FIELD_FILL,
+  Field,
+  NumberField,
+  Section,
+} from '@/components/panel/panel-fields';
 import { PanelShell } from '@/components/panel/panel-shell';
 import { useLocale } from '@/lib/use-locale';
 import { cn } from '@/lib/utils';
@@ -197,12 +203,13 @@ export function DesignToggleButton({
       size="sm"
       variant={active ? 'default' : 'ghost'}
       onClick={onToggle}
+      aria-label={t.stylePanel.designToggle}
       data-design-ui
       title={t.stylePanel.designToggleTitle}
     >
       <Palette className="size-3.5" />
-      <span className="hidden md:inline">{t.stylePanel.designToggle}</span>
-      <kbd className="ml-1 hidden rounded-[3px] bg-foreground/10 px-1 font-mono text-[9.5px] tracking-[0.04em] md:inline">
+      <span className="hidden lg:inline">{t.stylePanel.designToggle}</span>
+      <kbd className="ml-1 hidden rounded-[3px] bg-foreground/10 px-1 font-mono text-[9.5px] tracking-[0.04em] lg:inline">
         D
       </kbd>
     </Button>
@@ -232,7 +239,7 @@ function FontField({
           if (typeof v === 'string' && v !== '__custom__') onChange(v);
         }}
       >
-        <SelectTrigger size="sm" className="flex-1 text-xs">
+        <SelectTrigger size="sm" className={cn('min-w-0 flex-1 text-xs', FIELD_FILL)}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -286,6 +293,8 @@ function SliderField({
         max={max}
         step={step}
         suffix={suffix}
+        label={label}
+        className="w-16 shrink-0"
       />
     </Field>
   );

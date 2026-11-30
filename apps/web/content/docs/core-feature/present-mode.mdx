@@ -23,7 +23,8 @@ presenter view in a second window:
 - **Current slide** at the size you'll show it.
 - **Next slide** preview.
 - **Speaker notes** for the current page.
-- **Timer** — elapsed time since you entered present mode.
+- **Timer** — elapsed time since you entered present mode. **Pause** freezes it
+  during a break; **Resume** picks up where it stopped.
 - **Slide time** — how long you've spent on the current page, measured
   against its budget when the deck sets one.
 - **Schedule** — whether you're ahead of or behind the plan overall, when
@@ -71,3 +72,18 @@ and making it up on the next nets out. Pages without a budget don't count.
 
 **Reset** in the presenter view restarts the elapsed clock and every page
 timer on both windows — handy between rehearsal runs.
+
+## Embedding
+
+Open the link menu in the slide toolbar to share a playable copy of the deck:
+
+- **Copy embed link** — paste it into Notion (choose **Create embed**), Slack,
+  or any app that embeds links.
+- **Copy embed code** — a responsive 16:9 `<iframe>` for websites and blogs.
+
+The embed (`/s/<slide-id>/embed`) is a bare player: click the edges, swipe, or
+use the arrow keys to move through pages, with a small control bar for
+fullscreen and opening the full deck in a new tab. Add `?p=3` to start on a
+given page.
+
+Embeds need a deployed deck — a `localhost` link only works on your machine.

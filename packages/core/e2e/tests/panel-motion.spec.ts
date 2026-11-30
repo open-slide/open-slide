@@ -118,20 +118,20 @@ test.describe('editor sidebar motion', () => {
     await openEditor(page, request, 'motion-sidebar-switch');
     const design = page.locator('aside[data-design-ui]');
     const format = page.locator('aside[data-inspector-ui]');
-    const arrange = format.getByRole('tab', { name: 'Arrange', exact: true });
+    const constrain = format.getByRole('button', { name: 'Constrain proportions', exact: true });
     await editorCanvas(page).getByText('Editable headline', { exact: true }).click();
-    await arrange.click();
-    await expect(arrange).toHaveAttribute('aria-selected', 'true');
+    await constrain.click();
+    await expect(constrain).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Close Format panel', exact: true }).click();
     await expect(page.locator('[data-editor-sidebar]')).toHaveCount(0);
     await page.getByTitle('Format', { exact: true }).click();
-    await expect(arrange).toHaveAttribute('aria-selected', 'true');
+    await expect(constrain).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-editor-sidebar]')).toHaveCSS('width', '320px');
     await page.getByTitle('Design tokens', { exact: true }).click();
     await expect(design).toBeVisible();
     await page.getByTitle('Format', { exact: true }).click();
     await expect(format).toBeVisible();
-    await expect(arrange).toHaveAttribute('aria-selected', 'true');
+    await expect(constrain).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-editor-sidebar]')).toHaveCSS('width', '320px');
     const canvasWidth = await editorCanvas(page).evaluate(
       (element) => element.getBoundingClientRect().width,
@@ -149,7 +149,84 @@ test.describe('editor sidebar motion', () => {
         frames.every(({ canvasWidth: currentWidth }) => Math.abs(currentWidth - canvasWidth) < 0.5),
       ).toBe(true);
     }
-    await expect(arrange).toHaveAttribute('aria-selected', 'true');
+    await expect(constrain).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('Format and the agent panel resize one sidebar without collapsing it', async ({
+    page,
+    request,
+  }) => {
+    await page.route('**/__agent/status', async (route) => {
+      const body = (await (await route.fetch()).json()) as { providers: object[] };
+      await route.fulfill({
+        json: { ...body, providers: body.providers.map((p) => ({ ...p, cliFound: false })) },
+      });
+    });
+    await openEditor(page, request, 'motion-agent-switch');
+    const sidebar = page.locator('[data-editor-sidebar]');
+    const toAgent = await captureSidebarFrames(page, async () => {
+      await page.keyboard.press('a');
+      await expect(sidebar).toHaveCSS('width', '380px');
+    });
+    expect(toAgent.every(({ width }) => width >= 319.5)).toBe(true);
+    expect(toAgent.some(({ width }) => width > 320.5 && width < 379.5)).toBe(true);
+
+    const toFormat = await captureSidebarFrames(page, async () => {
+      await page.getByTitle('Format', { exact: true }).click();
+      await expect(sidebar).toHaveCSS('width', '320px');
+      await expect(page.locator('aside[data-inspector-ui]')).toBeVisible();
+    });
+    expect(toFormat.every(({ width }) => width >= 319.5)).toBe(true);
+  });
+
+  test('Design and the agent panel never stay open together', async ({ page, request }) => {
+    await page.route('**/__agent/status', async (route) => {
+      const body = (await (await route.fetch()).json()) as { providers: object[] };
+      await route.fulfill({
+        json: { ...body, providers: body.providers.map((p) => ({ ...p, cliFound: false })) },
+      });
+    });
+    await openEditor(page, request, 'motion-agent-design');
+    const design = page.locator('aside[data-design-ui]');
+    const dock = page.locator('[data-agent-dock]');
+
+    await page.keyboard.press('a');
+    await expect(dock).toBeVisible();
+    await page.getByTitle('Design tokens', { exact: true }).click();
+    await expect(design).toBeVisible();
+    await expect(dock).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Open the agent panel' }).click();
+    await expect(dock).toBeVisible();
+    await expect(design).toHaveCount(0);
+  });
+
+  test('the side panel resizes from its inner edge and keeps its width', async ({
+    page,
+    request,
+  }) => {
+    await openEditor(page, request, 'motion-sidebar-resize');
+    const sidebar = page.locator('[data-editor-sidebar]');
+    const handle = page.getByRole('separator', { name: 'Resize side panel' });
+    const box = await handle.boundingBox();
+    if (!box) throw new Error('missing resize handle');
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 60, y, { steps: 4 });
+    await page.mouse.move(box.x + box.width / 2 - 100, y, { steps: 4 });
+    await page.mouse.up();
+    await expect(sidebar).toHaveCSS('width', '420px');
+
+    await handle.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(sidebar).toHaveCSS('width', '412px');
+
+    await page.reload();
+    await expect(page.locator('[data-inspector-ready]')).toBeVisible();
+    await expect(sidebar).toHaveCSS('width', '412px');
+    await page.getByRole('separator', { name: 'Resize side panel' }).dblclick();
+    await expect(sidebar).toHaveCSS('width', '320px');
   });
 
   test('reduced motion changes sidebar width without sliding', async ({ page, request }) => {

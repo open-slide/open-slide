@@ -37,10 +37,7 @@ test.describe('inspector editing', () => {
 
     const panel = page.locator('aside[data-inspector-ui]');
     await expect(panel).toBeVisible();
-    await expect(panel.getByRole('tab', { name: 'Text', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(panel.getByRole('heading', { name: 'Text', exact: true })).toBeVisible();
     await expect(panel.getByPlaceholder('Element text')).toHaveValue('Editable headline');
   });
 
@@ -90,7 +87,7 @@ test.describe('inspector editing', () => {
     const saved = page.waitForResponse(
       (res) => res.url().includes('/__edit') && res.request().method() === 'POST',
     );
-    await page.getByTitle('Preview', { exact: true }).click();
+    await page.getByRole('button', { name: 'Preview', exact: true }).click();
     expect((await saved).status()).toBe(200);
     await expect.poll(() => readSlideSource('insp-commit')).toContain('Committed body copy');
   });
@@ -146,9 +143,6 @@ test.describe('inspector editing', () => {
     await expect(page.locator('[data-selection-frame]')).toHaveCount(1);
     await page.keyboard.press('i');
     await expect(panel).toBeVisible();
-    await expect(panel.getByRole('tab', { name: 'Text', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    await expect(panel.getByRole('heading', { name: 'Text', exact: true })).toBeVisible();
   });
 });

@@ -1,6 +1,7 @@
 import config from 'virtual:open-slide/config';
 import { useSyncExternalStore } from 'react';
 import { en } from '../../locale/en';
+import { es } from '../../locale/es';
 import { ja } from '../../locale/ja';
 import type { Locale } from '../../locale/types';
 import { zhCN } from '../../locale/zh-cn';
@@ -13,6 +14,7 @@ const LOCALES: Record<LocaleId, Locale> = {
   'zh-TW': zhTW,
   'zh-CN': zhCN,
   ja,
+  es,
 };
 
 export const LOCALE_OPTIONS: ReadonlyArray<{ id: LocaleId; label: string }> = [
@@ -20,13 +22,16 @@ export const LOCALE_OPTIONS: ReadonlyArray<{ id: LocaleId; label: string }> = [
   { id: 'zh-TW', label: '繁體中文' },
   { id: 'zh-CN', label: '简体中文' },
   { id: 'ja', label: '日本語' },
+  { id: 'es', label: 'Español' },
 ];
 
 const STORAGE_KEY = 'open-slide:locale';
 const configLocale = config.locale as Locale | undefined;
 
 function isLocaleId(value: string | null): value is LocaleId {
-  return value === 'en' || value === 'zh-TW' || value === 'zh-CN' || value === 'ja';
+  return (
+    value === 'en' || value === 'zh-TW' || value === 'zh-CN' || value === 'ja' || value === 'es'
+  );
 }
 
 function readStored(): Locale {
@@ -54,12 +59,24 @@ function getSnapshot(): Locale {
   return current;
 }
 
+function apply(next: Locale): void {
+  if (next === current) return;
+  current = next;
+  for (const listener of listeners) listener();
+}
+
 export function setLocale(id: LocaleId): void {
-  current = LOCALES[id];
   try {
     localStorage.setItem(STORAGE_KEY, id);
   } catch {}
-  for (const listener of listeners) listener();
+  apply(LOCALES[id]);
+}
+
+// Desktop tabs are separate pages on one origin; a pick in one reaches the others through storage.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORAGE_KEY || e.key === null) apply(readStored());
+  });
 }
 
 export function useLocaleValue(): Locale {

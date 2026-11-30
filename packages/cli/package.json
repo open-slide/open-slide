@@ -1,6 +1,6 @@
 {
   "name": "@open-slide/cli",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Scaffold an open-slide workspace with Claude Code skills preconfigured.",
   "type": "module",
   "bin": {
@@ -12,9 +12,8 @@
     "README.md"
   ],
   "scripts": {
-    "build": "node scripts/sync-template-skills.mjs && tsdown",
+    "build": "tsdown",
     "typecheck": "tsc --noEmit",
-    "sync:template-skills": "node scripts/sync-template-skills.mjs",
     "prepack": "pnpm build"
   },
   "engines": {
@@ -45,11 +44,11 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.7.0",
-    "chalk": "^6.0.0",
+    "chalk": "^6.0.1",
     "commander": "^15.0.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.2",
+    "@types/node": "^26.6.6",
     "tsdown": "^0.22.14",
     "typescript": "^7.0.2"
   }

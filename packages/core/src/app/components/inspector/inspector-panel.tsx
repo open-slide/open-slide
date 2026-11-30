@@ -4,26 +4,35 @@ import {
   AlignJustify,
   AlignLeft,
   AlignRight,
+  Blend,
   Bold,
+  CircleHelp,
+  CornerLeftUp,
   Crop,
+  FileIcon,
   ImageIcon,
   Italic,
-  MousePointer2,
-  Move,
+  Layers2,
+  Minus,
   MoveHorizontal,
-  Paintbrush,
   PencilLine,
   Shapes,
+  SquareDashed,
+  SquareRoundCorner,
   Type,
   UnfoldVertical,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { IconSwitcherIndicator } from '@/components/icon-switcher-indicator';
 import {
   CollapsibleSection,
-  ColorField,
+  ColorInput,
+  FIELD_FILL,
+  IconAction,
   NumberField,
+  PropertyRow,
+  SEGMENT_ITEM,
+  SEGMENT_TRACK,
   Section,
 } from '@/components/panel/panel-fields';
 import { PanelShell } from '@/components/panel/panel-shell';
@@ -36,10 +45,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { type Paint, paintValue, readPaint } from '@/lib/inspector/color';
 import { findSlideSource } from '@/lib/inspector/fiber';
 import { hasOnlyInlineTextChildren } from '@/lib/inspector/inline-text';
 import { styleContext } from '@/lib/inspector/text-selection';
@@ -48,19 +57,24 @@ import { useAgentSocketConnected } from '@/lib/use-agent-socket';
 import { format, useLocale } from '@/lib/use-locale';
 import { cn, round2 } from '@/lib/utils';
 import type { Locale } from '../../../locale/types';
-import { ArrangePanel } from './arrange-panel';
+import { ArrangeSections } from './arrange-panel';
 import { AssetPickerDialog } from './asset-picker-dialog';
 import { type SelectedTarget, useInspector } from './inspector-provider';
+import { type PageInfo, PagePanel } from './page-panel';
 
 type ElementSnapshot = {
   fontSize: number;
   fontWeight: number;
   fontStyle: 'normal' | 'italic';
-  color: string;
-  backgroundColor: string | null;
+  color: Paint;
+  fill: Paint | null;
   textAlign: 'left' | 'center' | 'right' | 'justify';
   lineHeight: number | null;
   letterSpacing: number;
+  opacity: number;
+  radius: { value: number; unit: 'px' | '%' };
+  border: (Paint & { width: number }) | null;
+  shadow: ShadowPreset | 'custom';
   text: string | null;
   imageSrc: string | null;
   placeholder: { hint: string; width?: number; height?: number } | null;
@@ -87,11 +101,13 @@ function resolveSelectedTarget(target: SelectedTarget, slideId: string): Selecte
 }
 
 export function InspectorPanel({
-  preferredTab,
-  onTabChange,
+  page,
+  constrain,
+  onConstrainChange,
 }: {
-  preferredTab: 'format' | 'arrange';
-  onTabChange: (tab: 'format' | 'arrange') => void;
+  page?: PageInfo;
+  constrain: boolean;
+  onConstrainChange: (constrain: boolean) => void;
 }) {
   const {
     togglePanel,
@@ -107,8 +123,9 @@ export function InspectorPanel({
     bufferOps,
     pendingCount,
     opsVersion,
-    add,
     applyEdit,
+    visual,
+    committing,
   } = useInspector();
   const [snapshot, setSnapshot] = useState<ElementSnapshot | null>(null);
   const [contentSelection, setContentSelection] = useState<ContentSelection | null>(null);
@@ -147,23 +164,29 @@ export function InspectorPanel({
   );
 
   const multiple = selection.length > 1;
-  const tab = multiple ? 'arrange' : inlineEdit ? 'format' : preferredTab;
-  const textSelected = selected && snapshot?.text !== null && snapshot?.text !== undefined;
+  const hasSelection = Boolean(selected && snapshot);
+  const textSelected = Boolean(selected && snapshot && snapshot.text !== null);
   const imageSelected = Boolean(snapshot?.imageSrc || snapshot?.placeholder);
-  const elementLabel = multiple
-    ? format(t.inspector.selectionCount, { count: selection.length })
-    : textSelected
-      ? t.inspector.elementText
-      : imageSelected
-        ? t.inspector.elementImage
-        : t.inspector.elementShape;
-  const ElementIcon = textSelected ? Type : imageSelected ? ImageIcon : Shapes;
-  const FormatIcon = textSelected ? Type : imageSelected ? ImageIcon : Paintbrush;
-  const formatLabel = textSelected
-    ? t.inspector.elementText
-    : imageSelected
-      ? t.inspector.elementImage
-      : t.inspector.styleLabel;
+  const title = !hasSelection
+    ? page
+      ? format(t.inspector.pageLabel, { page: page.index + 1, total: page.total })
+      : t.inspector.format
+    : multiple
+      ? format(t.inspector.selectionCount, { count: selection.length })
+      : textSelected
+        ? t.inspector.elementText
+        : imageSelected
+          ? t.inspector.elementImage
+          : t.inspector.elementShape;
+  const TitleIcon = !hasSelection
+    ? FileIcon
+    : multiple
+      ? Layers2
+      : textSelected
+        ? Type
+        : imageSelected
+          ? ImageIcon
+          : Shapes;
   const selectedInlineRange =
     inlineEdit?.anchor === selected?.anchor && inlineSelection ? inlineSelection : null;
   const contentRange =
@@ -256,33 +279,30 @@ export function InspectorPanel({
   );
   const footer =
     selected && snapshot && !multiple ? (
-      <>
-        <CollapsibleSection title={t.inspector.leaveComment}>
-          <CommentsSection selected={selected} onAdd={add} />
-        </CollapsibleSection>
-        <CollapsibleSection title={t.inspector.sourceSection}>
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10.5px] text-muted-foreground">
-              &lt;{selected.anchor.tagName.toLowerCase()}&gt; · {selected.line}:{selected.column}
-            </span>
-            <AgentWatchingBadge />
-          </div>
-        </CollapsibleSection>
-      </>
+      <CollapsibleSection title={t.inspector.sourceSection}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono text-[10.5px] text-muted-foreground">
+            &lt;{selected.anchor.tagName.toLowerCase()}&gt; · {selected.line}:{selected.column}
+          </span>
+          <AgentWatchingBadge />
+        </div>
+      </CollapsibleSection>
     ) : undefined;
+  const set = (key: string, value: string | null): EditOp => ({ kind: 'set-style', key, value });
+  const fillTitle = textSelected ? t.inspector.backgroundColor : t.inspector.fillSection;
+  const shadowKey = textSelected ? 'textShadow' : 'boxShadow';
 
   return (
-    <Tabs
-      value={tab}
-      onValueChange={(value) => {
-        if (value === 'arrange') stopInlineEdit();
-        if (value === 'format' || value === 'arrange') onTabChange(value);
-      }}
-      className="h-full shrink-0 gap-0"
+    <div
+      className="flex h-full w-full min-w-0 shrink-0 flex-col"
       onPointerDownCapture={(event) => {
         if (!inlineEdit || !(event.target instanceof Element)) return;
+        if (event.target.closest('[data-arrange]')) {
+          stopInlineEdit();
+          return;
+        }
         const button = event.target.closest('button');
-        if (button && !button.matches('[aria-haspopup], [role="tab"]')) event.preventDefault();
+        if (button && !button.matches('[aria-haspopup]')) event.preventDefault();
       }}
     >
       <PanelShell
@@ -290,161 +310,353 @@ export function InspectorPanel({
         header={
           <>
             <div className="flex min-w-0 items-center gap-2">
-              <Paintbrush className="size-3.5 text-muted-foreground" />
-              <span className="font-heading text-[12px] font-semibold tracking-tight">
-                {t.inspector.format}
-              </span>
+              <TitleIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+              <h2 className="truncate font-heading text-[12px] font-semibold tracking-tight">
+                {title}
+              </h2>
             </div>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={togglePanel}
-              aria-label={t.inspector.closeFormatPanel}
-            >
-              <X />
-            </Button>
+            <div className="-mr-1 flex shrink-0 items-center gap-0.5">
+              {hasSelection && (
+                <div data-arrange className="contents">
+                  <IconAction
+                    label={t.inspector.selectParent}
+                    icon={CornerLeftUp}
+                    disabled={multiple || committing}
+                    onClick={visual.selectParent}
+                  />
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="cursor-help text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
+                          aria-label={t.inspector.visualEditorHint}
+                        />
+                      }
+                    >
+                      <CircleHelp />
+                    </TooltipTrigger>
+                    <TooltipContent
+                      side="bottom"
+                      align="end"
+                      sideOffset={6}
+                      className="max-w-64 leading-relaxed"
+                    >
+                      {t.inspector.visualEditorHint}
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+              )}
+              <IconAction label={t.inspector.closeFormatPanel} icon={X} onClick={togglePanel} />
+            </div>
           </>
-        }
-        banner={
-          selected && snapshot ? (
-            <div className="flex shrink-0 items-center justify-between gap-3 px-3.5 pt-3.5 pb-1">
-              <div className="flex min-w-0 items-center gap-2 text-[12px] font-medium">
-                <ElementIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                <span className="truncate">{elementLabel}</span>
-              </div>
-              <TabsList
-                className="relative isolate shrink-0 rounded-lg group-data-[orientation=horizontal]/tabs:h-8"
-                aria-label={t.inspector.format}
-              >
-                <IconSwitcherIndicator index={tab === 'arrange' ? 1 : 0} />
-                <TabsTrigger
-                  value="format"
-                  disabled={multiple}
-                  title={formatLabel}
-                  className="z-10 h-full w-8 flex-none rounded-md px-0 data-active:bg-transparent data-active:shadow-none dark:data-active:bg-transparent"
-                >
-                  <FormatIcon aria-hidden />
-                  <span className="sr-only">{formatLabel}</span>
-                </TabsTrigger>
-                <TabsTrigger
-                  value="arrange"
-                  title={t.inspector.arrangeSection}
-                  className="z-10 h-full w-8 flex-none rounded-md px-0 data-active:bg-transparent data-active:shadow-none dark:data-active:bg-transparent"
-                >
-                  <Move aria-hidden />
-                  <span className="sr-only">{t.inspector.arrangeSection}</span>
-                </TabsTrigger>
-              </TabsList>
-            </div>
-          ) : undefined
         }
         footer={footer}
       >
         {selected && snapshot && typographySnapshot ? (
           <>
-            <TabsContent value="format">
-              {textSelected && (
-                <Section title={t.inspector.typographySection}>
-                  {rangeSelected && (
-                    <p className="text-[11px] leading-relaxed text-muted-foreground">
-                      {t.inspector.textSelectionHint}
-                    </p>
-                  )}
-                  <div className="flex items-center gap-1.5">
-                    <FontWeightField snapshot={typographySnapshot} apply={applyTextStyle} />
-                    <FontSizeField snapshot={typographySnapshot} apply={applyTextStyle} />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <StyleToggles snapshot={typographySnapshot} apply={applyTextStyle} />
-                    <TextAlignField snapshot={snapshot} apply={apply} />
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <LineHeightField snapshot={snapshot} apply={apply} />
-                    <LetterSpacingField snapshot={snapshot} apply={apply} />
-                  </div>
+            <ArrangeSections constrain={constrain} onConstrainChange={onConstrainChange} />
+            {!multiple && (
+              <>
+                <Section title={t.inspector.appearanceSection}>
+                  <PropertyRow>
+                    <NumberField
+                      icon={Blend}
+                      label={t.inspector.opacityLabel}
+                      value={snapshot.opacity}
+                      onChange={(n) =>
+                        apply([set('opacity', n >= 100 ? null : String(round2(n / 100)))])
+                      }
+                      min={0}
+                      max={100}
+                      suffix="%"
+                    />
+                    <NumberField
+                      icon={SquareRoundCorner}
+                      label={t.inspector.cornerRadiusLabel}
+                      value={snapshot.radius.value}
+                      onChange={(n) =>
+                        apply([
+                          set(
+                            'borderRadius',
+                            n === 0 ? null : `${round2(n)}${snapshot.radius.unit}`,
+                          ),
+                        ])
+                      }
+                      min={0}
+                      max={snapshot.radius.unit === '%' ? 50 : 1000}
+                      suffix={snapshot.radius.unit === '%' ? '%' : undefined}
+                    />
+                  </PropertyRow>
                 </Section>
-              )}
-              {snapshot.imageSrc !== null && (
-                <Section title={t.inspector.imageSection}>
-                  <ImageField src={snapshot.imageSrc} anchor={selected.anchor} />
-                </Section>
-              )}
-              {snapshot.placeholder && (
-                <Section title={t.inspector.imagePlaceholderSection}>
-                  <PlaceholderField
-                    slideId={slideId}
-                    hint={snapshot.placeholder.hint}
-                    line={selected.line}
-                    column={selected.column}
-                    applyEdit={applyEdit}
-                  />
-                </Section>
-              )}
-              <Section title={t.inspector.colorSection}>
                 {textSelected && (
-                  <ColorField
-                    label={t.inspector.textColor}
-                    value={typographySnapshot.color}
-                    onChange={(value) =>
-                      applyTextStyle([{ kind: 'set-style', key: 'color', value }])
-                    }
-                  />
+                  <Section title={t.inspector.typographySection}>
+                    {rangeSelected && (
+                      <p className="text-[11px] leading-relaxed text-muted-foreground">
+                        {t.inspector.textSelectionHint}
+                      </p>
+                    )}
+                    <PropertyRow>
+                      <FontWeightField snapshot={typographySnapshot} apply={applyTextStyle} />
+                      <FontSizeField snapshot={typographySnapshot} apply={applyTextStyle} />
+                    </PropertyRow>
+                    <PropertyRow>
+                      <LineHeightField snapshot={snapshot} apply={apply} />
+                      <LetterSpacingField snapshot={snapshot} apply={apply} />
+                    </PropertyRow>
+                    <PropertyRow>
+                      <TextAlignField snapshot={snapshot} apply={apply} />
+                      <StyleToggles snapshot={typographySnapshot} apply={applyTextStyle} />
+                    </PropertyRow>
+                  </Section>
                 )}
-                <ColorField
-                  label={t.inspector.backgroundColor}
-                  value={snapshot.backgroundColor ?? '#ffffff'}
-                  dim={!snapshot.backgroundColor}
-                  onChange={(value) =>
-                    apply([{ kind: 'set-style', key: 'backgroundColor', value }])
-                  }
-                  onClear={
-                    snapshot.backgroundColor
-                      ? () => apply([{ kind: 'set-style', key: 'backgroundColor', value: null }])
-                      : undefined
-                  }
-                />
-              </Section>
-              {textSelected && (
+                {textSelected && (
+                  <Section
+                    title={t.inspector.contentSection}
+                    action={
+                      <IconAction
+                        label={t.inspector.editText}
+                        icon={PencilLine}
+                        onClick={() => startInlineEdit(selected)}
+                      />
+                    }
+                  >
+                    <ContentField
+                      snapshot={snapshot}
+                      apply={apply}
+                      onFocus={stopInlineEdit}
+                      onSelectionChange={setContentSelection}
+                    />
+                  </Section>
+                )}
+                {snapshot.imageSrc !== null && (
+                  <Section title={t.inspector.imageSection}>
+                    <ImageField src={snapshot.imageSrc} anchor={selected.anchor} />
+                  </Section>
+                )}
+                {snapshot.placeholder && (
+                  <Section title={t.inspector.imagePlaceholderSection}>
+                    <PlaceholderField
+                      slideId={slideId}
+                      hint={snapshot.placeholder.hint}
+                      line={selected.line}
+                      column={selected.column}
+                      applyEdit={applyEdit}
+                    />
+                  </Section>
+                )}
+                {textSelected && (
+                  <Section title={t.inspector.fillSection}>
+                    <PropertyRow>
+                      <ColorInput
+                        label={t.inspector.textColor}
+                        value={typographySnapshot.color.hex}
+                        alpha={typographySnapshot.color.alpha}
+                        onChange={(hex, alpha) =>
+                          applyTextStyle([set('color', paintValue({ hex, alpha }))])
+                        }
+                        className="col-span-2"
+                      />
+                    </PropertyRow>
+                  </Section>
+                )}
                 <Section
-                  title={t.inspector.contentSection}
-                  action={
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="text-muted-foreground hover:text-foreground"
-                      onClick={() => startInlineEdit(selected)}
-                    >
-                      <PencilLine data-icon="inline-start" />
-                      {t.inspector.editText}
-                    </Button>
+                  title={fillTitle}
+                  onAdd={
+                    snapshot.fill ? undefined : () => apply([set('backgroundColor', DEFAULT_FILL)])
                   }
                 >
-                  <ContentField
-                    snapshot={snapshot}
-                    apply={apply}
-                    onFocus={stopInlineEdit}
-                    onSelectionChange={setContentSelection}
-                  />
+                  {snapshot.fill && (
+                    <PropertyRow>
+                      <ColorInput
+                        label={fillTitle}
+                        value={snapshot.fill.hex}
+                        alpha={snapshot.fill.alpha}
+                        onChange={(hex, alpha) =>
+                          apply([set('backgroundColor', paintValue({ hex, alpha }))])
+                        }
+                        className="col-span-2"
+                      />
+                      <IconAction
+                        label={format(t.inspector.removeProperty, { name: fillTitle })}
+                        icon={Minus}
+                        onClick={() => apply([set('backgroundColor', null)])}
+                      />
+                    </PropertyRow>
+                  )}
                 </Section>
-              )}
-            </TabsContent>
-            <TabsContent value="arrange">
-              <ArrangePanel />
-            </TabsContent>
+                <Section
+                  title={t.inspector.borderLabel}
+                  onAdd={
+                    snapshot.border
+                      ? undefined
+                      : () =>
+                          apply([
+                            set('borderStyle', 'solid'),
+                            set('borderWidth', `${DEFAULT_BORDER_WIDTH}px`),
+                            set('borderColor', paintValue(snapshot.color)),
+                          ])
+                  }
+                >
+                  {snapshot.border && (
+                    <>
+                      <PropertyRow>
+                        <ColorInput
+                          label={t.inspector.borderLabel}
+                          value={snapshot.border.hex}
+                          alpha={snapshot.border.alpha}
+                          onChange={(hex, alpha) =>
+                            apply([set('borderColor', paintValue({ hex, alpha }))])
+                          }
+                          className="col-span-2"
+                        />
+                        <IconAction
+                          label={format(t.inspector.removeProperty, {
+                            name: t.inspector.borderLabel,
+                          })}
+                          icon={Minus}
+                          onClick={() =>
+                            apply([
+                              set('borderStyle', 'none'),
+                              set('borderWidth', null),
+                              set('borderColor', null),
+                            ])
+                          }
+                        />
+                      </PropertyRow>
+                      <PropertyRow>
+                        <NumberField
+                          icon={SquareDashed}
+                          label={t.inspector.borderWidthLabel}
+                          value={snapshot.border.width}
+                          onChange={(n) => apply([set('borderWidth', `${round2(n)}px`)])}
+                          min={1}
+                          max={200}
+                        />
+                      </PropertyRow>
+                    </>
+                  )}
+                </Section>
+                <Section
+                  title={t.inspector.shadowLabel}
+                  onAdd={
+                    snapshot.shadow === 'none'
+                      ? () => apply([set(shadowKey, shadowValue('soft', textSelected))])
+                      : undefined
+                  }
+                >
+                  {snapshot.shadow !== 'none' && (
+                    <PropertyRow>
+                      <ShadowField
+                        value={snapshot.shadow}
+                        onChange={(preset) =>
+                          apply([set(shadowKey, shadowValue(preset, textSelected))])
+                        }
+                      />
+                      <IconAction
+                        label={format(t.inspector.removeProperty, {
+                          name: t.inspector.shadowLabel,
+                        })}
+                        icon={Minus}
+                        onClick={() => apply([set(shadowKey, null)])}
+                      />
+                    </PropertyRow>
+                  )}
+                </Section>
+              </>
+            )}
           </>
-        ) : (
-          <div className="flex flex-col items-center gap-3 px-7 py-16 text-center">
-            <MousePointer2 aria-hidden className="size-8 text-muted-foreground/50" />
-            <div className="flex flex-col gap-1.5">
-              <h2 className="text-[13px] font-medium">{t.inspector.emptySelectionTitle}</h2>
-              <p className="text-[12px] leading-relaxed text-muted-foreground">
-                {t.inspector.emptySelectionHint}
-              </p>
-            </div>
-          </div>
-        )}
+        ) : page ? (
+          <PagePanel page={page} />
+        ) : null}
       </PanelShell>
-    </Tabs>
+    </div>
+  );
+}
+
+const DEFAULT_FILL = '#d9d9d9';
+const DEFAULT_BORDER_WIDTH = 2;
+
+const SHADOW_PRESETS = ['none', 'soft', 'medium', 'strong'] as const;
+type ShadowPreset = (typeof SHADOW_PRESETS)[number];
+
+const BOX_SHADOWS: Record<Exclude<ShadowPreset, 'none'>, string> = {
+  soft: '0px 4px 16px rgba(0, 0, 0, 0.12)',
+  medium: '0px 12px 32px rgba(0, 0, 0, 0.2)',
+  strong: '0px 24px 64px rgba(0, 0, 0, 0.35)',
+};
+const TEXT_SHADOWS: Record<Exclude<ShadowPreset, 'none'>, string> = {
+  soft: '0px 2px 6px rgba(0, 0, 0, 0.2)',
+  medium: '0px 4px 12px rgba(0, 0, 0, 0.35)',
+  strong: '0px 8px 24px rgba(0, 0, 0, 0.5)',
+};
+
+function shadowValue(preset: ShadowPreset, text: boolean): string | null {
+  return preset === 'none' ? null : (text ? TEXT_SHADOWS : BOX_SHADOWS)[preset];
+}
+
+// Compared through a probe element so both sides carry the browser's own
+// serialization of the shadow.
+function readShadow(el: HTMLElement, text: boolean): ShadowPreset | 'custom' {
+  const key = text ? 'textShadow' : 'boxShadow';
+  const current = getComputedStyle(el)[key];
+  if (!current || current === 'none') return 'none';
+  const probe = document.createElement('div');
+  document.body.appendChild(probe);
+  try {
+    for (const preset of SHADOW_PRESETS) {
+      const value = shadowValue(preset, text);
+      if (!value) continue;
+      probe.style[key] = value;
+      if (getComputedStyle(probe)[key] === current) return preset;
+    }
+  } finally {
+    probe.remove();
+  }
+  return 'custom';
+}
+
+function ShadowField({
+  value,
+  onChange,
+}: {
+  value: ShadowPreset | 'custom';
+  onChange: (preset: ShadowPreset) => void;
+}) {
+  const { inspector: t } = useLocale();
+  const labels: Record<ShadowPreset | 'custom', string> = {
+    none: t.shadowNone,
+    soft: t.shadowSoft,
+    medium: t.shadowMedium,
+    strong: t.shadowStrong,
+    custom: t.shadowCustom,
+  };
+  return (
+    <Select
+      items={labels}
+      value={value}
+      onValueChange={(next) => {
+        if (next && next !== 'custom') onChange(next as ShadowPreset);
+      }}
+    >
+      <SelectTrigger
+        size="sm"
+        className={cn('col-span-2 w-full min-w-0 text-xs', FIELD_FILL)}
+        aria-label={t.shadowLabel}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          {SHADOW_PRESETS.filter((preset) => preset !== 'none').map((preset) => (
+            <SelectItem key={preset} value={preset} className="text-xs">
+              {labels[preset]}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -467,7 +679,8 @@ function stylePreviewFromOps(ops: Array<Extract<EditOp, { kind: 'set-style' }>>)
     } else if (op.key === 'fontStyle') {
       preview.fontStyle = op.value === 'italic' ? 'italic' : 'normal';
     } else if (op.key === 'color' && op.value) {
-      preview.color = op.value;
+      const paint = readPaint(op.value);
+      if (paint) preview.color = paint;
     }
   }
   return preview;
@@ -529,7 +742,10 @@ function ContentField({
       onSelect={(e) => reportSelection(e.currentTarget)}
       wrap="off"
       rows={3}
-      className="field-sizing-fixed min-h-16 w-full resize-none overflow-x-auto whitespace-pre text-xs"
+      className={cn(
+        'field-sizing-fixed min-h-16 w-full resize-none overflow-x-auto whitespace-pre px-2 py-1.5 text-xs focus-visible:bg-background dark:focus-visible:bg-background',
+        FIELD_FILL,
+      )}
       placeholder={t.inspector.elementTextPlaceholder}
     />
   );
@@ -553,8 +769,6 @@ function FontSizeField({
       }
       min={1}
       max={400}
-      suffix="px"
-      className="w-24"
     />
   );
 }
@@ -589,7 +803,7 @@ function FontWeightField({
     >
       <SelectTrigger
         size="sm"
-        className="min-w-0 flex-1 text-xs"
+        className={cn('w-full min-w-0 text-xs', FIELD_FILL)}
         aria-label={t.inspector.weightLabel}
       >
         <SelectValue />
@@ -625,7 +839,8 @@ function StyleToggles({
     <ToggleGroup
       multiple
       size="sm"
-      variant="outline"
+      spacing={0.5}
+      className={SEGMENT_TRACK}
       value={value}
       onValueChange={(next) => {
         const ops: EditOp[] = [];
@@ -649,7 +864,7 @@ function StyleToggles({
         value="bold"
         aria-label={t.inspector.boldAria}
         title={t.inspector.boldAria}
-        className="size-7 px-0"
+        className={SEGMENT_ITEM}
       >
         <Bold />
       </ToggleGroupItem>
@@ -657,7 +872,7 @@ function StyleToggles({
         value="italic"
         aria-label={t.inspector.italicAria}
         title={t.inspector.italicAria}
-        className="size-7 px-0"
+        className={SEGMENT_ITEM}
       >
         <Italic />
       </ToggleGroupItem>
@@ -682,7 +897,6 @@ function LineHeightField({
       step={0.05}
       min={0.5}
       max={5}
-      className="basis-0 grow"
     />
   );
 }
@@ -708,8 +922,6 @@ function LetterSpacingField({
       step={0.1}
       min={-20}
       max={50}
-      suffix="px"
-      className="basis-0 grow"
     />
   );
 }
@@ -732,7 +944,8 @@ function TextAlignField({
   return (
     <ToggleGroup
       size="sm"
-      variant="outline"
+      spacing={0.5}
+      className={SEGMENT_TRACK}
       value={[snapshot.textAlign]}
       onValueChange={(value) => {
         const next = value[0];
@@ -742,7 +955,7 @@ function TextAlignField({
       aria-label={t.inspector.alignLabel}
     >
       {ALIGN_OPTIONS.map(({ v, icon: Icon }) => (
-        <ToggleGroupItem key={v} value={v} aria-label={v} title={v} className="size-7 px-0">
+        <ToggleGroupItem key={v} value={v} aria-label={v} title={v} className={SEGMENT_ITEM}>
           <Icon />
         </ToggleGroupItem>
       ))}
@@ -755,43 +968,41 @@ function ImageField({ src, anchor }: { src: string; anchor: HTMLElement }) {
   const { openCrop, openReplace } = useInspector();
   const isImage = anchor.tagName === 'IMG';
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-3">
-        <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-[repeating-conic-gradient(theme(colors.muted)_0_25%,transparent_0_50%)] bg-[length:8px_8px]">
-          <img
-            src={src}
-            alt=""
-            className="size-full object-contain"
-            draggable={false}
-            onError={(e) => {
-              e.currentTarget.style.display = 'none';
-            }}
-          />
-        </div>
-        <div className="flex flex-1 gap-2">
+    <div className="flex items-center gap-2">
+      <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-[5px] bg-[repeating-conic-gradient(theme(colors.muted)_0_25%,transparent_0_50%)] bg-[length:8px_8px] ring-1 ring-foreground/10 ring-inset">
+        <img
+          src={src}
+          alt=""
+          className="size-full object-contain"
+          draggable={false}
+          onError={(e) => {
+            e.currentTarget.style.display = 'none';
+          }}
+        />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className={cn('w-full justify-start', FIELD_FILL)}
+          onClick={() => openReplace(anchor)}
+        >
+          <ImageIcon />
+          {t.inspector.replace}
+        </Button>
+        {isImage && (
           <Button
             type="button"
-            variant="outline"
-            size="sm"
-            className="flex-1"
-            onClick={() => openReplace(anchor)}
+            variant="ghost"
+            size="xs"
+            className={cn('w-full justify-start', FIELD_FILL)}
+            onClick={() => openCrop(anchor as HTMLImageElement)}
           >
-            <ImageIcon className="size-3.5" />
-            {t.inspector.replace}
+            <Crop />
+            {t.inspector.crop}
           </Button>
-          {isImage && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="flex-1"
-              onClick={() => openCrop(anchor as HTMLImageElement)}
-            >
-              <Crop className="size-3.5" />
-              {t.inspector.crop}
-            </Button>
-          )}
-        </div>
+        )}
       </div>
     </div>
   );
@@ -821,13 +1032,13 @@ function PlaceholderField({
       </p>
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="sm"
-        className="w-full"
+        className={cn('w-full', FIELD_FILL)}
         disabled={submitting}
         onClick={() => setOpen(true)}
       >
-        <ImageIcon className="size-3.5" />
+        <ImageIcon />
         {t.inspector.replace}
       </Button>
       {open && (
@@ -860,114 +1071,35 @@ function AgentWatchingBadge() {
   const t = useLocale();
   const connected = useAgentSocketConnected();
   return (
-    <TooltipProvider delay={200}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              className="flex shrink-0 cursor-help items-center gap-1.5 rounded-[3px] border border-hairline bg-card px-1.5 py-px text-[10.5px] text-foreground/85 outline-none transition-colors duration-150 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/30"
-            >
-              <span aria-hidden className="relative flex size-1.5 items-center justify-center">
-                {connected ? (
-                  <>
-                    <span className="absolute inline-flex size-full rounded-full bg-emerald-500 opacity-60 motion-safe:animate-ping" />
-                    <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
-                  </>
-                ) : (
-                  <span className="relative inline-flex size-1.5 rounded-full bg-rose-500" />
-                )}
-              </span>
-              {connected ? t.inspector.agentWatching : t.inspector.agentNotWatching}
-            </button>
-          }
-        />
-        <TooltipContent
-          side="bottom"
-          align="end"
-          className="w-max max-w-[min(520px,calc(100vw-2rem))] text-center leading-relaxed"
-        >
-          {connected ? t.inspector.agentWatchingTooltip : t.inspector.agentNotWatchingTooltip}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  );
-}
-
-// The cue animation re-mounts with every element selection; without this
-// guard it replays each time instead of once per inspector session.
-let commentCuePlayed = false;
-
-function CommentsSection({
-  selected,
-  onAdd,
-}: {
-  selected: { line: number; column: number };
-  onAdd: (line: number, column: number, text: string) => Promise<void>;
-}) {
-  const [draft, setDraft] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [showCue] = useState(() => !commentCuePlayed);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const t = useLocale();
-
-  useEffect(() => {
-    commentCuePlayed = true;
-  }, []);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/') return;
-      if (!(e.metaKey || e.ctrlKey)) return;
-      if (e.altKey || e.shiftKey) return;
-      const ta = wrapRef.current?.querySelector('textarea');
-      if (!ta) return;
-      e.preventDefault();
-      const details = ta.closest('details');
-      if (details) details.open = true;
-      ta.focus({ preventScroll: true });
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  const submit = async () => {
-    const trimmed = draft.trim();
-    if (!trimmed) return;
-    setSubmitting(true);
-    try {
-      await onAdd(selected.line, selected.column, trimmed);
-      setDraft('');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <>
-      <div ref={wrapRef} className={cn('rounded-[6px]', showCue && 'comment-cue')}>
-        <Textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          placeholder={t.inspector.commentPlaceholder}
-          className="min-h-16 resize-none text-[12px]"
-        />
-      </div>
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[10.5px] text-muted-foreground/70">
-          {t.inspector.commentShortcutHint}
-        </span>
-        <Button size="sm" variant="brand" disabled={submitting || !draft.trim()} onClick={submit}>
-          {t.inspector.addComment}
-        </Button>
-      </div>
-    </>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            className="flex shrink-0 cursor-help items-center gap-1.5 rounded-[3px] border border-hairline bg-card px-1.5 py-px text-[10.5px] text-foreground/85 outline-none transition-colors duration-150 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/30"
+          >
+            <span aria-hidden className="relative flex size-1.5 items-center justify-center">
+              {connected ? (
+                <>
+                  <span className="absolute inline-flex size-full rounded-full bg-emerald-500 opacity-60 motion-safe:animate-ping" />
+                  <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
+                </>
+              ) : (
+                <span className="relative inline-flex size-1.5 rounded-full bg-rose-500" />
+              )}
+            </span>
+            {connected ? t.inspector.agentWatching : t.inspector.agentNotWatching}
+          </button>
+        }
+      />
+      <TooltipContent
+        side="bottom"
+        align="end"
+        className="w-max max-w-[min(520px,calc(100vw-2rem))] text-center leading-relaxed"
+      >
+        {connected ? t.inspector.agentWatchingTooltip : t.inspector.agentNotWatchingTooltip}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -994,9 +1126,20 @@ function readSnapshot(el: HTMLElement): ElementSnapshot {
         }
       : null;
 
+  const borderWidth = cs.borderTopStyle === 'none' ? 0 : round2(parseFloat(cs.borderTopWidth) || 0);
+  const borderPaint = borderWidth > 0 ? readPaint(cs.borderTopColor) : null;
+  const radius = cs.borderTopLeftRadius.split(' ')[0];
+
   return {
     ...readTypography(el),
-    backgroundColor: isTransparent(cs.backgroundColor) ? null : rgbToHex(cs.backgroundColor),
+    opacity: Math.round((Number.parseFloat(cs.opacity) || 0) * 100),
+    radius: {
+      value: round2(parseFloat(radius) || 0),
+      unit: radius.endsWith('%') ? '%' : 'px',
+    },
+    border: borderPaint ? { ...borderPaint, width: borderWidth } : null,
+    shadow: readShadow(el, text !== null),
+    fill: readPaint(cs.backgroundColor),
     textAlign: normalizeTextAlign(cs.textAlign),
     lineHeight: parseLineHeight(cs.lineHeight, parseFloat(cs.fontSize) || 16),
     letterSpacing: parseLetterSpacing(cs.letterSpacing),
@@ -1012,7 +1155,7 @@ function readTypography(el: HTMLElement) {
     fontSize: parseFloat(cs.fontSize) || 16,
     fontWeight: parseInt(cs.fontWeight, 10) || 400,
     fontStyle: cs.fontStyle === 'italic' ? ('italic' as const) : ('normal' as const),
-    color: rgbToHex(cs.color) ?? '#000000',
+    color: readPaint(cs.color) ?? { hex: '#000000', alpha: 100 },
   };
 }
 
@@ -1049,28 +1192,6 @@ function renderedTextNodeValue(node: Text): string {
     return value;
   }
   return value.replace(/\s+/g, ' ');
-}
-
-function rgbToHex(value: string): string | null {
-  const m = value.match(/^rgba?\(([^)]+)\)$/);
-  if (!m) return null;
-  const parts = m[1].split(',').map((s) => s.trim());
-  if (parts.length < 3) return null;
-  const r = clampByte(Number(parts[0]));
-  const g = clampByte(Number(parts[1]));
-  const b = clampByte(Number(parts[2]));
-  return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
-}
-
-function clampByte(n: number): number {
-  return Math.max(0, Math.min(255, Math.round(Number.isFinite(n) ? n : 0)));
-}
-
-function isTransparent(value: string): boolean {
-  if (!value) return true;
-  if (value === 'transparent' || value === 'rgba(0, 0, 0, 0)') return true;
-  const m = value.match(/^rgba\([^)]*,\s*0\)$/);
-  return Boolean(m);
 }
 
 function normalizeTextAlign(v: string): ElementSnapshot['textAlign'] {

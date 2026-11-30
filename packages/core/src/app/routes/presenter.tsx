@@ -5,11 +5,15 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Pause,
+  Play,
   RotateCcw,
   Square,
   Sun,
 } from 'lucide-react';
 import {
+  type ComponentProps,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   useCallback,
@@ -18,8 +22,9 @@ import {
   useState,
 } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { hasModifier, isBackwardKey, isForwardKey, isTypingTarget } from '@/lib/keys';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { format, useLocale } from '@/lib/use-locale';
@@ -37,12 +42,13 @@ import {
   type PresenterState,
   usePresenterChannel,
 } from '../components/present/use-presenter-channel';
+import { PreviewStepHost } from '../components/preview-step-host';
 import { SlideCanvas } from '../components/slide-canvas';
+import { SafePage, SlideErrorScreen } from '../components/slide-error';
 import { isDeckWarmed, markDeckWarmed, SlidePreloadLayer } from '../components/slide-preload-layer';
 import { SlidePageProvider } from '../lib/page-context';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, type SlideModule } from '../lib/sdk';
 import { loadSlide, slideIds } from '../lib/slides';
-import { type StepController, StepHost } from '../lib/step-context';
 import { useSlideModule } from '../lib/use-slide-module';
 
 export function Presenter() {
@@ -58,6 +64,11 @@ export function Presenter() {
   // until the projection window publishes its actual `startedAt`.
   const [localStart, setLocalStart] = useState(() => Date.now());
   const [localPageTimes, setLocalPageTimes] = useState(() => createPageTimes(localStart));
+  // After a resume or reset the presenter keeps its own start instead of
+  // following the projection's `startedAt`. Pausing stores the elapsed
+  // duration, so a late projection handshake can't move the frozen value.
+  const [ownStart, setOwnStart] = useState<number | null>(null);
+  const [pausedElapsed, setPausedElapsed] = useState<number | null>(null);
   const [hasProjection, setHasProjection] = useState(false);
   const requestedRef = useRef(false);
   const t = useLocale();
@@ -112,24 +123,27 @@ export function Presenter() {
   const goTo = useCallback((i: number) => send({ type: 'goto', index: i }), [send]);
   const toggleBlack = useCallback(() => send({ type: 'toggle-blackout', mode: 'black' }), [send]);
   const toggleWhite = useCallback(() => send({ type: 'toggle-blackout', mode: 'white' }), [send]);
-  // Also re-requests state so Reset doubles as a way to rejoin a projection
-  // whose initial reply this window missed.
-  const resetTimer = useCallback(() => {
-    const now = Date.now();
-    setLocalStart(now);
-    setLocalPageTimes(createPageTimes(now));
-    send({ type: 'reset-timer' });
-    send({ type: 'request-state' });
-  }, [send]);
 
   // Local-window key bindings mirror the projection's main shortcuts so the
   // presenter can drive without the mouse.
   useEffect(() => {
+    // Space advances even while a clicked button keeps focus, but activates a
+    // control the presenter tabbed to. `:focus-visible` can't tell these
+    // apart: Chrome turns it on for a clicked button at the next keydown.
+    let tabbedToControl = false;
+    const onPointerDown = () => {
+      tabbedToControl = false;
+    };
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') {
+        tabbedToControl = true;
+        return;
+      }
       // The deck-switcher menu owns its own arrow-key navigation.
       if (e.defaultPrevented) return;
       if (isTypingTarget(e.target)) return;
       if (hasModifier(e)) return;
+      if (e.key === ' ' && tabbedToControl && e.target instanceof HTMLButtonElement) return;
       if (isForwardKey(e)) {
         e.preventDefault();
         goNext();
@@ -145,26 +159,24 @@ export function Presenter() {
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
   }, [goNext, goPrev, toggleBlack, toggleWhite]);
 
-  if (error) {
+  if (error && !slide) {
     return (
-      <div className="dark grid h-dvh place-items-center bg-background p-8 text-foreground">
-        <div className="max-w-md text-center">
-          <span className="eyebrow text-destructive/80">{t.common.loadFailed}</span>
-          <h2 className="mt-2 font-heading text-xl font-semibold">{t.common.failedToLoadSlide}</h2>
-          <pre className="mt-4 overflow-auto rounded-[6px] border border-border bg-card p-4 text-left text-[11.5px] whitespace-pre-wrap shadow-edge">
-            {error}
-          </pre>
-        </div>
+      <div className="dark grid h-dvh place-items-center overflow-auto bg-canvas p-8 text-foreground">
+        <SlideErrorScreen info={error} slideId={slideId} className="w-full max-w-2xl" />
       </div>
     );
   }
 
   if (!slide) {
     return (
-      <div className="dark grid h-dvh place-items-center bg-background text-muted-foreground">
+      <div className="dark grid h-dvh place-items-center bg-canvas text-muted-foreground">
         <div className="flex flex-col items-center gap-4">
           <div className="relative h-px w-56 overflow-hidden bg-border">
             <span
@@ -183,8 +195,28 @@ export function Presenter() {
   const index = Math.max(0, Math.min(total - 1, state?.index ?? 0));
   const note = slide.notes?.[index];
   const blackout = state?.blackout ?? null;
-  const startedAt = state?.startedAt ?? localStart;
+  const startedAt = ownStart ?? state?.startedAt ?? localStart;
   const pageTimes = state?.pageTimes ?? localPageTimes;
+  const togglePause = () => {
+    const now = Date.now();
+    if (pausedElapsed === null) {
+      setPausedElapsed(now - startedAt);
+    } else {
+      setOwnStart(now - pausedElapsed);
+      setPausedElapsed(null);
+    }
+  };
+  // Also re-requests state so Reset doubles as a way to rejoin a projection
+  // whose initial reply this window missed.
+  const resetTimer = () => {
+    const now = Date.now();
+    setOwnStart(now);
+    setPausedElapsed((p) => (p === null ? null : 0));
+    setLocalStart(now);
+    setLocalPageTimes(createPageTimes(now));
+    send({ type: 'reset-timer' });
+    send({ type: 'request-state' });
+  };
   const stepIndex = Math.max(0, state?.stepIndex ?? 0);
   const stepCount = Math.max(0, state?.stepCount ?? 0);
 
@@ -201,7 +233,7 @@ export function Presenter() {
   // fonts, so the previews first paint with every asset already in cache.
   if (!isDeckWarmed(slideId)) {
     return (
-      <div className="dark grid h-dvh place-items-center bg-background text-muted-foreground">
+      <div className="dark grid h-dvh place-items-center bg-canvas text-muted-foreground">
         <div className="flex flex-col items-center gap-4">
           <div className="relative h-px w-56 overflow-hidden bg-border">
             <span
@@ -223,87 +255,107 @@ export function Presenter() {
   }
 
   return (
-    <div className="dark flex h-dvh w-screen flex-col overflow-hidden bg-background text-foreground">
+    <div className="dark flex h-dvh w-screen flex-col overflow-hidden bg-canvas text-foreground">
       <PresenterTopBar
-        index={index}
-        total={total}
-        startedAt={startedAt}
-        pageTimes={pageTimes}
-        durations={slide.durations}
         slideId={slideId}
         slideTitle={slide.meta?.title ?? slideId}
         connected={hasProjection}
         onSwitchDeck={switchDeck}
+        scheduleDelta={
+          slide.durations && (
+            <ScheduleDelta pageTimes={pageTimes} durations={slide.durations} index={index} />
+          )
+        }
       />
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 px-6 pb-4 lg:grid-cols-[2fr_1fr]">
-        <NowShowing
-          pageTimes={pageTimes}
-          index={index}
-          budget={pageBudget(slide.durations, index)}
-          showBudget={slide.durations !== undefined}
-        >
-          <SlideCanvas flat design={slide.design}>
-            <SlidePageProvider index={index} total={total}>
-              <PreviewStepHost revealed={stepIndex}>
-                <CurrentPage />
-              </PreviewStepHost>
-            </SlidePageProvider>
-          </SlideCanvas>
-          {blackout && (
-            <div
-              aria-hidden
-              className={cn(
-                'pointer-events-none absolute inset-0 grid place-items-center text-[11px] tracking-[0.08em] uppercase',
-                'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-150',
-                blackout === 'black' ? 'bg-black text-white/35' : 'bg-white text-black/35',
-              )}
+      <main
+        className="presenter-main min-h-0 flex-1 overflow-y-auto px-4 pb-4 lg:overflow-hidden lg:px-5 lg:pb-5"
+        style={{ '--slide-ar': CANVAS_WIDTH / CANVAS_HEIGHT } as CSSProperties}
+      >
+        <div className="presenter-columns flex min-h-full flex-col gap-4 lg:grid lg:h-full lg:grid-rows-[minmax(0,1fr)] lg:gap-5">
+          <div className="flex min-h-0 flex-col gap-4">
+            <NowShowing
+              pageTimes={pageTimes}
+              index={index}
+              budget={pageBudget(slide.durations, index)}
+              showBudget={slide.durations !== undefined}
             >
-              {blackout === 'black' ? t.presenter.blackScreen : t.presenter.whiteScreen}
-            </div>
-          )}
-        </NowShowing>
-
-        {/* Next + notes */}
-        <aside className="flex min-h-0 flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <SectionLabel>{hasNext ? t.presenter.upNext : t.presenter.lastSlide}</SectionLabel>
-            <div
-              className="relative w-full overflow-hidden rounded-[8px] bg-black ring-1 ring-border"
-              style={{ aspectRatio: `${CANVAS_WIDTH}/${CANVAS_HEIGHT}` }}
-            >
-              {NextPage ? (
-                <SlideCanvas flat freezeMotion design={slide.design}>
-                  <SlidePageProvider index={nextPageIndex} total={total}>
-                    <PreviewStepHost revealed={nextRevealed}>
-                      <NextPage />
-                    </PreviewStepHost>
-                  </SlidePageProvider>
-                </SlideCanvas>
-              ) : (
-                <div className="grid h-full place-items-center text-[11.5px] text-muted-foreground">
-                  {t.presenter.endOfDeck}
+              <SlideCanvas flat design={slide.design}>
+                <SlidePageProvider index={index} total={total}>
+                  <PreviewStepHost revealed={stepIndex}>
+                    <SafePage page={CurrentPage} />
+                  </PreviewStepHost>
+                </SlidePageProvider>
+              </SlideCanvas>
+              {blackout && (
+                <div
+                  aria-hidden
+                  className={cn(
+                    'pointer-events-none absolute inset-0 grid place-items-center text-[11px] tracking-[0.08em] uppercase',
+                    'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-150',
+                    blackout === 'black' ? 'bg-black text-white/35' : 'bg-white text-black/35',
+                  )}
+                >
+                  {blackout === 'black' ? t.presenter.blackScreen : t.presenter.whiteScreen}
                 </div>
               )}
+            </NowShowing>
+
+            <div className="presenter-row grid shrink-0 gap-4 sm:grid-cols-[minmax(0,1fr)_30%]">
+              <PresenterConsole
+                index={index}
+                total={total}
+                stepIndex={stepIndex}
+                stepCount={stepCount}
+                canPrev={index > 0 || stepIndex > 0}
+                canNext={hasNext}
+                blackout={blackout}
+                startedAt={startedAt}
+                pausedElapsed={pausedElapsed}
+                onPrev={goPrev}
+                onNext={goNext}
+                onJump={goTo}
+                onBlackout={toggleBlack}
+                onWhiteout={toggleWhite}
+                onTogglePause={togglePause}
+                onResetTimer={resetTimer}
+              />
+
+              <div className="presenter-next hidden min-w-0 flex-col justify-end gap-1.5 sm:flex">
+                <div className="flex h-4 items-center justify-between gap-2">
+                  <span className="eyebrow truncate">
+                    {hasNext ? t.presenter.upNext : t.presenter.lastSlide}
+                  </span>
+                  {hasNext && <span className="folio">{pad2(nextPageIndex + 1)}</span>}
+                </div>
+                <div
+                  className={cn(
+                    'relative w-full overflow-hidden rounded-[6px] ring-1',
+                    NextPage ? 'bg-black ring-white/10' : 'bg-white/[0.03] ring-white/[0.06]',
+                  )}
+                  style={{ aspectRatio: `${CANVAS_WIDTH}/${CANVAS_HEIGHT}` }}
+                >
+                  {NextPage ? (
+                    <SlideCanvas flat freezeMotion design={slide.design}>
+                      <SlidePageProvider index={nextPageIndex} total={total}>
+                        <PreviewStepHost revealed={nextRevealed}>
+                          <SafePage page={NextPage} />
+                        </PreviewStepHost>
+                      </SlidePageProvider>
+                    </SlideCanvas>
+                  ) : (
+                    <div className="grid h-full place-items-center text-[11.5px] text-muted-foreground">
+                      {t.presenter.endOfDeck}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
 
-          <SpeakerNotes note={note} />
-
-          <PresenterJumpControl total={total} current={index} onJump={goTo} />
-        </aside>
-      </div>
-
-      <PresenterBottomBar
-        index={index}
-        total={total}
-        blackout={blackout}
-        onPrev={goPrev}
-        onNext={goNext}
-        onBlackout={toggleBlack}
-        onWhiteout={toggleWhite}
-        onReset={resetTimer}
-      />
+          <SpeakerNotes index={index} note={note} />
+        </div>
+      </main>
     </div>
   );
 }
@@ -329,19 +381,20 @@ function NowShowing({
   const over = budget !== undefined && elapsed > budget;
   const pct = budget ? Math.min(1, elapsed / budget) : 0;
   return (
-    <section className="flex min-h-0 flex-col gap-3">
-      <SectionLabel>{t.presenter.nowShowing}</SectionLabel>
-      <div
+    <>
+      <section
+        aria-label={t.presenter.nowShowing}
         className={cn(
-          'relative min-h-0 flex-1 overflow-hidden rounded-[8px] bg-black',
-          over ? 'ring-2 ring-destructive' : 'ring-1 ring-border',
+          'relative w-full shrink-0 overflow-hidden rounded-[8px] bg-black shadow-[0_20px_50px_-24px_oklch(0_0_0/0.9)]',
+          over ? 'ring-2 ring-destructive' : 'ring-1 ring-white/10',
         )}
+        style={{ aspectRatio: `${CANVAS_WIDTH}/${CANVAS_HEIGHT}` }}
       >
         {children}
-      </div>
+      </section>
       {showBudget && (
-        <div className="flex h-5 items-center gap-3">
-          <SectionLabel>{t.presenter.slideTime}</SectionLabel>
+        <div className="flex h-5 shrink-0 items-center gap-3">
+          <span className="eyebrow">{t.presenter.slideTime}</span>
           {budget !== undefined && (
             <div
               role="progressbar"
@@ -380,58 +433,81 @@ function NowShowing({
           )}
         </div>
       )}
-    </section>
+    </>
+  );
+}
+
+function ScheduleDelta({
+  pageTimes,
+  durations,
+  index,
+}: {
+  pageTimes: PageTimes;
+  durations: (number | undefined)[];
+  index: number;
+}) {
+  const t = useLocale();
+  const now = useNow();
+  // Truncate like the page timer's whole seconds so an overrun reads the same
+  // here as in the slide's `+mm:ss` badge.
+  const delta = Math.trunc(scheduleDeltaMs(pageTimes, durations, index, now) / 1000);
+  const time = formatClock(Math.abs(delta));
+  const label =
+    delta > 0
+      ? format(t.presenter.ahead, { time })
+      : delta < 0
+        ? format(t.presenter.behind, { time })
+        : t.presenter.onSchedule;
+  return (
+    <span
+      className={cn(
+        'rounded-[3px] border px-1.5 py-0.5 font-mono text-[11px] tabular-nums',
+        delta < 0 && 'border-destructive/40 bg-destructive/15 text-destructive',
+        delta > 0 && 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200/90',
+        delta === 0 && 'border-border bg-card text-muted-foreground',
+      )}
+    >
+      {label}
+    </span>
   );
 }
 
 function PresenterTopBar({
-  index,
-  total,
-  startedAt,
-  pageTimes,
-  durations,
   slideId,
   slideTitle,
   connected,
   onSwitchDeck,
+  scheduleDelta,
 }: {
-  index: number;
-  total: number;
-  startedAt: number;
-  pageTimes: PageTimes;
-  durations: (number | undefined)[] | undefined;
   slideId: string;
   slideTitle: string;
   connected: boolean;
   onSwitchDeck: (slideId: string) => void;
+  scheduleDelta?: ReactNode;
 }) {
   const t = useLocale();
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between border-b border-hairline px-6">
+    <header className="flex h-12 shrink-0 items-center justify-between gap-4 px-4 lg:px-5">
       <div className="flex min-w-0 items-center gap-3">
-        <span className="eyebrow text-white/45">{t.presenter.eyebrow}</span>
+        <span className="eyebrow shrink-0">{t.presenter.eyebrow}</span>
+        <span aria-hidden className="h-3 w-px shrink-0 bg-white/12" />
         {slideIds.length > 1 ? (
           <DeckSwitcher slideId={slideId} slideTitle={slideTitle} onSwitchDeck={onSwitchDeck} />
         ) : (
-          <span className="truncate font-heading text-[14px] font-semibold tracking-tight">
+          <span className="truncate font-heading text-[13.5px] font-medium tracking-tight">
             {slideTitle}
           </span>
         )}
         {!connected && (
-          <span className="rounded-[3px] border border-amber-300/30 bg-amber-300/10 px-1.5 py-0.5 font-mono text-[10px] tracking-[0.06em] uppercase text-amber-200/85">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-300/10 py-0.5 pr-2 pl-1.5 text-[11px] font-medium text-amber-200/90 ring-1 ring-amber-300/20 ring-inset">
+            <span aria-hidden className="size-1.5 rounded-full bg-amber-300" />
             {t.presenter.notLinked}
           </span>
         )}
       </div>
-      <div className="flex items-center gap-6">
+      <div className="flex shrink-0 items-center gap-3">
+        {scheduleDelta}
         <Clock />
-        {durations && <ScheduleDelta pageTimes={pageTimes} durations={durations} index={index} />}
-        <ElapsedClock startedAt={startedAt} />
-        <div className="font-mono text-[18px] tabular-nums">
-          <span className="text-foreground">{pad2(index + 1)}</span>
-          <span className="text-foreground/30"> / </span>
-          <span className="text-muted-foreground">{pad2(total)}</span>
-        </div>
       </div>
     </header>
   );
@@ -522,9 +598,9 @@ function DeckSwitcher({
       <DialogTrigger
         aria-label={t.presenter.switchDeck}
         title={t.presenter.switchDeck}
-        className="group -mx-1.5 flex min-w-0 items-center gap-1 rounded-[5px] px-1.5 py-0.5 outline-none hover:bg-card focus-visible:ring-2 focus-visible:ring-ring/30"
+        className="-mx-1.5 flex min-w-0 items-center gap-1 rounded-[6px] px-1.5 py-1 outline-none transition-colors duration-100 hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-ring/30 aria-expanded:bg-white/[0.06]"
       >
-        <span className="truncate font-heading text-[14px] font-semibold tracking-tight">
+        <span className="truncate font-heading text-[13.5px] font-medium tracking-tight">
           {slideTitle}
         </span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
@@ -573,7 +649,7 @@ function DeckSwitcher({
                       <SlideCanvas flat freezeMotion design={mod.design}>
                         <SlidePageProvider index={0} total={mod.default.length}>
                           <PreviewStepHost revealed={0}>
-                            <FirstPage />
+                            <SafePage page={FirstPage} />
                           </PreviewStepHost>
                         </SlidePageProvider>
                       </SlideCanvas>
@@ -599,99 +675,282 @@ function DeckSwitcher({
   );
 }
 
-function ScheduleDelta({
-  pageTimes,
-  durations,
-  index,
-}: {
-  pageTimes: PageTimes;
-  durations: (number | undefined)[];
-  index: number;
-}) {
-  const t = useLocale();
-  const now = useNow();
-  // Truncate like the page timer's whole seconds so an overrun reads the same
-  // here as in the slide's `+mm:ss` badge.
-  const delta = Math.trunc(scheduleDeltaMs(pageTimes, durations, index, now) / 1000);
-  const time = formatClock(Math.abs(delta));
-  const label =
-    delta > 0
-      ? format(t.presenter.ahead, { time })
-      : delta < 0
-        ? format(t.presenter.behind, { time })
-        : t.presenter.onSchedule;
-  return (
-    <span
-      className={cn(
-        'rounded-[3px] border px-1.5 py-0.5 font-mono text-[11px] tabular-nums',
-        delta < 0 && 'border-destructive/40 bg-destructive/15 text-destructive',
-        delta > 0 && 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200/90',
-        delta === 0 && 'border-border bg-card text-muted-foreground',
-      )}
-    >
-      {label}
-    </span>
-  );
-}
+const READOUT =
+  'nums flex h-[1em] items-center font-heading text-[clamp(26px,8cqw,44px)] leading-none font-medium tracking-[-0.03em]';
 
-function PresenterBottomBar({
+function PresenterConsole({
   index,
   total,
+  stepIndex,
+  stepCount,
+  canPrev,
+  canNext,
   blackout,
+  startedAt,
+  pausedElapsed,
   onPrev,
   onNext,
+  onJump,
   onBlackout,
   onWhiteout,
-  onReset,
+  onTogglePause,
+  onResetTimer,
 }: {
   index: number;
   total: number;
+  stepIndex: number;
+  stepCount: number;
+  canPrev: boolean;
+  canNext: boolean;
   blackout: 'black' | 'white' | null;
+  startedAt: number;
+  pausedElapsed: number | null;
   onPrev: () => void;
   onNext: () => void;
+  onJump: (index: number) => void;
   onBlackout: () => void;
   onWhiteout: () => void;
-  onReset: () => void;
+  onTogglePause: () => void;
+  onResetTimer: () => void;
 }) {
   const t = useLocale();
+  const paused = pausedElapsed !== null;
   return (
-    <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-hairline px-6 py-3">
-      <div className="flex items-center gap-2">
-        <Button variant="outline" onClick={onPrev} disabled={index === 0}>
-          <ChevronLeft className="size-4" /> {t.presenter.prev}
-        </Button>
-        <Button variant="outline" onClick={onNext} disabled={index >= total - 1}>
-          {t.presenter.next} <ChevronRight className="size-4" />
-        </Button>
+    <div className="@container flex min-w-0 flex-col justify-between gap-3 rounded-[10px] bg-background p-3.5 shadow-edge ring-1 ring-foreground/[0.06]">
+      <div className="flex items-end justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="eyebrow">{t.presenter.elapsed}</span>
+          <div className={cn(READOUT, 'gap-2')}>
+            <ElapsedClock startedAt={startedAt} pausedElapsed={pausedElapsed} />
+            <div className="flex items-center gap-0.5">
+              <ConsoleButton
+                label={paused ? t.presenter.resume : t.presenter.pause}
+                variant="ghost"
+                size="icon-sm"
+                aria-pressed={paused}
+                onClick={onTogglePause}
+                className={cn(paused && 'bg-brand-soft text-brand hover:bg-brand-soft')}
+              >
+                {paused ? (
+                  <Play className="size-3.5 fill-current" />
+                ) : (
+                  <Pause className="size-3.5" />
+                )}
+              </ConsoleButton>
+              <ConsoleButton
+                label={t.presenter.resetTimer}
+                variant="ghost"
+                size="icon-sm"
+                onClick={onResetTimer}
+              >
+                <RotateCcw className="size-3.5" />
+              </ConsoleButton>
+            </div>
+          </div>
+        </div>
+        <SlideCounter total={total} current={index} onJump={onJump} />
       </div>
-      <div className="flex items-center gap-2">
-        <Button
-          variant={blackout === 'black' ? 'brand' : 'outline'}
-          onClick={onBlackout}
-          aria-pressed={blackout === 'black'}
-        >
-          <Square className="size-4 fill-current" /> {t.presenter.black}
-        </Button>
-        <Button
-          variant={blackout === 'white' ? 'brand' : 'outline'}
-          onClick={onWhiteout}
-          aria-pressed={blackout === 'white'}
-        >
-          <Sun className="size-4" /> {t.presenter.white}
-        </Button>
-        <Button variant="ghost" onClick={onReset} title={t.presenter.resetTimer}>
-          <RotateCcw className="size-4" /> {t.presenter.reset}
-        </Button>
+
+      <div className="flex flex-col gap-3">
+        <DeckProgress
+          total={total}
+          index={index}
+          stepIndex={stepIndex}
+          stepCount={stepCount}
+          onJump={onJump}
+        />
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <ConsoleButton
+              label={t.present.prevSlideAria}
+              variant="outline"
+              onClick={onPrev}
+              disabled={!canPrev}
+              className="px-2.5"
+            >
+              <ChevronLeft className="size-4" />
+              <span className="hidden pr-1 @xs:inline">{t.presenter.prev}</span>
+            </ConsoleButton>
+            <ConsoleButton
+              label={t.present.nextSlideAria}
+              variant="default"
+              onClick={onNext}
+              disabled={!canNext}
+              className="pr-2.5 pl-3.5"
+            >
+              {t.presenter.next}
+              <ChevronRight className="size-4" />
+            </ConsoleButton>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <ConsoleButton
+              label={t.present.blackoutAria}
+              variant={blackout === 'black' ? 'brand' : 'outline'}
+              onClick={onBlackout}
+              aria-pressed={blackout === 'black'}
+              className="px-2.5"
+            >
+              <Square className="size-3.5 fill-current" />
+              <span className="hidden @[26rem]:inline">{t.presenter.black}</span>
+            </ConsoleButton>
+            <ConsoleButton
+              label={t.present.whiteoutAria}
+              variant={blackout === 'white' ? 'brand' : 'outline'}
+              onClick={onWhiteout}
+              aria-pressed={blackout === 'white'}
+              className="px-2.5"
+            >
+              <Sun className="size-3.5" />
+              <span className="hidden @[26rem]:inline">{t.presenter.white}</span>
+            </ConsoleButton>
+          </div>
+        </div>
       </div>
-    </footer>
+    </div>
+  );
+}
+
+function ConsoleButton({
+  label,
+  variant,
+  size,
+  className,
+  children,
+  ...props
+}: {
+  label: string;
+  variant: NonNullable<Parameters<typeof buttonVariants>[0]>['variant'];
+  size?: NonNullable<Parameters<typeof buttonVariants>[0]>['size'];
+} & ComponentProps<'button'>) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            aria-label={label}
+            className={cn(buttonVariants({ variant, size }), className)}
+            {...props}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={6} className="dark">
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function SlideCounter({
+  total,
+  current,
+  onJump,
+}: {
+  total: number;
+  current: number;
+  onJump: (index: number) => void;
+}) {
+  const t = useLocale();
+  const [value, setValue] = useState('');
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const digits = Math.max(2, String(total).length);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const n = Number.parseInt(value, 10);
+        if (Number.isFinite(n) && n >= 1 && n <= total) {
+          onJump(n - 1);
+          inputRef.current?.blur();
+        }
+      }}
+      className="flex shrink-0 flex-col items-end gap-1"
+    >
+      <span className="eyebrow">{t.presenter.nowShowing}</span>
+      <div className={READOUT}>
+        <input
+          ref={inputRef}
+          inputMode="numeric"
+          autoComplete="off"
+          aria-label={t.presenter.jump}
+          title={t.presenter.jump}
+          value={value}
+          onChange={(e) => setValue(e.target.value.replace(/\D/g, '').slice(0, digits))}
+          onBlur={() => setValue('')}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') e.currentTarget.blur();
+          }}
+          placeholder={pad2(current + 1)}
+          className="box-content h-[1em] rounded-[6px] bg-transparent px-1.5 py-1 text-right caret-brand outline-none transition-colors duration-100 placeholder:text-foreground hover:bg-foreground/[0.06] focus:bg-foreground/[0.08] focus:placeholder:text-foreground/25"
+          style={{ width: `${digits}ch` }}
+        />
+        <span className="pr-[0.2em] text-foreground/25">/</span>
+        <span className="text-muted-foreground">{pad2(total)}</span>
+      </div>
+    </form>
+  );
+}
+
+function DeckProgress({
+  total,
+  index,
+  stepIndex,
+  stepCount,
+  onJump,
+}: {
+  total: number;
+  index: number;
+  stepIndex: number;
+  stepCount: number;
+  onJump: (index: number) => void;
+}) {
+  const t = useLocale();
+  const stepFraction = stepCount > 0 ? Math.min(1, (stepIndex + 1) / (stepCount + 1)) : 1;
+  return (
+    <div className={cn('flex h-3 items-stretch', total > 48 ? 'gap-px' : 'gap-[3px]')}>
+      {Array.from({ length: total }, (_, i) => {
+        const label = format(t.present.overviewGoToAria, { n: i + 1 });
+        return (
+          <button
+            // biome-ignore lint/suspicious/noArrayIndexKey: pages list is render-stable
+            key={i}
+            type="button"
+            aria-label={label}
+            aria-current={i === index ? 'step' : undefined}
+            title={label}
+            onClick={() => onJump(i)}
+            className="group/seg relative min-w-0 flex-1 outline-none"
+          >
+            <span
+              className={cn(
+                'absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 overflow-hidden rounded-full transition-[scale,background-color] duration-150 ease-out',
+                'group-hover/seg:scale-y-[1.8] group-focus-visible/seg:scale-y-[1.8] group-focus-visible/seg:bg-foreground',
+                i < index && 'bg-foreground/50 group-hover/seg:bg-foreground/80',
+                i === index && 'bg-brand/30',
+                i > index && 'bg-foreground/12 group-hover/seg:bg-foreground/35',
+              )}
+            >
+              {i === index && (
+                <span
+                  className="absolute inset-0 origin-left bg-brand transition-transform duration-200 ease-swift"
+                  style={{ transform: `scaleX(${stepFraction})` }}
+                />
+              )}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
 const NOTES_FONT_SIZES = [11, 12, 13.5, 15, 17, 20, 24, 28];
-const NOTES_FONT_SIZE_DEFAULT_INDEX = 2;
+const NOTES_FONT_SIZE_DEFAULT_INDEX = 3;
 const NOTES_FONT_SIZE_STORAGE_KEY = 'open-slide:presenter-notes-font-size';
 
-function SpeakerNotes({ note }: { note: string | undefined }) {
+function SpeakerNotes({ index, note }: { index: number; note: string | undefined }) {
   const t = useLocale();
   const [sizeIndex, setSizeIndex] = useState(() => {
     if (typeof window === 'undefined') return NOTES_FONT_SIZE_DEFAULT_INDEX;
@@ -706,34 +965,33 @@ function SpeakerNotes({ note }: { note: string | undefined }) {
   }, [sizeIndex]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <SectionLabel>{t.presenter.speakerNotes}</SectionLabel>
-        <div className="flex items-center gap-1">
-          <Button
+    <section className="flex min-h-48 min-w-0 flex-1 flex-col overflow-hidden rounded-[10px] bg-background shadow-edge ring-1 ring-foreground/[0.06] lg:min-h-0">
+      <div className="flex h-11 shrink-0 items-center justify-between pr-2 pl-4">
+        <span className="eyebrow">{t.presenter.speakerNotes}</span>
+        <div className="flex items-center gap-0.5">
+          <ConsoleButton
+            label={t.presenter.notesTextSmaller}
             variant="ghost"
-            size="icon-xs"
+            size="icon-sm"
             onClick={() => setSizeIndex((i) => Math.max(0, i - 1))}
             disabled={sizeIndex === 0}
-            title={t.presenter.notesTextSmaller}
-            aria-label={t.presenter.notesTextSmaller}
           >
             <AArrowDown className="size-4" />
-          </Button>
-          <Button
+          </ConsoleButton>
+          <ConsoleButton
+            label={t.presenter.notesTextLarger}
             variant="ghost"
-            size="icon-xs"
+            size="icon-sm"
             onClick={() => setSizeIndex((i) => Math.min(NOTES_FONT_SIZES.length - 1, i + 1))}
             disabled={sizeIndex === NOTES_FONT_SIZES.length - 1}
-            title={t.presenter.notesTextLarger}
-            aria-label={t.presenter.notesTextLarger}
           >
             <AArrowUp className="size-4" />
-          </Button>
+          </ConsoleButton>
         </div>
       </div>
       <div
-        className="min-h-0 flex-1 overflow-y-auto rounded-[6px] border border-border bg-card p-3 leading-relaxed text-card-foreground"
+        key={index}
+        className="scroll-fade min-h-0 flex-1 overflow-y-auto px-4 pb-4 leading-[1.65] text-foreground/90"
         style={{ fontSize: NOTES_FONT_SIZES[sizeIndex] }}
       >
         {note?.trim() ? (
@@ -748,88 +1006,55 @@ function SpeakerNotes({ note }: { note: string | undefined }) {
           </span>
         )}
       </div>
-    </div>
-  );
-}
-
-function PresenterJumpControl({
-  total,
-  current,
-  onJump,
-}: {
-  total: number;
-  current: number;
-  onJump: (index: number) => void;
-}) {
-  const [value, setValue] = useState('');
-  const t = useLocale();
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const n = Number.parseInt(value, 10);
-        if (Number.isFinite(n) && n >= 1 && n <= total) {
-          onJump(n - 1);
-          setValue('');
-        }
-      }}
-      className="flex items-center gap-2"
-    >
-      <SectionLabel>{t.presenter.jump}</SectionLabel>
-      <input
-        type="number"
-        min={1}
-        max={total}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder={(current + 1).toString()}
-        className="h-8 w-20 rounded-[5px] border border-border bg-card px-2 font-mono text-[12px] tabular-nums outline-none focus-visible:border-foreground/30"
-      />
-      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">/ {total}</span>
-    </form>
-  );
-}
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <span className="eyebrow">{children}</span>;
-}
-
-function PreviewStepHost({ revealed, children }: { revealed: number; children: ReactNode }) {
-  const noopControllerRef = useRef<StepController | null>(null);
-  return (
-    <StepHost
-      isActivePage={false}
-      entryDirection="jump"
-      controllerRef={noopControllerRef}
-      controlledRevealed={revealed}
-    >
-      {children}
-    </StepHost>
+    </section>
   );
 }
 
 function Clock() {
-  const now = useNow();
+  const [now, setNow] = useState(() => new Date());
   const t = useLocale();
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
   return (
     <time
       title={t.presenter.currentTime}
-      className="font-mono text-[12px] tabular-nums text-muted-foreground"
+      className="nums shrink-0 text-[12.5px] font-medium text-muted-foreground"
     >
-      {new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+      {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
     </time>
   );
 }
 
-function ElapsedClock({ startedAt }: { startedAt: number }) {
-  const now = useNow();
+function ElapsedClock({
+  startedAt,
+  pausedElapsed,
+}: {
+  startedAt: number;
+  pausedElapsed: number | null;
+}) {
+  const [, setTick] = useState(0);
   const t = useLocale();
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const elapsedMs = pausedElapsed ?? Date.now() - startedAt;
+  const elapsed = Math.max(0, Math.floor(elapsedMs / 1000));
+  const h = Math.floor(elapsed / 3600);
+  const m = Math.floor((elapsed % 3600) / 60);
+  const s = elapsed % 60;
+  const text = h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
   return (
     <time
       title={t.presenter.elapsed}
-      className="font-mono text-[18px] tabular-nums text-foreground"
+      className={cn(
+        'transition-colors duration-200',
+        pausedElapsed !== null ? 'animate-pulse text-muted-foreground' : 'text-foreground',
+      )}
     >
-      {formatClock((now - startedAt) / 1000)}
+      {text}
     </time>
   );
 }

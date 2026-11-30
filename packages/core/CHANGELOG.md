@@ -1,5 +1,141 @@
 # @open-slide/core
 
+## 2.6.0
+
+### Minor Changes
+
+- [#668](https://github.com/open-slide/open-slide/pull/668) [`5c17166`](https://github.com/open-slide/open-slide/commit/5c171663c0785211dd3ed76f420bab565cdb778c) Thanks [@1weiho](https://github.com/1weiho)! - Redesign the Themes gallery and theme viewer with palette swatches, a page filmstrip, and a one-click Copy prompt, and drop the 2–3 page limit on theme demos.
+
+### Patch Changes
+
+- [#664](https://github.com/open-slide/open-slide/pull/664) [`16ed629`](https://github.com/open-slide/open-slide/commit/16ed62926898ee6ab5bc87cb0ae851a6754d7e0f) Thanks [@1weiho](https://github.com/1weiho)! - Even out the asset manager's toolbar padding so side insets match top and bottom.
+
+- [#666](https://github.com/open-slide/open-slide/pull/666) [`7db064b`](https://github.com/open-slide/open-slide/commit/7db064bbf6f903baad82cdce330725e52cf976cd) Thanks [@1weiho](https://github.com/1weiho)! - Fix clipped thumbnails and a broken top divider in the editor's grid overview.
+
+- [#665](https://github.com/open-slide/open-slide/pull/665) [`34f7474`](https://github.com/open-slide/open-slide/commit/34f74744f6117a95f65cc3afda4370ddba99441f) Thanks [@1weiho](https://github.com/1weiho)! - Stop iCloud Passwords from offering AutoFill when focusing the agent composer.
+
+- [#663](https://github.com/open-slide/open-slide/pull/663) [`3c263dd`](https://github.com/open-slide/open-slide/commit/3c263dd10826f5e86a978ae38e10aac482304aa1) Thanks [@1weiho](https://github.com/1weiho)! - Remove the deck header dividers and center the deck title across the full header width.
+
+## 2.5.0
+
+### Minor Changes
+
+- [#656](https://github.com/open-slide/open-slide/pull/656) [`74b58b4`](https://github.com/open-slide/open-slide/commit/74b58b40fc0739a862304580249735084f992b47) Thanks [@1weiho](https://github.com/1weiho)! - Add an embeddable player at `/s/<slide-id>/embed`, with copy embed link and embed code actions in the link menu.
+
+- [#558](https://github.com/open-slide/open-slide/pull/558) [`2362a14`](https://github.com/open-slide/open-slide/commit/2362a14cf9ed76386c09f57af51adc3f1ab80f40) Thanks [@1weiho](https://github.com/1weiho)! - Show new versions in a sidebar card with a cover and release notes, update and restart the dev server in one click behind a locked progress dialog, and open "What's new" after every upgrade.
+
+### Patch Changes
+
+- [#658](https://github.com/open-slide/open-slide/pull/658) [`6408e4b`](https://github.com/open-slide/open-slide/commit/6408e4b7e2b5e9204dbcd52e8465cb16618ee6c0) Thanks [@1weiho](https://github.com/1weiho)! - Use a share icon for the deck share menu button.
+
+## 2.4.1
+
+### Patch Changes
+
+- [#611](https://github.com/open-slide/open-slide/pull/611) [`8ea9a0d`](https://github.com/open-slide/open-slide/commit/8ea9a0dd0e03a0cf9ccb864104a037f12625eeae) Thanks [@maxmilian](https://github.com/maxmilian)! - Keep the Enter that confirms an IME candidate from sending an agent message in Safari and other WebKit browsers, where that keydown reports `isComposing: false` with `keyCode` 229.
+
+- [#640](https://github.com/open-slide/open-slide/pull/640) [`258506c`](https://github.com/open-slide/open-slide/commit/258506c04571c4e6073ed93371ff675c8bc1138b) Thanks [@maxmilian](https://github.com/maxmilian)! - Codex follow-up replies in the agent panel now appear below your latest message instead of replacing an earlier reply.
+
+- [#639](https://github.com/open-slide/open-slide/pull/639) [`6e66493`](https://github.com/open-slide/open-slide/commit/6e66493ff4f0b03f84f4746a3e1ca56428eb82c8) Thanks [@jowitte](https://github.com/jowitte)! - Keep inline links clickable in the editable PPTX export.
+
+- [#642](https://github.com/open-slide/open-slide/pull/642) [`4e78bd6`](https://github.com/open-slide/open-slide/commit/4e78bd62ac49ef7627bff9e26135ad1a7d841349) Thanks [@umeGe](https://github.com/umeGe)! - Give PPTX list items the same bullet-to-text gap as the preview.
+
+- [#587](https://github.com/open-slide/open-slide/pull/587) [`8a26366`](https://github.com/open-slide/open-slide/commit/8a26366d03a7a687ebff5556913c7bbd7b389979) Thanks [@SusieeTheLinuxUser](https://github.com/SusieeTheLinuxUser)! - Stop the Windows CLI version probe from printing a Node DEP0190 deprecation warning.
+
+- [#629](https://github.com/open-slide/open-slide/pull/629) [`8e52ab5`](https://github.com/open-slide/open-slide/commit/8e52ab52a0d9e8fab8d5e754020fcc3399e79fa1) Thanks [@1weiho](https://github.com/1weiho)! - Show slide compile and render errors in place of a blank page, with the file location, code frame, and a "Copy fix prompt" button; a broken save keeps the last working version on screen.
+
+## 2.4.0
+
+### Minor Changes
+
+- [#604](https://github.com/open-slide/open-slide/pull/604) [`0596aed`](https://github.com/open-slide/open-slide/commit/0596aed32c84bd794a76d125111c85b816786fc1) Thanks [@1weiho](https://github.com/1weiho)! - Support the open-slide desktop app: open decks in its tabs, let its native window material show through the chrome, use the agent SDKs it bundles, and save or discard unsaved edits before it closes a tab.
+
+- [#604](https://github.com/open-slide/open-slide/pull/604) [`0596aed`](https://github.com/open-slide/open-slide/commit/0596aed32c84bd794a76d125111c85b816786fc1) Thanks [@1weiho](https://github.com/1weiho)! - Show the current page's background, transition, and step count in the Format panel when nothing is selected, with the background editable when the page sets it.
+
+### Patch Changes
+
+- [#648](https://github.com/open-slide/open-slide/pull/648) [`eb44cec`](https://github.com/open-slide/open-slide/commit/eb44cecc9fc1b067d2079111f1e7f0a7e07f5ee1) Thanks [@1weiho](https://github.com/1weiho)! - Move the agent model picker into the composer with a reasoning slider, add Supervised, Auto-accept edits, Auto and Full access permission modes with Auto as the default, and show the chat title in the agent panel header.
+
+- [#649](https://github.com/open-slide/open-slide/pull/649) [`7a68a29`](https://github.com/open-slide/open-slide/commit/7a68a2992dbd0fbe1e8271d3197c5bd562548f4f) Thanks [@1weiho](https://github.com/1weiho)! - Remove the Beta badge from the agent panel header.
+
+- [#604](https://github.com/open-slide/open-slide/pull/604) [`0596aed`](https://github.com/open-slide/open-slide/commit/0596aed32c84bd794a76d125111c85b816786fc1) Thanks [@1weiho](https://github.com/1weiho)! - Stream agent progress over the HMR socket so many open tabs no longer stall the app, finish saving agent conversations before the dev server exits, and find agent CLIs behind Windows command shims.
+
+- [#647](https://github.com/open-slide/open-slide/pull/647) [`d3cb4c9`](https://github.com/open-slide/open-slide/commit/d3cb4c993b43c93dd0b45ddaf8e3973fbc403984) Thanks [@1weiho](https://github.com/1weiho)! - Polish agent reply typography with faded scroll edges, and render nested lists, list start numbers, and `---` rules in agent replies and speaker notes.
+
+- [#627](https://github.com/open-slide/open-slide/pull/627) [`ceba46b`](https://github.com/open-slide/open-slide/commit/ceba46b553200371b23ac68f72ffdca8b6e6120f) Thanks [@1weiho](https://github.com/1weiho)! - Press Delete or Backspace in the visual editor to remove the selected elements; the removal is undoable and written on save.
+
+- [#604](https://github.com/open-slide/open-slide/pull/604) [`0596aed`](https://github.com/open-slide/open-slide/commit/0596aed32c84bd794a76d125111c85b816786fc1) Thanks [@1weiho](https://github.com/1weiho)! - Keep theme edits and their undo history when a save fails, keep design edits made while a save is in flight, and stop retried style saves from overwriting newer values.
+
+- [#604](https://github.com/open-slide/open-slide/pull/604) [`0596aed`](https://github.com/open-slide/open-slide/commit/0596aed32c84bd794a76d125111c85b816786fc1) Thanks [@1weiho](https://github.com/1weiho)! - Drop the `shadcn` CLI from runtime dependencies, cutting about 70 MB from installs.
+
+- [#604](https://github.com/open-slide/open-slide/pull/604) [`0596aed`](https://github.com/open-slide/open-slide/commit/0596aed32c84bd794a76d125111c85b816786fc1) Thanks [@1weiho](https://github.com/1weiho)! - Read oklch and other non-RGB colors in the Format panel.
+
+- [#632](https://github.com/open-slide/open-slide/pull/632) [`769699b`](https://github.com/open-slide/open-slide/commit/769699b5892867531b0c7e2fdbf5dd41fd8f3a98) Thanks [@1weiho](https://github.com/1weiho)! - Keep the settings a host app passes to the dev server in one module.
+
+- [#646](https://github.com/open-slide/open-slide/pull/646) [`7593419`](https://github.com/open-slide/open-slide/commit/759341983e6a824c0fda84a291d0ed4c724a61c2) Thanks [@1weiho](https://github.com/1weiho)! - Keep the language in sync across open tabs, so switching it on Home updates every deck tab in the desktop app.
+
+- [#604](https://github.com/open-slide/open-slide/pull/604) [`0596aed`](https://github.com/open-slide/open-slide/commit/0596aed32c84bd794a76d125111c85b816786fc1) Thanks [@1weiho](https://github.com/1weiho)! - Restyle menus with a frosted surface, a soft hover instead of an inverted fill, and a checkmark for the current language and theme.
+
+- [#604](https://github.com/open-slide/open-slide/pull/604) [`0596aed`](https://github.com/open-slide/open-slide/commit/0596aed32c84bd794a76d125111c85b816786fc1) Thanks [@1weiho](https://github.com/1weiho)! - Remove the "Agent connected" badge from the slide header, show the side panel without its open animation on first load, and make the sidebar's app title unselectable.
+
+- [#604](https://github.com/open-slide/open-slide/pull/604) [`0596aed`](https://github.com/open-slide/open-slide/commit/0596aed32c84bd794a76d125111c85b816786fc1) Thanks [@1weiho](https://github.com/1weiho)! - Keep speaker notes still being typed when you leave a slide or deck, and keep them on the right page when pages are reordered, duplicated, or deleted mid-save.
+
+- [#634](https://github.com/open-slide/open-slide/pull/634) [`69e72aa`](https://github.com/open-slide/open-slide/commit/69e72aaea5bdc12526c74f927eacac697e629d91) Thanks [@1weiho](https://github.com/1weiho)! - Give menus, popovers, dialogs, toasts and floating chrome a translucent, blurred material.
+
+## 2.3.2
+
+### Patch Changes
+
+- [#609](https://github.com/open-slide/open-slide/pull/609) [`034b070`](https://github.com/open-slide/open-slide/commit/034b07032f81ec6e9692f2463cdcb88b77a5d893) Thanks [@huntie](https://github.com/huntie)! - Keep slide text left-aligned in the overview grid and every other thumbnail instead of inheriting the host's alignment.
+
+- [#588](https://github.com/open-slide/open-slide/pull/588) [`d12e3e1`](https://github.com/open-slide/open-slide/commit/d12e3e1d8b208d326f3fce370e42bede3fb96b74) Thanks [@1weiho](https://github.com/1weiho)! - Show New deck before an agent is connected, so first-time users can create a deck and install an agent from the panel.
+
+- [#599](https://github.com/open-slide/open-slide/pull/599) [`2f7edd0`](https://github.com/open-slide/open-slide/commit/2f7edd01405e3da1d63d603ce4efe09568da3e97) Thanks [@Ruxiu0409](https://github.com/Ruxiu0409)! - Keep slide text left-aligned in the mobile thumbnail strip instead of inheriting the button's centered alignment.
+
+- [#589](https://github.com/open-slide/open-slide/pull/589) [`557b56e`](https://github.com/open-slide/open-slide/commit/557b56e277277ff16860eb7398fffae962866f0c) Thanks [@1weiho](https://github.com/1weiho)! - Fade to black when entering and leaving present mode, and nudge the slide with a hint when stepping past the last slide.
+
+## 2.3.1
+
+### Patch Changes
+
+- [#574](https://github.com/open-slide/open-slide/pull/574) [`8b67b02`](https://github.com/open-slide/open-slide/commit/8b67b0257d1f23138afcd640aaa0e0a468bd5f7c) Thanks [@1weiho](https://github.com/1weiho)! - Ship the agent modules the app imports so `open-slide dev` no longer fails to resolve `agent/types`, and stop publishing test files.
+
+## 2.3.0
+
+### Minor Changes
+
+- [#567](https://github.com/open-slide/open-slide/pull/567) [`c93ca36`](https://github.com/open-slide/open-slide/commit/c93ca36f2463cdf0fc47dc91fda2bea8c2a3d030) Thanks [@1weiho](https://github.com/1weiho)! - Add an in-app agent panel that uses a locally installed Claude Code or Codex to draft decks, apply comments, and edit pages.
+
+### Patch Changes
+
+- [#559](https://github.com/open-slide/open-slide/pull/559) [`4081bf9`](https://github.com/open-slide/open-slide/commit/4081bf973db1c4b81b2772fafa66f93004c98bde) Thanks [@1weiho](https://github.com/1weiho)! - Keep letterbox bars black in present mode when the screen isn't 16:9.
+
+## 2.2.0
+
+### Minor Changes
+
+- [#556](https://github.com/open-slide/open-slide/pull/556) [`92d58d7`](https://github.com/open-slide/open-slide/commit/92d58d7a3b4a50476689af58240649e99bf83be6) Thanks [@1weiho](https://github.com/1weiho)! - Move comments into a toolbar comment mode: click an element or drag across a region, write the note in a floating composer, and see every pending comment as a numbered pin beside its target.
+
+## 2.1.0
+
+### Minor Changes
+
+- [#546](https://github.com/open-slide/open-slide/pull/546) [`4ed1175`](https://github.com/open-slide/open-slide/commit/4ed11753107aa895eb4b480824194ef15ab5f52c) Thanks [@1weiho](https://github.com/1weiho)! - Add a dev-only `/s/<id>/preview?p=N` route that renders a single page without editor chrome, and teach the built-in skills to screenshot it for a quick visual check.
+
+- [#524](https://github.com/open-slide/open-slide/pull/524) [`65026ea`](https://github.com/open-slide/open-slide/commit/65026ea3c05e656c3ba84792dae474a7479051c2) Thanks [@diegoctal](https://github.com/diegoctal)! - Add a Spanish (Español) translation of the UI to the language switcher.
+
+### Patch Changes
+
+- [#512](https://github.com/open-slide/open-slide/pull/512) [`9195cbe`](https://github.com/open-slide/open-slide/commit/9195cbe15bf8dad17ff84a85c6f547ea4b7e4bae) Thanks [@gonzalovargas](https://github.com/gonzalovargas)! - Navigate between focused slide thumbnails with the arrow keys.
+
+- [#544](https://github.com/open-slide/open-slide/pull/544) [`b2bd016`](https://github.com/open-slide/open-slide/commit/b2bd016efe147d1dd518c2d40989a78b797c4062) Thanks [@1weiho](https://github.com/1weiho)! - Keep slide toolbar titles and actions accessible in narrow windows.
+
+- [#548](https://github.com/open-slide/open-slide/pull/548) [`92b7193`](https://github.com/open-slide/open-slide/commit/92b7193219273e1abce18e0cbd9402208a1e06ea) Thanks [@1weiho](https://github.com/1weiho)! - Refresh the favicon and sidebar logo with the new open-slide mark.
+
+- [#539](https://github.com/open-slide/open-slide/pull/539) [`ad82b89`](https://github.com/open-slide/open-slide/commit/ad82b8966793a90113e7d69988f6dc354bfec421) Thanks [@stantheman0128](https://github.com/stantheman0128)! - Duplicating a slide no longer creates a second folder whose name differs only by letter case.
+
+- [#522](https://github.com/open-slide/open-slide/pull/522) [`abafe9e`](https://github.com/open-slide/open-slide/commit/abafe9ead0807fcd2149a4e70f734eeb41734fa9) Thanks [@1weiho](https://github.com/1weiho)! - Undo and redo now jump back to the page where the edit was made and select the changed element, and the undo/redo buttons show their keyboard shortcuts.
+
 ## 2.0.1
 
 ### Patch Changes
