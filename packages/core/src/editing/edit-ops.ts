@@ -1199,16 +1199,15 @@ function buildInstanceTextSplices(
     plans.push({ index, result, signature: JSON.stringify(result) });
   }
 
+  let chosen: Plan | undefined;
   // A position among rendered copies names its source only when no copy can
   // be skipped, repeated or reordered on the way to the screen.
-  const selected = hint?.ordinal === undefined ? undefined : texts[hint.ordinal];
-  const selectedShowsText =
-    selected &&
-    (prevText === undefined || alignInstanceText(selected.parts, prevText).length > 0) &&
-    positionNamesSource();
-  let chosen: Plan | undefined;
-  if (selectedShowsText) {
-    chosen = plans.find((plan) => plan.index === hint?.ordinal);
+  if (hint?.ordinal !== undefined && positionNamesSource()) {
+    const selected = texts[hint.ordinal];
+    const shows = (parts: TextRangePart[]) =>
+      prevText === undefined || alignInstanceText(parts, prevText).length > 0;
+    if (!selected || !shows(selected.parts)) return { error: STALE_INSTANCE_ERROR };
+    chosen = plans.find((plan) => plan.index === hint.ordinal);
     // The selected copy is computed; an identical editable copy is not it.
     if (!chosen) return { error: COMPUTED_TEXT_ERROR };
   } else {

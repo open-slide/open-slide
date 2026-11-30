@@ -1698,6 +1698,95 @@ describe('applyEdit / reused component text', () => {
     );
   });
 
+  it('refuses a position that names a copy showing other text', () => {
+    const src = [
+      "const rows = [{ label: 'One' }, { label: 'Two' }];",
+      'export default [() => (',
+      '  <ul>',
+      '    {rows.map((row) => (',
+      '      <li key={row.label}>{row.label}</li>',
+      '    ))}',
+      '  </ul>',
+      ')];',
+      '',
+    ].join('\n');
+    for (const ordinal of [1, 2]) {
+      refused(editText(src, '<li', 'One', 'Changed', { calls: [], ordinal }), /slide changed/);
+    }
+    expect(ok(editText(src, '<li', 'One', 'Changed', { calls: [], ordinal: 0 }))).toContain(
+      "[{ label: 'Changed' }, { label: 'Two' }]",
+    );
+  });
+
+  it('takes pages from the default export alone', () => {
+    const called = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'const Group = () => <Card title="Same" />;',
+      'const helpers = [Group];',
+      'export default [() => <section>{Group()}{Group()}</section>];',
+      '',
+    ].join('\n');
+    refused(editText(called, '<h3>', 'Same', 'Changed'), /shared by every copy/);
+
+    const named = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'const Only = () => <Card title="Same" />;',
+      'const pages = [Only];',
+      'export default pages;',
+      '',
+    ].join('\n');
+    expect(ok(editText(named, '<h3>', 'Same', 'Changed'))).toContain('<Card title="Changed" />');
+  });
+
+  it('refuses a call kept in a variable, which may be shown more than once', () => {
+    const src = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'const tile = <Card title="Same" />;',
+      'export default [() => <section>{tile}{tile}</section>];',
+      '',
+    ].join('\n');
+    refused(editText(src, '<h3>', 'Same', 'Changed'), /shared by every copy/);
+  });
+
+  const held = (wrapper: string, page: string) =>
+    [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      wrapper,
+      `export default [() => ${page}];`,
+      '',
+    ].join('\n');
+
+  it('refuses a call inside a wrapper that shows it more than once', () => {
+    const children = held(
+      'const Twice = ({ children }) => <>{children}{children}</>;',
+      '<Twice><Card title="Same" /></Twice>',
+    );
+    refused(editText(children, '<h3>', 'Same', 'Changed'), /shared by every copy/);
+    const prop = held(
+      'const Poster = ({ footer }) => <div>{footer}<footer>{footer}</footer></div>;',
+      '<Poster footer={<Card title="Same" />} />',
+    );
+    refused(editText(prop, '<h3>', 'Same', 'Changed'), /shared by every copy/);
+  });
+
+  it('writes a call inside a wrapper that shows it once', () => {
+    const children = held(
+      'const Frame = ({ children }) => <div>{children}</div>;',
+      '<Frame><Card title="Same" /></Frame>',
+    );
+    expect(ok(editText(children, '<h3>', 'Same', 'Changed'))).toContain('<Card title="Changed" />');
+    const prop = held(
+      'const Poster = ({ footer }) => <div>{footer}</div>;',
+      '<Poster footer={<Card title="Same" />} />',
+    );
+    expect(ok(editText(prop, '<h3>', 'Same', 'Changed'))).toContain('<Card title="Changed" />');
+    const imported = held(
+      "import { Step } from '@open-slide/core';",
+      '<Step><Card title="Same" /></Step>',
+    );
+    expect(ok(editText(imported, '<h3>', 'Same', 'Changed'))).toContain('<Card title="Changed" />');
+  });
+
   it('styles the clicked element even when its text is spelled out elsewhere', () => {
     const src = [
       'const Card = ({ title }: { title: string }) => (',

@@ -66,9 +66,9 @@ type Scope = {
   declarators: Declarator[];
   // Names assigned to after their declaration, or mutated through a member.
   written: Set<string>;
-  loops: t.Node[];
   // Functions the deck renders itself: the default export, or the pages listed in it.
   pages: Set<Fn>;
+  imports: Set<string>;
 };
 
 const MAX_DEPTH = 16;
@@ -175,16 +175,15 @@ function buildScope(ast: t.File): Scope {
     callSites: new Map(),
     declarators: [],
     written: new Set(),
-    loops: [],
     pages: new Set(),
+    imports: new Set(),
   };
   const catches: t.CatchClause[] = [];
   const declarations: t.VariableDeclaration[] = [];
   const blocks: t.Node[] = [ast.program];
   const tags: t.JSXElement[] = [];
-  const listed = new Set<string>();
+  let deck: t.Node | null = null;
   walkAll(ast, (node) => {
-    if (t.isLoop(node)) scope.loops.push(node);
     if (isFn(node)) {
       scope.functions.push(node);
     } else if (t.isVariableDeclaration(node)) {
@@ -195,13 +194,10 @@ function buildScope(ast: t.File): Scope {
       if (t.isForXStatement(node) && !t.isVariableDeclaration(node.left)) {
         for (const name of writtenNames(node.left)) scope.written.add(name);
       }
-    } else if (t.isArrayExpression(node)) {
-      for (const element of node.elements) {
-        if (isFn(element)) scope.pages.add(element);
-        else if (t.isIdentifier(element)) listed.add(element.name);
-      }
     } else if (t.isExportDefaultDeclaration(node)) {
-      if (isFn(node.declaration)) scope.pages.add(node.declaration);
+      deck = node.declaration;
+    } else if (t.isImportDeclaration(node)) {
+      for (const specifier of node.specifiers) scope.imports.add(specifier.local.name);
     } else if (t.isCatchClause(node)) {
       blocks.push(node);
       catches.push(node);
@@ -244,8 +240,19 @@ function buildScope(ast: t.File): Scope {
     });
   }
   const named = new Map([...scope.components].map(([fn, name]) => [name, fn]));
-  for (const [name, fn] of named) {
-    if (listed.has(name)) scope.pages.add(fn);
+  const moduleValue = (node: t.Node | null): t.Node | null => {
+    const value = node && unwrap(node);
+    if (!t.isIdentifier(value)) return value;
+    const declared = scope.declarators.find(
+      ({ node: declarator, owner }) =>
+        !owner && t.isIdentifier(declarator.id) && declarator.id.name === value.name,
+    );
+    return named.get(value.name) ?? (declared?.node.init ? unwrap(declared.node.init) : null);
+  };
+  const exported = moduleValue(deck);
+  for (const entry of t.isArrayExpression(exported) ? exported.elements : [exported]) {
+    const page = moduleValue(entry);
+    if (isFn(page)) scope.pages.add(page);
   }
   for (const tag of tags.sort((a, b) => (a.start ?? 0) - (b.start ?? 0))) {
     const name = tag.openingElement.name;
@@ -567,13 +574,12 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
   }
 
   function positionNamesSource(node: t.Node, trails: Trail[]): boolean {
+    const rendererOf = (current: t.Node) => straightLineFunction(scope, ast, current, true);
     const componentKeys = [...scope.components.keys()].map((fn) => fn.start ?? 0);
     return trails.every((trail) => {
       if (!listsEveryRow(trail)) return false;
       if (componentKeys.some((key) => trail.get(key) !== trails[0].get(key))) return false;
-      return rendersOnce(scope, node, trail, (current) =>
-        straightLineFunction(scope, ast, current),
-      );
+      return rendersOnce(scope, rendererOf(node), trail, rendererOf);
     });
   }
 
@@ -608,6 +614,7 @@ const PASS_THROUGH = new Set([
   'JSXElement',
   'JSXFragment',
   'JSXExpressionContainer',
+  'JSXOpeningElement',
   'ParenthesizedExpression',
   'TSAsExpression',
   'TSSatisfiesExpression',
@@ -616,23 +623,42 @@ const PASS_THROUGH = new Set([
   'BlockStatement',
 ]);
 
+// These can leave out what they hold, never show it twice.
+const BRANCHES = new Set(['ConditionalExpression', 'LogicalExpression', 'IfStatement']);
+
 function isComponentTag(node: t.Node): node is t.JSXElement {
   if (!t.isJSXElement(node)) return false;
   const name = node.openingElement.name;
   return !t.isJSXIdentifier(name) || /^[A-Z]/.test(name.name);
 }
 
-function readsChildren(scope: Scope, fn: Fn, node: t.Node): boolean {
+function readsProp(scope: Scope, fn: Fn, node: t.Node, prop: string): boolean {
   if (!t.isJSXExpressionContainer(node) || innermostFunction(scope, node) !== fn) return false;
   const expression = node.expression;
-  if (t.isIdentifier(expression)) return expression.name === 'children';
-  return t.isMemberExpression(expression) && propertyKey(expression.property, false) === 'children';
+  if (t.isIdentifier(expression)) return expression.name === prop;
+  return t.isMemberExpression(expression) && propertyKey(expression.property, false) === prop;
 }
 
-// The function around `node`, if nothing between the two can skip or repeat
-// it: no branch, no early return, no loop, and no wrapper component other than
-// one of the slide's own that shows its children in a single such place.
-function straightLineFunction(scope: Scope, ast: t.File, node: t.Node, depth = 0): Fn | null {
+function isImportedTag(scope: Scope, tag: t.JSXElement): boolean {
+  let name: t.Node = tag.openingElement.name;
+  while (t.isJSXMemberExpression(name)) name = name.object;
+  return (
+    t.isJSXIdentifier(name) && scope.imports.has(name.name) && !shadowed(scope, name.name, tag)
+  );
+}
+
+// The function around `node`, if nothing between the two can repeat it: no
+// loop, no variable, no call, and no component of this file other than one
+// that shows the children or prop holding `node` in a single such place.
+// `exact` also rules out what can skip it: a branch, an early return, or a
+// component from another file, which the lenient check takes on trust.
+function straightLineFunction(
+  scope: Scope,
+  ast: t.File,
+  node: t.Node,
+  exact: boolean,
+  depth = 0,
+): Fn | null {
   if (depth > MAX_DEPTH) return null;
   const span = size(node);
   const ancestors: t.Node[] = [];
@@ -643,18 +669,32 @@ function straightLineFunction(scope: Scope, ast: t.File, node: t.Node, depth = 0
   ancestors.sort((a, b) => size(a) - size(b));
   const fn = ancestors.find(isFn);
   if (!fn) return null;
+  let holder = 'children';
   for (const ancestor of ancestors.slice(0, ancestors.indexOf(fn))) {
-    if (!PASS_THROUGH.has(ancestor.type)) return null;
-    if (!isComponentTag(ancestor)) continue;
+    if (t.isJSXAttribute(ancestor)) {
+      holder = t.isJSXIdentifier(ancestor.name) ? ancestor.name.name : '';
+      continue;
+    }
+    if (!PASS_THROUGH.has(ancestor.type) && (exact || !BRANCHES.has(ancestor.type))) return null;
+    if (!t.isJSXElement(ancestor)) continue;
+    const prop = holder;
+    holder = 'children';
     const wrapper = [...scope.callSites].find(([, sites]) => sites.includes(ancestor))?.[0];
-    if (!wrapper) return null;
+    if (!wrapper) {
+      const trusted = isComponentTag(ancestor)
+        ? !exact && isImportedTag(scope, ancestor)
+        : prop === 'children';
+      if (!trusted) return null;
+      continue;
+    }
     const slots: t.Node[] = [];
     walkAll(wrapper.body, (inner) => {
-      if (readsChildren(scope, wrapper, inner)) slots.push(inner);
+      if (readsProp(scope, wrapper, inner, prop)) slots.push(inner);
     });
     if (slots.length !== 1) return null;
-    if (straightLineFunction(scope, ast, slots[0], depth + 1) !== wrapper) return null;
+    if (straightLineFunction(scope, ast, slots[0], exact, depth + 1) !== wrapper) return null;
   }
+  if (!exact) return fn;
   let returns = 0;
   walkAll(fn.body, (inner) => {
     if (t.isReturnStatement(inner) && innermostFunction(scope, inner) === fn) returns += 1;
@@ -662,43 +702,45 @@ function straightLineFunction(scope: Scope, ast: t.File, node: t.Node, depth = 0
   return returns > 1 ? null : fn;
 }
 
-// Whether `node` reaches the screen exactly once for the rows and call sites
-// `trail` picks, all the way up to the page. `rendererOf` names the function
-// that renders a node, or nothing when it cannot vouch for the way there.
+// Where what `fn` returns is shown: the `.map()` call or call site `trail`
+// picks, `true` once it is a page of the deck, `false` when that is not known
+// to be a single place.
+function shownAt(scope: Scope, fn: Fn, trail: Trail): t.Node | boolean {
+  const key = fn.start ?? 0;
+  const mapped = scope.mapCallbacks.get(fn);
+  // Rows the trail does not tell apart all show the same source.
+  if (mapped) return trail.has(key) ? mapped.call : false;
+  const sites = scope.callSites.get(fn) ?? [];
+  if (scope.pages.has(fn)) return sites.length === 0;
+  if (!scope.components.has(fn)) return false;
+  const chosen = sites.filter((site) => !trail.has(key) || site.start === trail.get(key));
+  return chosen.length === 1 ? chosen[0] : false;
+}
+
+// Whether what `fn` returns reaches the screen exactly once for the rows and
+// call sites `trail` picks, all the way up to the page.
 function rendersOnce(
   scope: Scope,
-  node: t.Node,
+  fn: Fn | null,
   trail: Trail,
   rendererOf: (node: t.Node) => Fn | null,
 ): boolean {
-  let current = node;
-  for (let depth = 0; depth < MAX_DEPTH; depth++) {
-    if (scope.loops.some((loop) => covers(loop, current))) return false;
-    // Module-level data is built once.
-    if (!innermostFunction(scope, current)) return true;
-    const fn = rendererOf(current);
-    if (!fn) return false;
-    const key = fn.start ?? 0;
-    const mapped = scope.mapCallbacks.get(fn);
-    if (mapped) {
-      // Rows the trail does not tell apart all show the same source.
-      if (!trail.has(key)) return false;
-      current = mapped.call;
-      continue;
-    }
-    const sites = scope.callSites.get(fn) ?? [];
-    if (scope.pages.has(fn)) return sites.length === 0;
-    if (!scope.components.has(fn)) return false;
-    const chosen = sites.filter((site) => !trail.has(key) || site.start === trail.get(key));
-    if (chosen.length !== 1) return false;
-    current = chosen[0];
+  let current = fn;
+  for (let depth = 0; current && depth < MAX_DEPTH; depth++) {
+    const shown = shownAt(scope, current, trail);
+    if (typeof shown === 'boolean') return shown;
+    current = rendererOf(shown);
   }
   return false;
 }
 
-// Whether a single rendered copy reads the source at `node`. With a trail, the
-// node is an element and the trail says which rows and call sites it sits in.
-export function readByOneCopy(ast: t.File, node: t.Node, trail: Trail = new Map()): boolean {
+// Whether a single rendered copy reads the source at `node`. With a trail the
+// node is an element, which has to reach the screen once for the rows and call
+// sites the trail picks; without one it is data, which only has to be built once.
+export function readByOneCopy(ast: t.File, node: t.Node, trail?: Trail): boolean {
   const scope = scopeOf(ast);
-  return rendersOnce(scope, node, trail, (current) => innermostFunction(scope, current));
+  const rendererOf = (current: t.Node) => straightLineFunction(scope, ast, current, false);
+  if (trail) return rendersOnce(scope, rendererOf(node), trail, rendererOf);
+  const builder = innermostFunction(scope, node);
+  return !builder || rendersOnce(scope, builder, new Map(), rendererOf);
 }
