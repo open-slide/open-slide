@@ -172,6 +172,7 @@ function lineBoxRect(el: HTMLElement, rect: LocalRect): LocalRect {
   const lineHeight = parsePx(styles.lineHeight);
   if (
     styles.display !== 'inline' ||
+    styles.writingMode !== 'horizontal-tb' ||
     REPLACED_ELEMENTS.has(el.localName) ||
     lineHeight === null ||
     el.getClientRects().length > 1
