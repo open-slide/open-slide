@@ -168,6 +168,8 @@ export type Locale = {
     white: string;
     reset: string;
     resetTimer: string;
+    pause: string;
+    resume: string;
     currentTime: string;
     elapsed: string;
     jump: string;

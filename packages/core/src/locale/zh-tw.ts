@@ -162,6 +162,8 @@ export const zhTW: Locale = {
     white: '白屏',
     reset: '重設',
     resetTimer: '重設計時器',
+    pause: '暫停',
+    resume: '繼續',
     currentTime: '目前時間',
     elapsed: '已耗時',
     jump: '跳至',

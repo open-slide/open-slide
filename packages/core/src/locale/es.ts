@@ -164,6 +164,8 @@ export const es: Locale = {
     white: 'Blanco',
     reset: 'Reiniciar',
     resetTimer: 'Reiniciar cronómetro',
+    pause: 'Pausar',
+    resume: 'Reanudar',
     currentTime: 'Hora actual',
     elapsed: 'Transcurrido',
     jump: 'Ir a',

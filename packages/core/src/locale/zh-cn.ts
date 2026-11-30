@@ -162,6 +162,8 @@ export const zhCN: Locale = {
     white: '白屏',
     reset: '重置',
     resetTimer: '重置计时器',
+    pause: '暂停',
+    resume: '继续',
     currentTime: '当前时间',
     elapsed: '已用时',
     jump: '跳至',

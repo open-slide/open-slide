@@ -5,6 +5,8 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Pause,
+  Play,
   RotateCcw,
   Square,
   Sun,
@@ -49,6 +51,10 @@ export function Presenter() {
   // Local timer fallback — counts up from when the presenter window opened
   // until the projection window publishes its actual `startedAt`.
   const [localStart] = useState(() => Date.now());
+  // Once resumed, the presenter shifts its own start past the paused span
+  // instead of following the projection's `startedAt`.
+  const [resumedStart, setResumedStart] = useState<number | null>(null);
+  const [pausedAt, setPausedAt] = useState<number | null>(null);
   const [hasProjection, setHasProjection] = useState(false);
   const requestedRef = useRef(false);
   const t = useLocale();
@@ -155,7 +161,16 @@ export function Presenter() {
   const index = Math.max(0, Math.min(total - 1, state?.index ?? 0));
   const note = slide.notes?.[index];
   const blackout = state?.blackout ?? null;
-  const startedAt = state?.startedAt ?? localStart;
+  const startedAt = resumedStart ?? state?.startedAt ?? localStart;
+  const togglePause = () => {
+    const now = Date.now();
+    if (pausedAt === null) {
+      setPausedAt(now);
+    } else {
+      setResumedStart(startedAt + (now - pausedAt));
+      setPausedAt(null);
+    }
+  };
   const stepIndex = Math.max(0, state?.stepIndex ?? 0);
   const stepCount = Math.max(0, state?.stepCount ?? 0);
 
@@ -199,6 +214,7 @@ export function Presenter() {
         index={index}
         total={total}
         startedAt={startedAt}
+        pausedAt={pausedAt}
         slideId={slideId}
         slideTitle={slide.meta?.title ?? slideId}
         connected={hasProjection}
@@ -270,6 +286,8 @@ export function Presenter() {
         onNext={goNext}
         onBlackout={toggleBlack}
         onWhiteout={toggleWhite}
+        paused={pausedAt !== null}
+        onTogglePause={togglePause}
       />
     </div>
   );
@@ -279,6 +297,7 @@ function PresenterTopBar({
   index,
   total,
   startedAt,
+  pausedAt,
   slideId,
   slideTitle,
   connected,
@@ -287,6 +306,7 @@ function PresenterTopBar({
   index: number;
   total: number;
   startedAt: number;
+  pausedAt: number | null;
   slideId: string;
   slideTitle: string;
   connected: boolean;
@@ -312,7 +332,7 @@ function PresenterTopBar({
       </div>
       <div className="flex items-center gap-6">
         <Clock />
-        <ElapsedClock startedAt={startedAt} />
+        <ElapsedClock startedAt={startedAt} pausedAt={pausedAt} />
         <div className="font-mono text-[18px] tabular-nums">
           <span className="text-foreground">{pad2(index + 1)}</span>
           <span className="text-foreground/30"> / </span>
@@ -493,6 +513,8 @@ function PresenterBottomBar({
   onNext,
   onBlackout,
   onWhiteout,
+  paused,
+  onTogglePause,
 }: {
   index: number;
   total: number;
@@ -501,6 +523,8 @@ function PresenterBottomBar({
   onNext: () => void;
   onBlackout: () => void;
   onWhiteout: () => void;
+  paused: boolean;
+  onTogglePause: () => void;
 }) {
   const t = useLocale();
   return (
@@ -527,6 +551,10 @@ function PresenterBottomBar({
           aria-pressed={blackout === 'white'}
         >
           <Sun className="size-4" /> {t.presenter.white}
+        </Button>
+        <Button variant={paused ? 'brand' : 'ghost'} onClick={onTogglePause} aria-pressed={paused}>
+          {paused ? <Play className="size-4" /> : <Pause className="size-4" />}{' '}
+          {paused ? t.presenter.resume : t.presenter.pause}
         </Button>
         <Button
           variant="ghost"
@@ -664,14 +692,14 @@ function Clock() {
   );
 }
 
-function ElapsedClock({ startedAt }: { startedAt: number }) {
+function ElapsedClock({ startedAt, pausedAt }: { startedAt: number; pausedAt: number | null }) {
   const [now, setNow] = useState(() => Date.now());
   const t = useLocale();
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-  const elapsed = Math.max(0, Math.floor((now - startedAt) / 1000));
+  const elapsed = Math.max(0, Math.floor(((pausedAt ?? now) - startedAt) / 1000));
   const h = Math.floor(elapsed / 3600);
   const m = Math.floor((elapsed % 3600) / 60);
   const s = elapsed % 60;
@@ -679,7 +707,10 @@ function ElapsedClock({ startedAt }: { startedAt: number }) {
   return (
     <time
       title={t.presenter.elapsed}
-      className="font-mono text-[18px] tabular-nums text-foreground"
+      className={cn(
+        'font-mono text-[18px] tabular-nums text-foreground',
+        pausedAt !== null && 'animate-pulse text-muted-foreground',
+      )}
     >
       {text}
     </time>
