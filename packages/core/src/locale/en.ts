@@ -163,6 +163,8 @@ export const en: Locale = {
     white: 'White',
     reset: 'Reset',
     resetTimer: 'Reset timer',
+    pause: 'Pause',
+    resume: 'Resume',
     currentTime: 'Current time',
     elapsed: 'Elapsed',
     jump: 'Jump',

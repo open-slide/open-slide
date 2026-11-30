@@ -163,6 +163,8 @@ export const ja: Locale = {
     white: '白',
     reset: 'リセット',
     resetTimer: 'タイマーをリセット',
+    pause: '一時停止',
+    resume: '再開',
     currentTime: '現在時刻',
     elapsed: '経過時間',
     jump: 'ジャンプ',
