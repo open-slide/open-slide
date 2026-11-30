@@ -495,7 +495,10 @@ function findPageAlignedArray(
     for (const d of declarations) {
       const id = d.id as Record<string, unknown> | undefined;
       if (id?.type !== 'Identifier' || id.name !== exportName) continue;
-      const init = d.init as Record<string, unknown> | undefined;
+      let init = d.init as Record<string, unknown> | undefined;
+      while (init && (init.type === 'TSAsExpression' || init.type === 'TSSatisfiesExpression')) {
+        init = init.expression as Record<string, unknown> | undefined;
+      }
       if (init?.type !== 'ArrayExpression') return 'invalid';
       const arrayStart = init.start as number | undefined;
       const arrayEnd = init.end as number | undefined;

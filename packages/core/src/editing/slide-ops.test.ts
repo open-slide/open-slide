@@ -377,6 +377,26 @@ describe('reorderPageAlignedArrayInSource', () => {
     expect(reorderPageAlignedArrayInSource(source, 'notes', [-1, 0])).toBeNull();
   });
 
+  it('reorders an array wrapped in `satisfies` or `as const`, keeping the wrapper', () => {
+    const satisfies = [
+      'export const durations = [30, 60, 90] satisfies (number | undefined)[];',
+      'export default [A, B, C];',
+      '',
+    ].join('\n');
+    expect(reorderPageAlignedArrayInSource(satisfies, 'durations', [2, 0, 1])).toContain(
+      'export const durations = [\n  90,\n  30,\n  60,\n] satisfies (number | undefined)[];',
+    );
+
+    const asConst = [
+      'export const durations = [30, 60] as const;',
+      'export default [A, B];',
+      '',
+    ].join('\n');
+    expect(reorderPageAlignedArrayInSource(asConst, 'durations', [1, 0])).toContain(
+      'export const durations = [\n  60,\n  30,\n] as const;',
+    );
+  });
+
   it('returns null when notes is not an array literal', () => {
     const source = `export const notes = "oops";\nexport default [A];\n`;
     expect(reorderPageAlignedArrayInSource(source, 'notes', [0])).toBeNull();
