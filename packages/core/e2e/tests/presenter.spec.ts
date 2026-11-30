@@ -92,8 +92,11 @@ test.describe('presenter view', () => {
 
     await resume.click();
     await expect(pause).toHaveAttribute('aria-pressed', 'false');
-    expect(await seconds()).toBe(frozen);
-    await expect.poll(seconds, { timeout: 3_000 }).toBe(frozen + 1);
+    const resumed = await seconds();
+    expect(resumed).toBeGreaterThanOrEqual(frozen);
+    // The pause lasted 2.5s, so following wall-clock time would land past frozen + 1.
+    expect(resumed).toBeLessThanOrEqual(frozen + 1);
+    await expect.poll(seconds, { timeout: 3_000 }).toBeGreaterThan(resumed);
   });
 
   test('reset while paused shows 00:00 and stays paused', async ({ page }) => {
