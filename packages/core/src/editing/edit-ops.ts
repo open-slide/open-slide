@@ -2,9 +2,11 @@ import * as t from '@babel/types';
 import { textDiff } from '../app/lib/text-diff.ts';
 import { findJsxAncestors, parseSource, walkJsx } from './babel-walk.ts';
 import {
+  callsNameComponent,
   createSlotResolver,
   type InstanceHint,
-  rendersOncePerInstance,
+  localComponents,
+  repeatsBeyondTrail,
   type SlotValue,
   type Trail,
 } from './instance-values.ts';
@@ -255,14 +257,20 @@ export function findElementForEdit(
 }
 
 export function resolveInstanceHint(ast: t.File, ref: InstanceRef | undefined): InstanceHint {
+  const listed = Array.isArray(ref?.calls);
+  const components = new Set(localComponents(ast).values());
   const calls: number[] = [];
-  for (const loc of Array.isArray(ref?.calls) ? ref.calls : []) {
+  let stale = false;
+  for (const loc of listed ? (ref?.calls ?? []) : []) {
     const [line, column] = String(loc).split(':').map(Number);
-    const start = findJsxByStart(ast, line, column)?.start;
-    if (typeof start === 'number') calls.push(start);
+    const call = findJsxByStart(ast, line, column);
+    const name = call?.openingElement.name;
+    // The source moved under the client if a call site now points elsewhere.
+    if (call && t.isJSXIdentifier(name) && components.has(name.name)) calls.push(call.start ?? 0);
+    else stale = true;
   }
   const ordinal = ref?.ordinal;
-  return { calls, ordinal: Number.isInteger(ordinal) ? ordinal : undefined };
+  return { calls, ordinal: Number.isInteger(ordinal) ? ordinal : undefined, listed, stale };
 }
 
 function buildStyleSplice(
@@ -809,7 +817,7 @@ const REPEATED_TEXT_ERROR =
 const MAX_INSTANCE_TEXTS = 512;
 
 type InstanceText = { parts: TextRangePart[]; trail: Trail };
-type SlotResolver = ReturnType<typeof createSlotResolver>;
+type SlotResolver = ReturnType<typeof createSlotResolver>['resolveSlot'];
 // `local` is set inside call-site children; `calls` are the call sites whose
 // children are being expanded, so a component that renders itself stops.
 type Expansion = { local: boolean; calls: ReadonlySet<t.JSXElement> };
@@ -925,15 +933,28 @@ function expandInstanceTexts(
   return texts;
 }
 
+function traceInstanceTexts(ast: t.File, element: t.JSXElement, hint: InstanceHint | undefined) {
+  const { resolveSlot, positionNamesSource } = createSlotResolver(ast, hint);
+  const expansion: Expansion = { local: false, calls: new Set() };
+  const texts = expandInstanceTexts(resolveSlot, element, new Map(), expansion).map(
+    (text): InstanceText => ({ parts: normalizeTextRangeParts(text.parts), trail: text.trail }),
+  );
+  return {
+    texts,
+    positionNamesSource: () =>
+      positionNamesSource(
+        element,
+        texts.map((text) => text.trail),
+      ),
+  };
+}
+
 function instanceTexts(
   ast: t.File,
   element: t.JSXElement,
   hint: InstanceHint | undefined,
 ): InstanceText[] {
-  const expansion: Expansion = { local: false, calls: new Set() };
-  return expandInstanceTexts(createSlotResolver(ast, hint), element, new Map(), expansion).map(
-    (text) => ({ parts: normalizeTextRangeParts(text.parts), trail: text.trail }),
-  );
+  return traceInstanceTexts(ast, element, hint).texts;
 }
 
 function hasEditableText(parts: TextRangePart[]): boolean {
@@ -969,7 +990,10 @@ function alignInstanceText(parts: TextRangePart[], expected: string): TextRangeP
         'opaque' in part ? computed : part.current.split(/\s+/).map(escapeRegExp).join('\\s*'),
       )
       .join('');
-    const match = new RegExp(`^\\s*${pattern}\\s*$`).exec(expected);
+    // Space at either end belongs to computed text when that is what sits there.
+    const lead = 'opaque' in parts[0] ? '' : '\\s*';
+    const tail = 'opaque' in parts[parts.length - 1] ? '' : '\\s*';
+    const match = new RegExp(`^${lead}${pattern}${tail}$`).exec(expected);
     if (!match) return null;
     let group = 0;
     return parts.map((part) => ('opaque' in part ? { ...part, current: match[++group] } : part));
@@ -1069,9 +1093,9 @@ function planInstanceTextEdit(parts: TextRangePart[], value: string): Splice[] |
   type Span = (typeof spans)[number];
   const shown = new Map<t.Node, number>();
   for (const part of parts) {
-    if (isSlot(part)) shown.set(part.node, (shown.get(part.node) ?? 0) + 1);
+    if ('raw' in part) shown.set(part.node, (shown.get(part.node) ?? 0) + 1);
   }
-  const repeats = (span: Span) => isSlot(span.part) && (shown.get(span.part.node) ?? 0) > 1;
+  const repeats = (span: Span) => 'raw' in span.part && (shown.get(span.part.node) ?? 0) > 1;
   const rewrite = (span: Span) => {
     if (repeats(span)) {
       return matchInstanceTemplate(parts, value) ?? { error: REPEATED_TEXT_ERROR };
@@ -1121,6 +1145,8 @@ function sharedSlotRanges(ast: t.File, element: t.JSXElement): Set<string> {
   return shared;
 }
 
+const STALE_INSTANCE_ERROR = 'the slide changed since this text was selected; select it again';
+
 function buildInstanceTextSplices(
   ast: t.File,
   element: t.JSXElement,
@@ -1128,8 +1154,11 @@ function buildInstanceTextSplices(
   prevText: string | undefined,
   hint: InstanceHint | undefined,
 ): Splice[] | { error: string } {
+  if (hint?.stale || (hint?.listed && !callsNameComponent(ast, element, hint.calls))) {
+    return { error: STALE_INSTANCE_ERROR };
+  }
   // Instances without editable text stay in the list: `hint.ordinal` counts them.
-  const texts = instanceTexts(ast, element, hint);
+  const { texts, positionNamesSource } = traceInstanceTexts(ast, element, hint);
   const editable = texts.filter(({ parts }) => hasEditableText(parts));
   if (editable.length === 0) return { error: 'element has no editable text' };
   if (prevText === undefined) {
@@ -1150,22 +1179,35 @@ function buildInstanceTextSplices(
     const result = signatures.size === 1 ? results[0] : { error: COMPUTED_TEXT_ERROR };
     plans.push({ index, result, signature: JSON.stringify(result) });
   }
-  if (plans.length === 0) return { error: 'no text candidate matches the current value' };
 
-  let chosen: Plan | undefined = plans[0];
-  if (new Set(plans.map((plan) => plan.signature)).size > 1) {
-    // A position among rendered copies only names a source when no copy can
-    // be skipped or repeated on the way to the screen.
-    const countable = texts.every((text) => rendersOncePerInstance(ast, element, text.trail));
-    chosen = countable ? plans.find((plan) => plan.index === hint?.ordinal) : undefined;
-  }
-  if (!chosen) {
-    return { error: 'multiple text candidates share the same value; cannot disambiguate' };
+  // A position among rendered copies names its source only when no copy can
+  // be skipped, repeated or reordered on the way to the screen.
+  const selected = hint?.ordinal === undefined ? undefined : texts[hint.ordinal];
+  const selectedShowsText =
+    selected &&
+    (prevText === undefined || alignInstanceText(selected.parts, prevText).length > 0) &&
+    positionNamesSource();
+  let chosen: Plan | undefined;
+  if (selectedShowsText) {
+    chosen = plans.find((plan) => plan.index === hint?.ordinal);
+    // The selected copy is computed; an identical editable copy is not it.
+    if (!chosen) return { error: COMPUTED_TEXT_ERROR };
+  } else {
+    if (plans.length === 0) return { error: 'no text candidate matches the current value' };
+    if (new Set(plans.map((plan) => plan.signature)).size > 1) {
+      return { error: 'multiple text candidates share the same value; cannot disambiguate' };
+    }
+    chosen = plans[0];
   }
   if ('error' in chosen.result) return chosen.result;
+
+  const written = new Set(chosen.result.map((splice) => `${splice.from}:${splice.to}`));
   const shared = sharedSlotRanges(ast, element);
-  if (chosen.result.some((splice) => shared.has(`${splice.from}:${splice.to}`))) {
-    return { error: SHARED_TEXT_ERROR };
+  const { parts, trail } = texts[chosen.index];
+  for (const part of parts) {
+    if (!isSlot(part) || !written.has(`${part.node.start}:${part.node.end}`)) continue;
+    if (shared.has(`${part.node.start}:${part.node.end}`)) return { error: SHARED_TEXT_ERROR };
+    if (repeatsBeyondTrail(ast, part.node, trail)) return { error: SHARED_TEXT_ERROR };
   }
   return chosen.result;
 }

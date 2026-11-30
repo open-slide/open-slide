@@ -1369,6 +1369,133 @@ describe('applyEdit / reused component text', () => {
     );
   });
 
+  it('refuses call sites that no longer describe the edited element', () => {
+    const moved = { calls: [loc(steps, '<section>')], ordinal: 0 };
+    refused(editText(steps, '<h3>', '2. Kilo', '2. Kilo edited', moved), /slide changed/);
+    const missing = { calls: [], ordinal: 0 };
+    refused(editText(steps, '<h3>', '2. Kilo', '2. Kilo edited', missing), /slide changed/);
+  });
+
+  it('keeps a computed leading space out of the fixed text beside it', () => {
+    const src = ['export default [() => <h3>{left()}X{right()}</h3>];', ''].join('\n');
+    expect(ok(editText(src, '<h3>', ' XY', ' ZY'))).toContain('<h3>{left()}Z{right()}</h3>');
+  });
+
+  const echoed = [
+    'const Card = ({ children }) => <h3>{children} / {children}</h3>;',
+    'export default [() => <Card>Same</Card>];',
+    '',
+  ].join('\n');
+
+  it('refuses to change one of two showings of the same children', () => {
+    refused(editText(echoed, '<h3>', 'Same / Same', 'New / Same'), /more than once/);
+  });
+
+  it('writes children shown twice once when both showings change alike', () => {
+    expect(ok(editText(echoed, '<h3>', 'Same / Same', 'New / New'))).toContain('<Card>New</Card>');
+  });
+
+  it('refuses a prop literal that a loop renders for every row', () => {
+    const src = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [() => (',
+      '  <section>',
+      '    {rows.map((_, index) => (',
+      '      <Card key={index} title="Same" />',
+      '    ))}',
+      '  </section>',
+      ')];',
+      '',
+    ].join('\n');
+    refused(
+      editText(src, '<h3>', 'Same', 'Changed', { calls: [loc(src, '<Card key')], ordinal: 1 }),
+      /shared by every copy/,
+    );
+  });
+
+  const halfComputed = [
+    "const rows = [{ label: 'Same' }, { label: makeLabel() }];",
+    'export default [() => (',
+    '  <ul>',
+    '    {rows.map((row, index) => (',
+    '      <li key={index}>{row.label}</li>',
+    '    ))}',
+    '  </ul>',
+    ')];',
+    '',
+  ].join('\n');
+
+  it('does not hand a computed row its identical neighbour', () => {
+    refused(
+      editText(halfComputed, '<li', 'Same', 'Changed', { calls: [], ordinal: 1 }),
+      /computed in code/,
+    );
+    expect(
+      ok(editText(halfComputed, '<li', 'Same', 'Changed', { calls: [], ordinal: 0 })),
+    ).toContain("{ label: 'Changed' }, { label: makeLabel() }");
+  });
+
+  it('does not trace a name that a catch clause rebinds', () => {
+    const src = [
+      "const data = { title: 'Same' };",
+      'function Card() {',
+      '  try {',
+      '    return load();',
+      '  } catch (data) {',
+      '    return <h3>{data.title}</h3>;',
+      '  }',
+      '}',
+      'export default [() => <Card />];',
+      '',
+    ].join('\n');
+    refused(editText(src, '<h3>', 'Same', 'Changed'), /no editable text/);
+  });
+
+  it('does not trace a binding written through destructuring or reordered in place', () => {
+    const destructured = [
+      'function Card() {',
+      "  let data = { title: 'Same' };",
+      "  [data] = [{ title: 'Same' }];",
+      '  return <h3>{data.title}</h3>;',
+      '}',
+      'export default [() => <Card />];',
+      '',
+    ].join('\n');
+    refused(editText(destructured, '<h3>', 'Same', 'Changed'), /no editable text/);
+
+    const reversed = [
+      "const rows = [{ label: 'One' }, { label: 'Two' }];",
+      'rows.reverse();',
+      'export default [() => (',
+      '  <ul>',
+      '    {rows.map((row) => (',
+      '      <li key={row.label}>{row.label}</li>',
+      '    ))}',
+      '  </ul>',
+      ')];',
+      '',
+    ].join('\n');
+    refused(editText(reversed, '<li', 'Two', 'Changed'), /no editable text/);
+  });
+
+  it('does not count off rows of an array that spreads in others', () => {
+    const src = [
+      "const rows = [...extra, { label: 'Same' }, { label: 'Same' }];",
+      'export default [() => (',
+      '  <ul>',
+      '    {rows.map((row, index) => (',
+      '      <li key={index}>{row.label}</li>',
+      '    ))}',
+      '  </ul>',
+      ')];',
+      '',
+    ].join('\n');
+    refused(
+      editText(src, '<li', 'Same', 'Changed', { calls: [], ordinal: 1 }),
+      /cannot disambiguate/,
+    );
+  });
+
   it('styles the clicked element even when its text is spelled out elsewhere', () => {
     const src = [
       'const Card = ({ title }: { title: string }) => (',

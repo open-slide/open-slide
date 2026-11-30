@@ -10,7 +10,14 @@ export type Trail = ReadonlyMap<number, number>;
 
 // `calls` are the start offsets of the component call sites that rendered the
 // instance, `ordinal` its position among the instances those calls produced.
-export type InstanceHint = { calls: number[]; ordinal?: number };
+// `listed` is set when the client named its call sites, even if there were
+// none; `stale` when one of them no longer points at a component call.
+export type InstanceHint = {
+  calls: number[];
+  ordinal?: number;
+  listed?: boolean;
+  stale?: boolean;
+};
 
 type TextLiteral = t.StringLiteral | t.NumericLiteral | t.TemplateLiteral;
 
@@ -57,6 +64,9 @@ type Scope = {
   declarators: Declarator[];
   // Names assigned to after their declaration, or mutated through a member.
   written: Set<string>;
+  // Functions handed to a call other than a traced `.map()`: they may run any
+  // number of times.
+  callbacks: Set<Fn>;
 };
 
 const MAX_DEPTH = 16;
@@ -104,6 +114,33 @@ function rootIdentifier(node: t.Node): string | null {
   return t.isIdentifier(target) ? target.name : null;
 }
 
+// Every name an assignment target writes, through destructuring as well.
+function writtenNames(target: t.Node | null): string[] {
+  if (!target) return [];
+  if (t.isAssignmentPattern(target)) return writtenNames(target.left);
+  if (t.isRestElement(target)) return writtenNames(target.argument);
+  if (t.isArrayPattern(target)) return target.elements.flatMap(writtenNames);
+  if (t.isObjectPattern(target)) {
+    return target.properties.flatMap((property) =>
+      writtenNames(t.isRestElement(property) ? property : property.value),
+    );
+  }
+  const name = rootIdentifier(target);
+  return name ? [name] : [];
+}
+
+const MUTATING_METHODS = new Set([
+  'copyWithin',
+  'fill',
+  'pop',
+  'push',
+  'reverse',
+  'shift',
+  'sort',
+  'splice',
+  'unshift',
+]);
+
 // Capitalized functions declared at the top of the module.
 export function localComponents(ast: t.File): Map<Fn, string> {
   const components = new Map<Fn, string>();
@@ -136,7 +173,9 @@ function buildScope(ast: t.File): Scope {
     callSites: new Map(),
     declarators: [],
     written: new Set(),
+    callbacks: new Set(),
   };
+  const catches: t.CatchClause[] = [];
   const declarations: t.VariableDeclaration[] = [];
   const blocks: t.Node[] = [ast.program];
   walkAll(ast, (node) => {
@@ -144,31 +183,32 @@ function buildScope(ast: t.File): Scope {
       scope.functions.push(node);
     } else if (t.isVariableDeclaration(node)) {
       declarations.push(node);
-    } else if (
-      t.isBlockStatement(node) ||
-      t.isFor(node) ||
-      t.isSwitchStatement(node) ||
-      t.isCatchClause(node)
-    ) {
+    } else if (t.isBlockStatement(node) || t.isFor(node) || t.isSwitchStatement(node)) {
       blocks.push(node);
+    } else if (t.isCatchClause(node)) {
+      blocks.push(node);
+      catches.push(node);
     } else if (t.isAssignmentExpression(node)) {
-      const name = rootIdentifier(node.left);
-      if (name) scope.written.add(name);
+      for (const name of writtenNames(node.left)) scope.written.add(name);
     } else if (t.isUpdateExpression(node)) {
-      const name = rootIdentifier(node.argument);
-      if (name) scope.written.add(name);
+      for (const name of writtenNames(node.argument)) scope.written.add(name);
     } else if (t.isCallExpression(node)) {
       const callee = node.callee;
+      const method = calleeName(callee) ?? '';
       const callback = node.arguments[0];
-      if (
+      const isMap =
         t.isMemberExpression(callee) &&
-        !callee.computed &&
-        t.isIdentifier(callee.property) &&
-        (callee.property.name === 'map' || callee.property.name === 'flatMap') &&
+        (method === 'map' || method === 'flatMap') &&
         t.isExpression(callee.object) &&
-        isFn(callback)
-      ) {
-        scope.mapCallbacks.set(callback, { call: node, array: callee.object });
+        isFn(callback);
+      if (isMap) scope.mapCallbacks.set(callback, { call: node, array: callee.object });
+      if (t.isMemberExpression(callee) && MUTATING_METHODS.has(method)) {
+        for (const name of writtenNames(callee.object)) scope.written.add(name);
+      }
+      // Hooks and React's wrappers call their function once per render.
+      const runsOnce = method === 'memo' || method === 'forwardRef' || /^use[A-Z]/.test(method);
+      for (const [index, argument] of node.arguments.entries()) {
+        if (isFn(argument) && !runsOnce && !(isMap && index === 0)) scope.callbacks.add(argument);
       }
     } else if (t.isJSXElement(node)) {
       const name = node.openingElement.name;
@@ -189,6 +229,15 @@ function buildScope(ast: t.File): Scope {
     // `var` is visible throughout its function, whatever block declares it.
     const block = declaration.kind === 'var' ? (owner?.body ?? ast.program) : lexical;
     for (const node of declaration.declarations) scope.declarators.push({ node, owner, block });
+  }
+  // A caught value shadows outer names inside its clause and cannot be traced.
+  for (const clause of catches) {
+    if (!clause.param) continue;
+    scope.declarators.push({
+      node: t.variableDeclarator(clause.param),
+      owner: innermostFunction(scope, clause),
+      block: clause,
+    });
   }
   return scope;
 }
@@ -318,6 +367,9 @@ function hasChildren(call: t.JSXElement): boolean {
 
 export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) {
   const scope = scopeOf(ast);
+  // Traced `.map()` callbacks whose array has spreads or holes: its entries
+  // cannot be counted off against what is on screen.
+  const uncounted = new Set<number>();
   const unknown = (trail: Trail): Alternative[] => [{ value: { kind: 'unknown' }, trail }];
 
   function paramValues(fn: Fn, trail: Trail, depth: number): Alternative[] {
@@ -344,7 +396,10 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
     for (const alt of resolve(mapped.array, trail, depth + 1)) {
       if (alt.value.kind !== 'expr' || !t.isArrayExpression(alt.value.node)) continue;
       for (const element of alt.value.node.elements) {
-        if (!element || t.isSpreadElement(element)) continue;
+        if (!element || t.isSpreadElement(element)) {
+          uncounted.add(key);
+          continue;
+        }
         if (chosen !== undefined && element.start !== chosen) continue;
         out.push({
           value: { kind: 'expr', node: element },
@@ -469,7 +524,19 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
     return unknown(trail);
   }
 
-  return (expr: t.Node, trail: Trail): SlotAlternative[] =>
+  // Whether a position among rendered copies names one of `trails`: they must
+  // differ only in which array entry they picked, and each entry must reach
+  // the screen exactly once, in source order.
+  function positionNamesSource(node: t.Node, trails: Trail[]): boolean {
+    const componentKeys = [...scope.components.keys()].map((fn) => fn.start ?? 0);
+    return trails.every((trail) => {
+      if ([...trail.keys()].some((key) => uncounted.has(key))) return false;
+      if (componentKeys.some((key) => trail.get(key) !== trails[0].get(key))) return false;
+      return rendersOncePerInstance(ast, node, trail);
+    });
+  }
+
+  const resolveSlot = (expr: t.Node, trail: Trail): SlotAlternative[] =>
     resolve(expr, trail, 0).map(({ value, trail: next }): SlotAlternative => {
       if (value.kind === 'attr') {
         return {
@@ -483,6 +550,29 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
       }
       return { value: { kind: 'unknown' }, trail: next };
     });
+
+  return { resolveSlot, positionNamesSource };
+}
+
+// Whether the call sites the client listed still describe `node`: when the
+// component around it is rendered from JSX, one of them has to be its call.
+export function callsNameComponent(ast: t.File, node: t.Node, calls: number[]): boolean {
+  const scope = scopeOf(ast);
+  const fn = enclosingFunctions(scope, node).find((candidate) => scope.components.has(candidate));
+  const sites = scope.callSites.get((fn && scope.components.get(fn)) ?? '') ?? [];
+  return sites.length === 0 || sites.some((site) => calls.includes(site.start ?? -1));
+}
+
+// Whether the source at `node` is rendered by a loop the instance's trail does
+// not pin to one iteration, so more copies than the edited one read it.
+export function repeatsBeyondTrail(ast: t.File, node: t.Node, trail: Trail): boolean {
+  const scope = scopeOf(ast);
+  for (const fn of enclosingFunctions(scope, node)) {
+    if (scope.components.has(fn)) return false;
+    if (scope.callbacks.has(fn)) return true;
+    if (scope.mapCallbacks.has(fn) && !trail.has(fn.start ?? 0)) return true;
+  }
+  return false;
 }
 
 const PASS_THROUGH = new Set([
@@ -500,7 +590,7 @@ const PASS_THROUGH = new Set([
 // Whether `node` is rendered exactly once for the instance `trail` picks: no
 // branch, early return or loop other than the traced `.map()` calls can skip
 // or repeat it. Only then does a position among rendered copies name a source.
-export function rendersOncePerInstance(ast: t.File, node: t.Node, trail: Trail): boolean {
+function rendersOncePerInstance(ast: t.File, node: t.Node, trail: Trail): boolean {
   const scope = scopeOf(ast);
   let current = node;
   for (let depth = 0; depth < MAX_DEPTH; depth++) {
