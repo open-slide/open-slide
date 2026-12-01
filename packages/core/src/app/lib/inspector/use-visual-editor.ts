@@ -211,7 +211,7 @@ export function useVisualEditor({
   );
 
   const setFrame = useCallback(
-    (patch: FramePatch) => {
+    (patch: FramePatch, coalesceKey?: string) => {
       if (
         !Object.keys(patch).length ||
         Object.values(patch).some((value) => !Number.isFinite(value)) ||
@@ -233,6 +233,7 @@ export function useVisualEditor({
             x: (patch.x ?? bounds.x) - bounds.x,
             y: (patch.y ?? bounds.y) - bounds.y,
           })),
+          coalesceKey,
         );
       } else {
         const snapshot = snapshots[0];
@@ -258,7 +259,7 @@ export function useVisualEditor({
               : [];
         if (patch.rotation !== undefined) ops.push(styleOp('rotate', `${patch.rotation}deg`));
         restoreTransform(snapshot);
-        bufferBatch([{ ...snapshot.target, ops }]);
+        bufferBatch([{ ...snapshot.target, ops }], coalesceKey);
       }
     },
     [selection, move, bufferBatch, committing],
@@ -370,6 +371,30 @@ export function useVisualEditor({
     setSelection(independentTargets(objects));
   }, [slideId, setSelection]);
 
+  // Tab walks the page's objects in source order, wrapping at either end.
+  const cycleSelection = useCallback(
+    (step: 1 | -1): boolean => {
+      const canvas = readCanvas();
+      if (!canvas) return false;
+      const objects = editableTargets(canvas, slideId).filter((target) => {
+        if (!canTransform(target, canvas)) return false;
+        const frame = readFrame(target.anchor, canvas);
+        return frame.width < canvas.width - 1 || frame.height < canvas.height - 1;
+      });
+      if (!objects.length) return false;
+      const current = objects.findIndex((target) => target.anchor === selection.at(-1)?.anchor);
+      const next =
+        current === -1
+          ? step === 1
+            ? 0
+            : objects.length - 1
+          : (current + step + objects.length) % objects.length;
+      setSelection([objects[next]]);
+      return true;
+    },
+    [selection, slideId, setSelection],
+  );
+
   useEffect(() => {
     if (!active || inlineEditing || committing) return;
     const onKey = (event: KeyboardEvent) => {
@@ -394,7 +419,33 @@ export function useVisualEditor({
         selectAll();
         return;
       }
-      if (!selection.length || event.metaKey || event.ctrlKey || event.altKey) return;
+      const bracket =
+        event.code === 'BracketRight' ? 'up' : event.code === 'BracketLeft' ? 'down' : null;
+      if (selection.length && bracket && (event.metaKey || event.ctrlKey) && !event.shiftKey) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        arrange(
+          bracket === 'up'
+            ? event.altKey
+              ? 'front'
+              : 'forward'
+            : event.altKey
+              ? 'back'
+              : 'backward',
+        );
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === 'Tab') {
+        const onCanvas =
+          target === document.body ||
+          (target instanceof Element && !!target.closest('[data-inspector-root]'));
+        if (!onCanvas || !cycleSelection(event.shiftKey ? -1 : 1)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (!selection.length) return;
       if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -419,7 +470,17 @@ export function useVisualEditor({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [active, inlineEditing, committing, selection, move, selectAll, removeElements]);
+  }, [
+    active,
+    inlineEditing,
+    committing,
+    selection,
+    move,
+    arrange,
+    selectAll,
+    cycleSelection,
+    removeElements,
+  ]);
 
   return useMemo(
     () => ({

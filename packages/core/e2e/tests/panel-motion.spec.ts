@@ -118,20 +118,20 @@ test.describe('editor sidebar motion', () => {
     await openEditor(page, request, 'motion-sidebar-switch');
     const design = page.locator('aside[data-design-ui]');
     const format = page.locator('aside[data-inspector-ui]');
-    const arrange = format.getByRole('tab', { name: 'Arrange', exact: true });
+    const constrain = format.getByRole('button', { name: 'Constrain proportions', exact: true });
     await editorCanvas(page).getByText('Editable headline', { exact: true }).click();
-    await arrange.click();
-    await expect(arrange).toHaveAttribute('aria-selected', 'true');
+    await constrain.click();
+    await expect(constrain).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Close Format panel', exact: true }).click();
     await expect(page.locator('[data-editor-sidebar]')).toHaveCount(0);
     await page.getByTitle('Format', { exact: true }).click();
-    await expect(arrange).toHaveAttribute('aria-selected', 'true');
+    await expect(constrain).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-editor-sidebar]')).toHaveCSS('width', '320px');
     await page.getByTitle('Design tokens', { exact: true }).click();
     await expect(design).toBeVisible();
     await page.getByTitle('Format', { exact: true }).click();
     await expect(format).toBeVisible();
-    await expect(arrange).toHaveAttribute('aria-selected', 'true');
+    await expect(constrain).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('[data-editor-sidebar]')).toHaveCSS('width', '320px');
     const canvasWidth = await editorCanvas(page).evaluate(
       (element) => element.getBoundingClientRect().width,
@@ -149,7 +149,7 @@ test.describe('editor sidebar motion', () => {
         frames.every(({ canvasWidth: currentWidth }) => Math.abs(currentWidth - canvasWidth) < 0.5),
       ).toBe(true);
     }
-    await expect(arrange).toHaveAttribute('aria-selected', 'true');
+    await expect(constrain).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('Format and the agent panel resize one sidebar without collapsing it', async ({

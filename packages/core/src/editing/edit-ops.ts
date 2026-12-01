@@ -1,6 +1,6 @@
 import * as t from '@babel/types';
 import { textDiff } from '../app/lib/text-diff.ts';
-import { findJsxAncestors, parseSource, walkJsx } from './babel-walk.ts';
+import { findJsxAncestors, parseSource, walkAll, walkJsx } from './babel-walk.ts';
 import {
   callsNameComponent,
   componentCallSites,
@@ -159,7 +159,7 @@ export function safeAssetIdentifier(filename: string, taken: Set<string>): strin
   return candidate;
 }
 
-function findJsxByStart(ast: t.Node, line: number, column: number): t.JSXElement | null {
+export function findJsxByStart(ast: t.Node, line: number, column: number): t.JSXElement | null {
   let hit: t.JSXElement | null = null;
   walkJsx(ast, (n) => {
     if (!t.isJSXElement(n) || !n.loc) return;
@@ -275,7 +275,7 @@ export function resolveInstanceHint(ast: t.File, ref: InstanceRef | undefined): 
   return { calls, ordinal: Number.isInteger(ordinal) ? ordinal : undefined, listed, stale };
 }
 
-function buildStyleSplice(
+export function buildStyleSplice(
   source: string,
   element: t.JSXElement,
   ops: Array<{ key: string; value: string | null }>,
@@ -1336,7 +1336,7 @@ type AssetEditPlan = {
   attrSplice: Splice;
 };
 
-function planAssetImport(
+export function planAssetImport(
   ast: t.File,
   assetPath: string,
 ): { identifier: string; importSplice: Splice | null } {
@@ -1413,7 +1413,7 @@ function planReplacePlaceholder(
   return { importSplice, elementSplice: spliceRange(element, replacement) };
 }
 
-function isJsxChild(ast: t.File, element: t.JSXElement): boolean {
+export function isJsxChild(ast: t.File, element: t.JSXElement): boolean {
   let found = false;
   walkJsx(ast, (n) => {
     if ((t.isJSXElement(n) || t.isJSXFragment(n)) && n.children.includes(element)) {
@@ -1422,6 +1422,40 @@ function isJsxChild(ast: t.File, element: t.JSXElement): boolean {
     }
   });
   return found;
+}
+
+// Smallest enclosing `arr.map((p) => …)` callback (or `.flatMap`) that
+// covers `target`. Returns the callback fn plus the array argument node.
+export function findEnclosingMapCallback(
+  ast: t.Node,
+  target: t.Node,
+): { fn: t.ArrowFunctionExpression | t.FunctionExpression; arrayArg: t.Expression } | null {
+  type Best = {
+    fn: t.ArrowFunctionExpression | t.FunctionExpression;
+    arrayArg: t.Expression;
+    size: number;
+  };
+  let best: Best | null = null;
+  const targetStart = target.start ?? 0;
+  const targetEnd = target.end ?? 0;
+  walkAll(ast, (node) => {
+    if (!t.isCallExpression(node)) return;
+    const callee = node.callee;
+    if (!t.isMemberExpression(callee) || callee.computed) return;
+    if (!t.isIdentifier(callee.property)) return;
+    if (callee.property.name !== 'map' && callee.property.name !== 'flatMap') return;
+    const fn = node.arguments[0];
+    if (!fn || (!t.isArrowFunctionExpression(fn) && !t.isFunctionExpression(fn))) return;
+    const fnStart = fn.start ?? 0;
+    const fnEnd = fn.end ?? 0;
+    if (fnStart > targetStart || fnEnd < targetEnd) return;
+    if (!t.isExpression(callee.object)) return;
+    const size = fnEnd - fnStart;
+    if (!best || size < best.size) best = { fn, arrayArg: callee.object, size };
+  });
+  if (!best) return null;
+  const found: Best = best;
+  return { fn: found.fn, arrayArg: found.arrayArg };
 }
 
 // Outside a JSX parent (`return`, `&&`, ternary, array) the element is an

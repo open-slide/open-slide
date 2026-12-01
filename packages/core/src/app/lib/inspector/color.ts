@@ -49,3 +49,18 @@ export function isTransparent(value: string): boolean {
 export function opaqueHex(value: string): string | null {
   return isTransparent(value) ? null : rgbToHex(value);
 }
+
+export type Paint = { hex: string; alpha: number };
+
+export function readPaint(value: string): Paint | null {
+  const rgba = toRgba(value);
+  if (!rgba || rgba.a === 0) return null;
+  return { hex: `#${toHex(rgba).toLowerCase()}`, alpha: Math.round(rgba.a * 100) };
+}
+
+export function paintValue({ hex, alpha }: Paint): string {
+  if (alpha >= 100) return hex;
+  const rgba = parseColor(hex);
+  if (!rgba) return hex;
+  return `rgba(${rgba.r}, ${rgba.g}, ${rgba.b}, ${Math.max(0, alpha) / 100})`;
+}

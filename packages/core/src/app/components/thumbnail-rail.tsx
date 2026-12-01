@@ -24,6 +24,7 @@ import {
   Grid2x2,
   ListOrdered,
   type LucideIcon,
+  Plus,
   Sparkles,
   Trash2,
 } from 'lucide-react';
@@ -59,6 +60,8 @@ import {
 type Orientation = 'vertical' | 'horizontal';
 
 export type ThumbnailActions = {
+  // Adds an empty page after the page at `index`.
+  onAdd: (index: number) => void;
   onDuplicate: (index: number) => void;
   onDelete: (index: number) => void;
 };
@@ -336,6 +339,29 @@ export function ThumbnailRail({
         <span className="eyebrow">{t.thumbnailRail.pages}</span>
         <div className="flex items-center gap-1.5">
           <span className="folio">{pad2(pages.length)}</span>
+          {actions && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <button
+                    type="button"
+                    onClick={() => actions.onAdd(current)}
+                    aria-label={t.thumbnailRail.addPage}
+                    className={cn(
+                      'flex size-5 items-center justify-center rounded-[3px] text-muted-foreground/70 outline-none',
+                      'motion-safe:transition-colors hover:bg-muted hover:text-foreground',
+                      'focus-visible:ring-1 focus-visible:ring-brand',
+                    )}
+                  >
+                    <Plus className="size-3.5" strokeWidth={1.75} />
+                  </button>
+                }
+              />
+              <TooltipContent side="bottom" sideOffset={6}>
+                {t.thumbnailRail.addPage}
+              </TooltipContent>
+            </Tooltip>
+          )}
           {onOverview && (
             <Tooltip>
               <TooltipTrigger
@@ -932,6 +958,10 @@ function ThumbContextMenu({
     <ContextMenu>
       <ContextMenuTrigger aria-label={ariaLabel} render={children as React.ReactElement} />
       <ContextMenuContent className="min-w-[180px]">
+        <ContextMenuItem onClick={() => actions.onAdd(index)}>
+          <Plus />
+          {t.thumbnailRail.addPage}
+        </ContextMenuItem>
         <ContextMenuItem onClick={() => actions.onDuplicate(index)}>
           <Copy />
           {t.thumbnailRail.duplicatePage}
