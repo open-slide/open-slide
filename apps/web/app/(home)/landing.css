@@ -1,30 +1,50 @@
 .os-landing {
-  --color-ink: oklch(1 0 0);
-  --color-panel: oklch(1 0 0);
-  --color-panel-hi: oklch(0.975 0 0);
-  --color-rule: oklch(0.91 0 0);
-  --color-rule-soft: oklch(0.94 0 0);
-  --color-text: oklch(0.145 0 0);
-  --color-text-soft: oklch(0.38 0 0);
-  --color-muted: oklch(0.52 0 0);
-  --color-dim: oklch(0.72 0 0);
+  --color-ink: #fbfaf7;
+  --color-panel: #ffffff;
+  --color-panel-hi: #f4f1ec;
+  --color-rule: #e2ddd5;
+  --color-rule-soft: #ebe7e0;
+  --color-text: #171412;
+  --color-text-soft: #4a443e;
+  --color-muted: #756d64;
+  --color-dim: #b8b0a6;
 
-  --color-accent: oklch(0.6 0.2 25);
-  --color-accent-soft: oklch(0.54 0.16 25);
-  --color-warm: oklch(0.55 0.12 75);
-  --color-mint: oklch(0.55 0.12 160);
+  --color-accent: #fe5226;
+  --color-accent-soft: #cf3a0e;
+  --color-warm: #96691c;
+  --color-mint: #1c8a60;
 
-  --shadow-edge: 0 0 0 0.5px oklch(0 0 0 / 0.06), 0 1px 0 oklch(0 0 0 / 0.025);
-  --shadow-floating: 0 1px 2px oklch(0 0 0 / 0.04), 0 8px 24px -8px oklch(0 0 0 / 0.1);
-  --shadow-lift:
-    0 1px 2px oklch(0 0 0 / 0.04), 0 12px 32px -12px oklch(0 0 0 / 0.12),
-    0 32px 64px -24px oklch(0 0 0 / 0.14);
+  --ember-hi: #ff8a5e;
+  --ember: #fe5226;
+  --ember-lo: #ee4316;
+
+  --tile-top: #ffffff;
+  --tile-bottom: #efebe6;
+  --tile-edge-top: rgb(255 255 255 / 1);
+  --tile-edge-bottom: rgb(0 0 0 / 0.08);
+  --draft: #c9c1b6;
+
+  --btn-bg: linear-gradient(180deg, #332e2a 0%, #171412 100%);
+  --btn-fg: #fbfaf7;
+  --btn-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16), 0 0 0 1px #171412, 0 1px 2px rgb(23 20 18 / 0.3),
+    0 8px 18px -8px rgb(23 20 18 / 0.45);
+  --btn-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.2), 0 0 0 1px #171412, 0 1px 2px rgb(23 20 18 / 0.3),
+    0 12px 24px -8px rgb(254 82 38 / 0.5);
+
+  --shadow-edge: 0 0 0 0.5px rgb(23 20 18 / 0.07), 0 1px 0 rgb(23 20 18 / 0.03);
+  --shadow-floating: 0 1px 2px rgb(23 20 18 / 0.04), 0 8px 24px -8px rgb(23 20 18 / 0.1);
   --shadow-window:
-    0 0 0 0.5px oklch(0 0 0 / 0.08), 0 1px 2px oklch(0 0 0 / 0.04),
-    0 12px 32px -12px oklch(0 0 0 / 0.12);
+    0 0 0 0.5px rgb(23 20 18 / 0.09), 0 1px 2px rgb(23 20 18 / 0.04),
+    0 12px 32px -12px rgb(23 20 18 / 0.12);
+  --shadow-slide:
+    0 0 0 0.5px rgb(23 20 18 / 0.1), 0 2px 4px rgb(138 35 6 / 0.05),
+    0 18px 36px -14px rgb(138 35 6 / 0.14), 0 44px 80px -28px rgb(254 82 38 / 0.26);
 
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-geist-serif), ui-serif, Georgia, serif;
 
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
@@ -40,47 +60,333 @@
 }
 
 html.dark .os-landing {
-  --color-ink: oklch(0.145 0 0);
-  --color-panel: oklch(0.165 0 0);
-  --color-panel-hi: oklch(0.2 0 0);
-  --color-rule: oklch(1 0 0 / 0.1);
-  --color-rule-soft: oklch(1 0 0 / 0.06);
-  --color-text: oklch(0.93 0 0);
-  --color-text-soft: oklch(0.78 0 0);
-  --color-muted: oklch(0.66 0 0);
-  --color-dim: oklch(0.45 0 0);
+  --color-ink: #0c0b0d;
+  --color-panel: #141316;
+  --color-panel-hi: #1b191d;
+  --color-rule: rgb(244 240 234 / 0.12);
+  --color-rule-soft: rgb(244 240 234 / 0.07);
+  --color-text: #f4f0ea;
+  --color-text-soft: #c6c1ba;
+  --color-muted: #99938c;
+  --color-dim: #5f5a57;
 
-  --color-accent: oklch(0.63 0.2 25);
-  --color-accent-soft: oklch(0.74 0.14 25);
-  --color-warm: oklch(0.75 0.12 75);
-  --color-mint: oklch(0.72 0.12 160);
+  --color-accent: #fe5226;
+  --color-accent-soft: #ff8a5e;
+  --color-warm: #d9a94e;
+  --color-mint: #4cc296;
 
-  --shadow-edge: 0 0 0 0.5px oklch(0 0 0 / 0.2);
-  --shadow-floating: 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 24px -8px oklch(0 0 0 / 0.5);
-  --shadow-lift: 0 1px 2px oklch(0 0 0 / 0.4), 0 24px 64px -24px oklch(0 0 0 / 0.7);
-  --shadow-window: 0 0 0 0.5px oklch(1 0 0 / 0.12), 0 12px 32px -12px oklch(0 0 0 / 0.6);
+  --tile-top: #1d1b1f;
+  --tile-bottom: #121113;
+  --tile-edge-top: rgb(255 255 255 / 0.12);
+  --tile-edge-bottom: rgb(255 255 255 / 0.02);
+  --draft: #4a4543;
+
+  --btn-bg: linear-gradient(180deg, #ffffff 0%, #e9e4dd 100%);
+  --btn-fg: #0c0b0d;
+  --btn-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.1),
+    0 8px 24px -8px rgb(254 82 38 / 0.45);
+  --btn-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.16),
+    0 12px 32px -8px rgb(254 82 38 / 0.6);
+
+  --shadow-edge: 0 0 0 0.5px rgb(0 0 0 / 0.2);
+  --shadow-floating: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.5);
+  --shadow-window: 0 0 0 0.5px rgb(255 255 255 / 0.12), 0 12px 32px -12px rgb(0 0 0 / 0.6);
+  --shadow-slide:
+    0 0 0 0.5px rgb(255 255 255 / 0.14), 0 18px 36px -14px rgb(0 0 0 / 0.6),
+    0 44px 90px -28px rgb(254 82 38 / 0.42);
+}
+
+html:has(.os-landing):not(:has(.os-desktop)) {
+  background: #fbfaf7;
+}
+html.dark:has(.os-landing):not(:has(.os-desktop)) {
+  background: #0c0b0d;
 }
 
 .os-landing ::selection {
-  background: color-mix(in oklab, var(--color-accent) 20%, transparent);
+  background: color-mix(in oklab, var(--color-accent) 22%, transparent);
   color: var(--color-text);
 }
 
 .os-landing .caption {
-  font-family: var(--font-sans);
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   font-weight: 500;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--color-muted);
 }
 
 .os-landing .eyebrow {
-  font-family: var(--font-sans);
-  font-size: 13px;
+  font-family: var(--font-mono);
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: -0.005em;
-  color: var(--color-accent);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-accent-soft);
+}
+
+.os-landing .display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.032em;
+  font-synthesis: none;
+  font-feature-settings: normal;
+}
+
+/* The logo's slide, reused as punctuation, pager marks and the wordmark
+   hyphen. Sized in em so it tracks whatever type it sits in. */
+.os-landing .slide-mark {
+  display: inline-block;
+  flex: none;
+  aspect-ratio: 12 / 7;
+  border-radius: 11.8% / 20.2%;
+  background: linear-gradient(180deg, var(--ember-hi) 0%, var(--ember) 45%, var(--ember-lo) 100%);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.55),
+    0 0.1em 0.2em -0.03em rgb(254 82 38 / 0.36);
+}
+.os-landing .slide-mark-hollow {
+  display: inline-block;
+  flex: none;
+  aspect-ratio: 12 / 7;
+  border-radius: 11.8% / 20.2%;
+  box-shadow: inset 0 0 0 1px var(--color-dim);
+}
+.os-landing .stop {
+  width: 0.3em;
+  margin-left: 0.045em;
+  vertical-align: baseline;
+}
+
+.os-landing .folio {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-rule);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.os-landing .btn-primary,
+.os-landing .btn-paper {
+  transition:
+    transform 160ms var(--ease-out-strong),
+    box-shadow 300ms var(--ease-out-strong);
+}
+.os-landing .btn-primary {
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  box-shadow: var(--btn-shadow);
+}
+.os-landing .btn-primary:hover {
+  box-shadow: var(--btn-shadow-hover);
+}
+.os-landing .btn-paper {
+  background: linear-gradient(180deg, #ffffff 0%, #f6efe9 100%);
+  color: #171412;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 1px 2px rgb(138 35 6 / 0.3),
+    0 10px 20px -10px rgb(138 35 6 / 0.55);
+}
+.os-landing .btn-paper:hover {
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 1px 2px rgb(138 35 6 / 0.3),
+    0 16px 28px -10px rgb(138 35 6 / 0.7);
+}
+.os-landing .btn-primary:active,
+.os-landing .btn-paper:active {
+  transform: scale(0.98);
+}
+.os-landing .btn-arrow {
+  transition: transform 260ms var(--ease-out-strong);
+}
+.os-landing :is(.btn-primary, .btn-paper):hover .btn-arrow {
+  transform: translateX(3px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .os-landing .btn-primary:active,
+  .os-landing .btn-paper:active {
+    transform: none;
+  }
+}
+
+/* The logo's paper tile. The hero stage is the logo at page scale: this
+   tile holding one slide. */
+.os-landing .tile {
+  position: relative;
+  background: linear-gradient(180deg, var(--tile-top) 0%, var(--tile-bottom) 100%);
+  box-shadow:
+    0 0 0 1px var(--color-rule-soft),
+    0 1px 2px rgb(23 20 18 / 0.03);
+}
+.os-landing .tile::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: linear-gradient(
+    180deg,
+    var(--tile-edge-top) 0%,
+    transparent 50%,
+    var(--tile-edge-bottom) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Hidden with visibility, not display: re-entering the breakpoint would
+   otherwise replay the draw-in. */
+.os-landing .dim-line {
+  position: absolute;
+  display: flex;
+  visibility: hidden;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+@media (min-width: 1024px) {
+  .os-landing .dim-line {
+    visibility: visible;
+  }
+}
+.os-landing .dim-line > i {
+  flex: 1;
+  background: var(--draft);
+}
+.os-landing .dim-line-x {
+  height: 9px;
+  border-inline: 1px solid var(--draft);
+}
+.os-landing .dim-line-x > i {
+  height: 1px;
+}
+.os-landing .dim-line-y {
+  flex-direction: column;
+  width: 9px;
+  border-block: 1px solid var(--draft);
+}
+.os-landing .dim-line-y > i {
+  width: 1px;
+}
+.os-landing .dim-line-y > span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+@keyframes os-draftX {
+  from {
+    clip-path: inset(0 50% 0 50%);
+    opacity: 0;
+  }
+}
+@keyframes os-draftY {
+  from {
+    clip-path: inset(50% 0 50% 0);
+    opacity: 0;
+  }
+}
+.os-landing .dim-line-x {
+  animation: os-draftX 1100ms var(--ease-out-expo) 1250ms backwards;
+}
+.os-landing .dim-line-y {
+  animation: os-draftY 1100ms var(--ease-out-expo) 1350ms backwards;
+}
+
+/* The closing call to action is the logo's slide at full size. */
+.os-landing .ember-slide {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  --color-text: #fff;
+  --color-muted: rgb(255 255 255 / 0.72);
+  --color-dim: rgb(255 255 255 / 0.45);
+  color: #fff;
+  background:
+    radial-gradient(60% 70% at 18% 0%, rgb(255 255 255 / 0.22), transparent 70%),
+    linear-gradient(180deg, #ff8455 0%, var(--ember) 44%, #eb4013 100%);
+  box-shadow:
+    0 2px 4px rgb(138 35 6 / 0.16),
+    0 24px 48px -20px rgb(138 35 6 / 0.3),
+    0 56px 96px -40px rgb(254 82 38 / 0.5);
+}
+.os-landing .ember-slide::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.6) 0%,
+    rgb(255 255 255 / 0) 35%,
+    rgb(184 48 12 / 0) 80%,
+    rgb(184 48 12 / 0.55) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.os-landing .ember-slide ::selection {
+  background: rgb(255 255 255 / 0.3);
+  color: #fff;
+}
+.os-landing .ember-slide :where(a, button):focus-visible {
+  outline-color: #fff;
+}
+.os-landing .ember-slide .folio {
+  padding-top: 0;
+  border-top: 0;
+}
+.os-landing .ember-slide .slide-mark {
+  background: #fff;
+  box-shadow: 0 0.1em 0.2em rgb(138 35 6 / 0.25);
+}
+
+.os-landing .wordmark {
+  container-type: inline-size;
+}
+.os-landing .wordmark > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22cqw;
+  font-weight: 500;
+  line-height: 0.9;
+  letter-spacing: -0.058em;
+  white-space: nowrap;
+  color: var(--color-text);
+}
+.os-landing .wordmark .slide-mark {
+  width: 0.36em;
+  margin: 0.1em 0.075em 0 0.055em;
 }
 
 .os-landing .floating {
@@ -201,7 +507,8 @@ html.dark .os-landing {
 @media (prefers-reduced-motion: reduce) {
   .os-landing .rise,
   .os-landing .rise-frame,
-  .os-landing .swap-in {
+  .os-landing .swap-in,
+  .os-landing .dim-line {
     animation: none;
   }
   .os-landing .pressable:active {
@@ -256,7 +563,7 @@ html.dark .os-landing .logo-light {
 
 .os-landing .agent-mono {
   filter: brightness(0);
-  opacity: 0.7;
+  opacity: 0.72;
 }
 html.dark .os-landing .agent-mono {
   filter: brightness(0) invert(1);

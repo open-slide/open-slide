@@ -53,6 +53,16 @@ export function Footer() {
         />
       </Container>
 
+      <Container>
+        <div className="wordmark select-none pt-2 pb-10 sm:pb-14" aria-hidden>
+          <span>
+            open
+            <span className="slide-mark" />
+            slide
+          </span>
+        </div>
+      </Container>
+
       <div className="border-t border-[color:var(--color-rule-soft)]">
         <Container className="flex flex-col items-start justify-between gap-3 py-5 text-[13px] text-[color:var(--color-muted)] sm:flex-row sm:items-center sm:gap-0">
           <VercelOssBadge />

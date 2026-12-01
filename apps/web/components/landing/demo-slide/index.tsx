@@ -4,7 +4,8 @@ import { DemoPageContext } from '../demo-page-context';
 
 // Hand-ported copy of packages/cli/template/slides/getting-started/index.tsx
 // for the landing player: no core runtime, design tokens inlined, and the
-// framework primitives stubbed below.
+// framework primitives stubbed below. The cover headline differs on purpose:
+// the hero directly above it already carries the template's tagline.
 type Page = ComponentType;
 
 const Steps = ({ children }: { children: ReactNode }) => <>{children}</>;
@@ -25,8 +26,8 @@ const ink = {
   hairline: '#ececec',
   panel: '#f7f7f7',
   muted2: '#efefef',
-  accent: '#de3b3d',
-  accentSoft: 'rgba(222, 59, 61, 0.1)',
+  accent: '#fe5226',
+  accentSoft: 'rgba(254, 82, 38, 0.1)',
   mint: '#1f9e6e',
   emerald: '#10b981',
   inspect: '#3b82f6',
@@ -2650,7 +2651,7 @@ const DesignPanel = () => (
     <Section title="Colors">
       <ColorField label="Background" value="#FFFFFF" />
       <ColorField label="Text" value="#0A0A0A" />
-      <ColorField label="Accent" value="#DE3B3D" />
+      <ColorField label="Accent" value="#FE5226" />
     </Section>
     <Section title="Typography">
       <Field label="Display">
@@ -3261,13 +3262,13 @@ const AssetsView = () => (
         animationDuration: '1.05s',
       }}
     >
-      <div style={{ position: 'absolute', inset: 0, background: 'rgba(222, 59, 61, 0.05)' }} />
+      <div style={{ position: 'absolute', inset: 0, background: 'rgba(254, 82, 38, 0.05)' }} />
       <div
         style={{
           position: 'absolute',
           inset: u(8),
           borderRadius: u(10),
-          border: '1px dashed rgba(222, 59, 61, 0.4)',
+          border: '1px dashed rgba(254, 82, 38, 0.4)',
         }}
       />
       <div
@@ -3439,7 +3440,7 @@ const PresentBar = () => (
       <span style={barButton}>
         <Icon name="sun" size={16} />
       </span>
-      <span style={{ ...barButton, background: 'rgba(222, 59, 61, 0.85)', color: '#fff' }}>
+      <span style={{ ...barButton, background: 'rgba(254, 82, 38, 0.85)', color: '#fff' }}>
         <Icon name="crosshair" size={16} />
       </span>
       <span style={barButton}>
@@ -3783,9 +3784,8 @@ const Cover: Page = () => {
           animationDelay: '0.1s',
         }}
       >
-        The slide framework
-        <br />
-        built for agents.
+        This is not
+        <br />a screenshot.
       </h1>
       <p
         className="gs gs-rise"
@@ -3801,8 +3801,8 @@ const Cover: Page = () => {
           animationDelay: '0.22s',
         }}
       >
-        Every page is a React component on a 1920 × 1080 canvas. This deck walks the loop: init,
-        prompt, edit, comment, present.
+        It's a live deck. Every page is a React component on a 1920 × 1080 canvas. Walk the loop:
+        init, prompt, edit, comment, present.
       </p>
       <div
         className="gs gs-rise"
@@ -3928,7 +3928,7 @@ const FilePage: Page = () => (
           </Line>
           <Line delay={0.85}>
             {'      '}Hello, <P>&lt;</P>
-            <Tag>em</Tag> style<P>={'{{'}</P> color<P>:</P> <Str>'#de3b3d'</Str> <P>{'}}'}&gt;</P>
+            <Tag>em</Tag> style<P>={'{{'}</P> color<P>:</P> <Str>'#fe5226'</Str> <P>{'}}'}&gt;</P>
             <P>{'{'}</P>WORD<P>{'}'}</P>
             <P>&lt;/</P>
             <Tag>em</Tag>
@@ -4446,7 +4446,7 @@ const ApplyPage: Page = () => (
               <P>&lt;</P>
               <Tag>h1</Tag> style<P>={'{{'}</P> color<P>:</P>{' '}
               <Str>
-                '<Roll from="#0a0a0a" to="#de3b3d" delay={3.2} />'
+                '<Roll from="#0a0a0a" to="#fe5226" delay={3.2} />'
               </Str>{' '}
               <P>{'}}'}&gt;</P>Q2 Launch<P>&lt;/</P>
               <Tag>h1</Tag>
@@ -4523,7 +4523,7 @@ const DesignPage: Page = () => (
             <P>,</P>
           </Line>
           <Line delay={0.7}>
-            {'    '}accent<P>:</P> <Str>'#de3b3d'</Str>
+            {'    '}accent<P>:</P> <Str>'#fe5226'</Str>
             <P>,</P>
           </Line>
           <Line delay={0.75}>

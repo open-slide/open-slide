@@ -43,7 +43,7 @@ export default async function ChangelogPage() {
           <section className="pt-20 pb-16 sm:pt-28 sm:pb-24">
             <p className="eyebrow rise">Changelog</p>
             <h1
-              className="rise mt-4 text-balance text-[44px] font-medium leading-[1.02] tracking-[-0.04em] text-[color:var(--color-text)] sm:text-[60px]"
+              className="display rise mt-5 text-balance text-[46px] leading-[1.02] text-[color:var(--color-text)] sm:text-[68px]"
               style={{ animationDelay: '80ms' }}
             >
               Every release, written up.
