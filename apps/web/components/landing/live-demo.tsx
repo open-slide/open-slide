@@ -1,56 +1,88 @@
 'use client';
 
+import { GeistPixelSquare } from 'geist/font/pixel';
 import posthog from 'posthog-js';
-import { type CSSProperties, useState } from 'react';
-import { InlineSlidePlayer, inlineSlideCount } from './inline-slide-player';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { demoSlides } from './demo-slide';
+import { InlineSlidePlayer } from './inline-slide-player';
+import { StageLight } from './stage-light';
 
 const navButtonClass =
-  'pressable inline-flex size-8 items-center justify-center rounded-full bg-[color:var(--color-panel)] text-[color:var(--color-text-soft)] shadow-[var(--shadow-edge),0_1px_2px_rgb(23_20_18/0.05)] hover:text-[color:var(--color-text)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:text-[color:var(--color-text-soft)]';
+  'pressable inline-flex size-8 items-center justify-center rounded-full bg-[color:var(--color-panel)] text-[color:var(--color-text-soft)] shadow-[var(--shadow-edge),0_1px_2px_rgb(23_20_18/0.05)] hover:text-[color:var(--color-text)]';
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
 
 export function LiveDemo() {
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
-  const count = inlineSlideCount;
-  const clamp = (i: number) => Math.max(0, Math.min(count - 1, i));
-  const atStart = index === 0;
-  const atEnd = index === count - 1;
+  const [touched, setTouched] = useState(false);
+  const [autoplay, setAutoplay] = useState(true);
+  const [inView, setInView] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const slideRef = useRef<HTMLDivElement>(null);
+  const count = demoSlides.length;
+  const slide = demoSlides[index];
+  const playing = autoplay && inView && !hovered && !focused;
 
-  const goTo = (next: number) => {
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), {
+      threshold: 0.6,
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const show = (next: number, dir: 1 | -1) => {
     if (next === index) return;
-    setDirection(next > index ? 1 : -1);
+    setDirection(dir);
     setIndex(next);
+    setTouched(true);
   };
 
-  const handlePrev = () => {
-    const next = clamp(index - 1);
-    goTo(next);
+  const navigate = (step: 1 | -1, via: 'button' | 'key') => {
+    const next = (index + step + count) % count;
+    setAutoplay(false);
+    show(next, step);
     posthog.capture('demo_slide_navigated', {
-      direction: 'prev',
+      direction: step === 1 ? 'next' : 'prev',
       slide_index: next,
+      via,
     });
   };
 
-  const handleNext = () => {
-    const next = clamp(index + 1);
-    goTo(next);
+  const jump = (next: number, via: 'mark' | 'key') => {
+    if (next === index) return;
+    setAutoplay(false);
+    show(next, next > index ? 1 : -1);
     posthog.capture('demo_slide_navigated', {
-      direction: 'next',
+      direction: next > index ? 'next' : 'prev',
       slide_index: next,
+      via,
     });
   };
 
   return (
-    <section id="demo" aria-labelledby="demo-heading">
+    <section id="demo" aria-labelledby="demo-heading" className="overflow-x-clip">
       <div className="mx-auto w-full max-w-[1320px] px-3 pt-12 pb-10 sm:px-8 sm:pt-16 sm:pb-14">
         <h2 id="demo-heading" className="sr-only">
           Live demo
         </h2>
         <div
+          ref={stageRef}
           data-reveal
-          className="rise-frame tile rounded-[22px] px-2.5 sm:rounded-[36px] pt-2.5 sm:px-12 sm:pt-12 lg:px-[68px] lg:pt-[60px]"
-          style={{ animationDelay: '560ms' }}
+          className={`rise-frame stage ${GeistPixelSquare.variable} px-2.5 pt-2.5 sm:px-12 sm:pt-12 lg:px-[68px] lg:pt-[60px]`}
+          style={{ animationDelay: '560ms', '--glow': slide.palette[0] } as CSSProperties}
+          onPointerEnter={(e) => e.pointerType === 'mouse' && setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
+          onFocus={() => setFocused(true)}
+          onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocused(false)}
         >
           <div className="relative">
+            <StageLight palette={slide.palette} slideRef={slideRef} />
             <div aria-hidden className="dim-line dim-line-x inset-x-0 -top-[34px]">
               <i />
               <span>1920</span>
@@ -62,56 +94,101 @@ export function LiveDemo() {
               <i />
             </div>
             <div
-              className="relative overflow-hidden rounded-[10px] bg-white shadow-[var(--shadow-slide)] sm:rounded-[14px]"
+              ref={slideRef}
+              className="stage-slide relative overflow-hidden rounded-[10px] sm:rounded-[14px]"
               style={{ aspectRatio: '16 / 9' }}
             >
-              <InlineSlidePlayer index={index} onIndexChange={goTo} />
+              <InlineSlidePlayer
+                index={index}
+                direction={direction}
+                onNavigate={(step) => navigate(step, 'key')}
+                onIndexChange={(next) => jump(next, 'key')}
+              />
             </div>
           </div>
 
           <div
-            className="rise flex h-14 items-center justify-between px-1.5 text-[13px] font-medium text-[color:var(--color-muted)] sm:h-[68px] sm:px-0"
+            className="rise relative flex h-14 items-center justify-between gap-3 px-1.5 text-[13px] font-medium text-[color:var(--color-muted)] sm:h-[68px] sm:px-0"
             style={{ animationDelay: '760ms' }}
           >
+            <span className="sr-only" aria-live="polite">
+              Slide {index + 1} of {count}: {slide.label}
+            </span>
+            <span
+              aria-hidden
+              className="nums hidden min-w-0 items-center font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.14em] sm:flex"
+            >
+              <span className="inline-flex overflow-hidden text-[color:var(--color-text)]">
+                <span
+                  key={index}
+                  className={touched ? 'swap-in' : undefined}
+                  style={{ '--swap-y': `${direction * 70}%` } as CSSProperties}
+                >
+                  {pad2(index + 1)}
+                </span>
+              </span>
+              <span className="mx-1.5 text-[color:var(--color-dim)]">/</span>
+              {pad2(count)}
+              <span className="mx-2.5 text-[color:var(--color-dim)]">·</span>
+              <span key={slide.id} className={`truncate ${touched ? 'swap-in' : ''}`}>
+                {slide.label}
+              </span>
+            </span>
+
             <a
               href="https://demo.open-slide.dev/"
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => posthog.capture('view_more_demos_clicked')}
-              className="group inline-flex items-center gap-1.5 transition-colors hover:text-[color:var(--color-text)]"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap transition-colors hover:text-[color:var(--color-text)] max-[359px]:hidden sm:hidden"
             >
-              View more demos
-              <span
-                aria-hidden
-                className="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-              >
-                ↗
-              </span>
+              More demos
+              <span aria-hidden>↗</span>
             </a>
-            <span className="flex items-center gap-2">
-              <span className="sr-only" aria-live="polite">
-                Slide {index + 1} of {count}
-              </span>
-              <span
-                aria-hidden
-                className="nums mr-1.5 font-[family-name:var(--font-mono)] text-[10.5px] tracking-[0.14em] text-[color:var(--color-muted)]"
-              >
-                <span className="inline-flex overflow-hidden align-bottom text-[color:var(--color-text)]">
-                  <span
-                    key={index}
-                    className={index === 0 && direction === 1 ? undefined : 'swap-in'}
-                    style={{ '--swap-y': `${direction * 70}%` } as CSSProperties}
-                  >
-                    {String(index + 1).padStart(2, '0')}
+
+            <div className="stage-marks sm:absolute sm:left-1/2 sm:-translate-x-1/2">
+              {demoSlides.map((s, i) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-label={`Slide ${i + 1}: ${s.label}`}
+                  aria-current={i === index ? 'true' : undefined}
+                  onClick={() => jump(i, 'mark')}
+                  className="stage-mark"
+                >
+                  <span>
+                    {i === index ? (
+                      <i
+                        key={autoplay ? 'auto' : 'held'}
+                        data-auto={autoplay}
+                        style={{ animationPlayState: playing ? 'running' : 'paused' }}
+                        onAnimationEnd={() => show((index + 1) % count, 1)}
+                      />
+                    ) : null}
                   </span>
+                </button>
+              ))}
+            </div>
+
+            <span className="flex items-center gap-2">
+              <a
+                href="https://demo.open-slide.dev/"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => posthog.capture('view_more_demos_clicked')}
+                className="group mr-2.5 hidden items-center gap-1.5 transition-colors hover:text-[color:var(--color-text)] sm:inline-flex"
+              >
+                View more demos
+                <span
+                  aria-hidden
+                  className="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                >
+                  ↗
                 </span>
-                <span className="mx-1.5 text-[color:var(--color-dim)]">/</span>
-                {String(count).padStart(2, '0')}
-              </span>
+              </a>
               <button
                 type="button"
-                onClick={handlePrev}
-                disabled={atStart}
+                onClick={() => navigate(-1, 'button')}
                 aria-label="Previous slide"
                 className={navButtonClass}
               >
@@ -119,8 +196,7 @@ export function LiveDemo() {
               </button>
               <button
                 type="button"
-                onClick={handleNext}
-                disabled={atEnd}
+                onClick={() => navigate(1, 'button')}
                 aria-label="Next slide"
                 className={navButtonClass}
               >

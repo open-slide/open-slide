@@ -38,9 +38,6 @@
   --shadow-window:
     0 0 0 0.5px rgb(23 20 18 / 0.09), 0 1px 2px rgb(23 20 18 / 0.04),
     0 12px 32px -12px rgb(23 20 18 / 0.12);
-  --shadow-slide:
-    0 0 0 0.5px rgb(23 20 18 / 0.1), 0 2px 4px rgb(138 35 6 / 0.05),
-    0 18px 36px -14px rgb(138 35 6 / 0.14), 0 44px 80px -28px rgb(254 82 38 / 0.26);
 
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -93,9 +90,6 @@ html.dark .os-landing {
   --shadow-edge: 0 0 0 0.5px rgb(0 0 0 / 0.2);
   --shadow-floating: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.5);
   --shadow-window: 0 0 0 0.5px rgb(255 255 255 / 0.12), 0 12px 32px -12px rgb(0 0 0 / 0.6);
-  --shadow-slide:
-    0 0 0 0.5px rgb(255 255 255 / 0.14), 0 18px 36px -14px rgb(0 0 0 / 0.6),
-    0 44px 90px -28px rgb(254 82 38 / 0.42);
 }
 
 html:has(.os-landing):not(:has(.os-desktop)) {
@@ -249,6 +243,132 @@ html.dark:has(.os-landing):not(:has(.os-desktop)) {
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
+}
+
+/* The stage: one slide and the light it throws on the page. Nothing frames
+   it; the light just runs out. --glow follows the slide's palette, the WebGPU
+   canvas draws the light where it runs and the tinted shadow stands in
+   everywhere else. */
+@property --glow {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fe5226;
+}
+.os-landing .stage {
+  position: relative;
+  isolation: isolate;
+  --stage-ring: rgb(23 20 18 / 0.1);
+  --stage-depth: 0 2px 4px rgb(23 20 18 / 0.05), 0 18px 36px -14px rgb(23 20 18 / 0.18);
+  --stage-glow: 34%;
+  transition: --glow 900ms ease;
+}
+html.dark .os-landing .stage {
+  --stage-ring: rgb(255 255 255 / 0.14);
+  --stage-depth: 0 18px 36px -14px rgb(0 0 0 / 0.6);
+  --stage-glow: 46%;
+}
+.os-landing .stage:has(.stage-light[data-lit="true"]) {
+  --stage-glow: 0%;
+}
+/* Bleeds a third of the slide's width past it, further than the light reaches. */
+.os-landing .stage-light {
+  position: absolute;
+  z-index: -1;
+  top: -38%;
+  left: -30%;
+  width: 160%;
+  height: 198%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1200ms var(--ease-out-strong);
+}
+.os-landing .stage-light[data-lit="true"] {
+  opacity: 1;
+}
+.os-landing .stage-slide {
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px var(--stage-ring),
+    var(--stage-depth),
+    0 36px 110px -24px color-mix(in srgb, var(--glow) var(--stage-glow), transparent);
+  transition: box-shadow 900ms ease;
+}
+
+@keyframes os-stageEnter {
+  from {
+    opacity: 0;
+    transform: translateX(var(--enter-x, 1.4%));
+  }
+}
+.os-landing .stage-enter {
+  animation: os-stageEnter 560ms var(--ease-out-expo) backwards;
+}
+
+/* Pager marks are the logo's slide again; the current one stretches into a
+   progress track while the deck plays itself. */
+.os-landing .stage-marks {
+  display: flex;
+  align-items: center;
+}
+.os-landing .stage-mark {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 2.5px;
+  cursor: pointer;
+}
+@media (min-width: 640px) {
+  .os-landing .stage-mark {
+    --mark-w: 17px;
+    --mark-w-on: 40px;
+    padding: 0 3px;
+  }
+}
+.os-landing .stage-mark > span {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: var(--mark-w, 13px);
+  height: 10px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--color-dim);
+  transition:
+    width 520ms var(--ease-out-expo),
+    box-shadow 200ms ease,
+    background-color 200ms ease;
+}
+.os-landing .stage-mark:hover > span {
+  box-shadow: inset 0 0 0 1px var(--color-muted);
+}
+.os-landing .stage-mark[aria-current] > span {
+  width: var(--mark-w-on, 30px);
+  background: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 40%, transparent);
+}
+.os-landing .stage-mark i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, var(--ember-hi) 0%, var(--ember) 45%, var(--ember-lo) 100%);
+  transform-origin: left;
+}
+@keyframes os-stageProgress {
+  from {
+    transform: scaleX(0);
+  }
+}
+.os-landing .stage-mark i[data-auto="true"] {
+  animation: os-stageProgress 7s linear both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .os-landing .stage,
+  .os-landing .stage-slide,
+  .os-landing .stage-mark > span {
+    transition: none;
+  }
+  .os-landing .stage-enter,
+  .os-landing .stage-mark i[data-auto="true"] {
+    animation: none;
+  }
 }
 
 /* Hidden with visibility, not display: re-entering the breakpoint would
