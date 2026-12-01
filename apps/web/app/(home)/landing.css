@@ -245,53 +245,21 @@ html.dark:has(.os-landing):not(:has(.os-desktop)) {
   pointer-events: none;
 }
 
-/* The stage: one slide and the light it throws on the page. Nothing frames
-   it; the light just runs out. --glow follows the slide's palette, the WebGPU
-   canvas draws the light where it runs and the tinted shadow stands in
-   everywhere else. */
-@property --glow {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #fe5226;
-}
 .os-landing .stage {
   position: relative;
   isolation: isolate;
   --stage-ring: rgb(23 20 18 / 0.1);
   --stage-depth: 0 2px 4px rgb(23 20 18 / 0.05), 0 18px 36px -14px rgb(23 20 18 / 0.18);
-  --stage-glow: 34%;
-  transition: --glow 900ms ease;
 }
 html.dark .os-landing .stage {
   --stage-ring: rgb(255 255 255 / 0.14);
   --stage-depth: 0 18px 36px -14px rgb(0 0 0 / 0.6);
-  --stage-glow: 46%;
-}
-.os-landing .stage:has(.stage-light[data-lit="true"]) {
-  --stage-glow: 0%;
-}
-/* Bleeds a third of the slide's width past it, further than the light reaches. */
-.os-landing .stage-light {
-  position: absolute;
-  z-index: -1;
-  top: -38%;
-  left: -30%;
-  width: 160%;
-  height: 198%;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 1200ms var(--ease-out-strong);
-}
-.os-landing .stage-light[data-lit="true"] {
-  opacity: 1;
 }
 .os-landing .stage-slide {
   background: #fff;
   box-shadow:
     0 0 0 0.5px var(--stage-ring),
-    var(--stage-depth),
-    0 36px 110px -24px color-mix(in srgb, var(--glow) var(--stage-glow), transparent);
-  transition: box-shadow 900ms ease;
+    var(--stage-depth);
 }
 
 @keyframes os-stageEnter {
@@ -360,8 +328,6 @@ html.dark .os-landing .stage {
   animation: os-stageProgress 7s linear both;
 }
 @media (prefers-reduced-motion: reduce) {
-  .os-landing .stage,
-  .os-landing .stage-slide,
   .os-landing .stage-mark > span {
     transition: none;
   }

@@ -5,7 +5,6 @@ import posthog from 'posthog-js';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { demoSlides } from './demo-slide';
 import { InlineSlidePlayer } from './inline-slide-player';
-import { StageLight } from './stage-light';
 
 const navButtonClass =
   'pressable inline-flex size-8 items-center justify-center rounded-full bg-[color:var(--color-panel)] text-[color:var(--color-text-soft)] shadow-[var(--shadow-edge),0_1px_2px_rgb(23_20_18/0.05)] hover:text-[color:var(--color-text)]';
@@ -21,7 +20,6 @@ export function LiveDemo() {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
-  const slideRef = useRef<HTMLDivElement>(null);
   const count = demoSlides.length;
   const slide = demoSlides[index];
   const playing = autoplay && inView && !hovered && !focused;
@@ -75,14 +73,13 @@ export function LiveDemo() {
           ref={stageRef}
           data-reveal
           className={`rise-frame stage ${GeistPixelSquare.variable} px-2.5 pt-2.5 sm:px-12 sm:pt-12 lg:px-[68px] lg:pt-[60px]`}
-          style={{ animationDelay: '560ms', '--glow': slide.palette[0] } as CSSProperties}
+          style={{ animationDelay: '560ms' }}
           onPointerEnter={(e) => e.pointerType === 'mouse' && setHovered(true)}
           onPointerLeave={() => setHovered(false)}
           onFocus={() => setFocused(true)}
           onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocused(false)}
         >
           <div className="relative">
-            <StageLight palette={slide.palette} slideRef={slideRef} />
             <div aria-hidden className="dim-line dim-line-x inset-x-0 -top-[34px]">
               <i />
               <span>1920</span>
@@ -94,7 +91,6 @@ export function LiveDemo() {
               <i />
             </div>
             <div
-              ref={slideRef}
               className="stage-slide relative overflow-hidden rounded-[10px] sm:rounded-[14px]"
               style={{ aspectRatio: '16 / 9' }}
             >
