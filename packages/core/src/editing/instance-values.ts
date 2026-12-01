@@ -11,7 +11,8 @@ export type Trail = ReadonlyMap<number, number>;
 // `calls` are the start offsets of the component call sites that rendered the
 // instance, `ordinal` its position among the instances those calls produced.
 // `listed` is set when the client named its call sites, even if there were
-// none; `stale` when one of them no longer points at a component call.
+// none; `stale` when one of them no longer
+// points at a component call or the source is not the one the client rendered.
 export type InstanceHint = {
   calls: number[];
   ordinal?: number;
@@ -19,7 +20,24 @@ export type InstanceHint = {
   stale?: boolean;
 };
 
-type TextLiteral = t.StringLiteral | t.NumericLiteral | t.TemplateLiteral;
+// `-1` parses as a unary expression; the editor writes it for negative numbers.
+type SignedNumber = t.UnaryExpression & { argument: t.NumericLiteral };
+
+type TextLiteral = t.StringLiteral | t.NumericLiteral | SignedNumber | t.TemplateLiteral;
+
+function isSignedNumber(node: t.Node | null | undefined): node is SignedNumber {
+  return (
+    t.isUnaryExpression(node) &&
+    (node.operator === '-' || node.operator === '+') &&
+    t.isNumericLiteral(node.argument)
+  );
+}
+
+export function numberValue(node: t.Node | null | undefined): number | null {
+  if (t.isNumericLiteral(node)) return node.value;
+  if (!isSignedNumber(node)) return null;
+  return node.operator === '-' ? -node.argument.value : node.argument.value;
+}
 
 export type SlotValue =
   // `holder` is the JSX attribute value to rewrite when the literal is a prop.
@@ -406,6 +424,7 @@ function isTextLiteral(node: t.Node | null | undefined): node is TextLiteral {
   return (
     t.isStringLiteral(node) ||
     t.isNumericLiteral(node) ||
+    isSignedNumber(node) ||
     (t.isTemplateLiteral(node) && node.expressions.length === 0)
   );
 }
@@ -427,6 +446,120 @@ function readsVariable(node: t.Node): boolean {
   return reads;
 }
 
+// Identifiers that name a binding rather than read one, or sit in a type.
+function nonReferences(root: t.Node): Set<t.Node> {
+  const skipped = new Set<t.Node>();
+  const typeRanges: t.Node[] = [];
+  const bind = (pattern: t.Node | null | undefined) => {
+    for (const id of patternIdentifiers(pattern)) skipped.add(id);
+  };
+  walkAll(root, (node) => {
+    if ((t.isMemberExpression(node) || t.isOptionalMemberExpression(node)) && !node.computed) {
+      skipped.add(node.property);
+    } else if (
+      (t.isObjectProperty(node) ||
+        t.isObjectMethod(node) ||
+        t.isClassMethod(node) ||
+        t.isClassProperty(node)) &&
+      !node.computed
+    ) {
+      skipped.add(node.key);
+    } else if (t.isVariableDeclarator(node)) {
+      bind(node.id);
+    } else if (isFn(node)) {
+      if (!t.isArrowFunctionExpression(node) && node.id) skipped.add(node.id);
+      for (const param of node.params) bind(param);
+    } else if (t.isCatchClause(node)) {
+      bind(node.param);
+    } else if (
+      t.isImportSpecifier(node) ||
+      t.isImportDefaultSpecifier(node) ||
+      t.isImportNamespaceSpecifier(node)
+    ) {
+      skipped.add(node.local);
+      if (t.isImportSpecifier(node)) skipped.add(node.imported);
+    } else if (t.isExportSpecifier(node)) {
+      skipped.add(node.exported);
+    } else if (
+      t.isLabeledStatement(node) ||
+      t.isBreakStatement(node) ||
+      t.isContinueStatement(node)
+    ) {
+      if (node.label) skipped.add(node.label);
+    } else if (t.isClassDeclaration(node) && node.id) {
+      skipped.add(node.id);
+    } else if (node.type.startsWith('TS') && !TS_EXPRESSIONS.has(node.type)) {
+      typeRanges.push(node);
+    }
+  });
+  if (typeRanges.length) {
+    walkAll(root, (node) => {
+      if (t.isIdentifier(node) && typeRanges.some((range) => covers(range, node))) {
+        skipped.add(node);
+      }
+    });
+  }
+  return skipped;
+}
+
+const TS_EXPRESSIONS = new Set([
+  'TSAsExpression',
+  'TSSatisfiesExpression',
+  'TSNonNullExpression',
+  'TSInstantiationExpression',
+  'TSParameterProperty',
+]);
+
+function patternIdentifiers(pattern: t.Node | null | undefined): t.Identifier[] {
+  if (!pattern) return [];
+  if (t.isIdentifier(pattern)) return [pattern];
+  if (t.isAssignmentPattern(pattern)) return patternIdentifiers(pattern.left);
+  if (t.isRestElement(pattern)) return patternIdentifiers(pattern.argument);
+  if (t.isTSParameterProperty(pattern)) return patternIdentifiers(pattern.parameter);
+  if (t.isArrayPattern(pattern)) return pattern.elements.flatMap(patternIdentifiers);
+  if (t.isObjectPattern(pattern)) {
+    return pattern.properties.flatMap((property) =>
+      patternIdentifiers(t.isRestElement(property) ? property : property.value),
+    );
+  }
+  return [];
+}
+
+type Uses = {
+  refs: t.Identifier[];
+  // The key read off an identifier used as `name.key`.
+  members: Map<t.Identifier, string>;
+  accesses: Map<t.Identifier, t.MemberExpression | t.OptionalMemberExpression>;
+  keys: Set<t.Node>;
+};
+
+const usesCache = new WeakMap<t.Node, Uses>();
+
+function identifierUses(root: t.Node): Uses {
+  const cached = usesCache.get(root);
+  if (cached) return cached;
+  const skipped = nonReferences(root);
+  const uses: Uses = { refs: [], members: new Map(), accesses: new Map(), keys: new Set() };
+  walkAll(root, (node) => {
+    if (t.isIdentifier(node) && !skipped.has(node)) uses.refs.push(node);
+    if (t.isJSXAttribute(node) && t.isJSXIdentifier(node.name, { name: 'key' }) && node.value) {
+      walkAll(node.value, (part) => {
+        if (t.isIdentifier(part)) uses.keys.add(part);
+      });
+    }
+    if (
+      (t.isMemberExpression(node) || t.isOptionalMemberExpression(node)) &&
+      t.isIdentifier(node.object)
+    ) {
+      const key = propertyKey(node.property, node.computed);
+      uses.accesses.set(node.object, node);
+      if (key !== null) uses.members.set(node.object, key);
+    }
+  });
+  usesCache.set(root, uses);
+  return uses;
+}
+
 function extend(trail: Trail, key: number, choice: number): Trail {
   return new Map(trail).set(key, choice);
 }
@@ -441,6 +574,8 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
   // spread or a hole, or one of the arrays it runs over could not be traced.
   // A row on screen may then be one the trace never saw.
   const incomplete = new Set<number>();
+  // Identifier uses the trace read through, for `readOnlyThrough`.
+  const visited = new Set<t.Node>();
   const unknown = (trail: Trail, at?: t.Node): Alternative[] => [
     { value: { kind: 'unknown', at }, trail },
   ];
@@ -576,6 +711,7 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
       return [{ value: { kind: 'expr', node: expr }, trail }];
     }
     if (t.isIdentifier(expr)) {
+      visited.add(expr);
       const binding = lookup(scope, expr.name, expr);
       if (!binding) return unknown(trail);
       let base: Alternative[];
@@ -634,7 +770,42 @@ export function createSlotResolver(ast: t.File, hint: InstanceHint | undefined) 
       return { value: { kind: 'unknown', mayRead }, trail: next };
     });
 
-  return { resolveSlot, positionNamesSource, listsEveryRow };
+  function otherParameterReads(literal: t.Node, traced: ReadonlySet<t.Node>): boolean {
+    const { refs, keys, accesses } = identifierUses(ast);
+    const parameters = new Map<string, Set<Fn>>();
+    for (const read of traced) {
+      if (!t.isIdentifier(read)) continue;
+      const binding = lookup(scope, read.name, read);
+      if (binding?.kind !== 'param') continue;
+      const owners = parameters.get(read.name) ?? new Set<Fn>();
+      owners.add(binding.fn);
+      parameters.set(read.name, owners);
+    }
+    for (const ref of refs) {
+      const owners = parameters.get(ref.name);
+      if (!owners || traced.has(ref) || keys.has(ref)) continue;
+      const binding = lookup(scope, ref.name, ref);
+      if (binding?.kind !== 'param' || !owners.has(binding.fn)) continue;
+      const access = accesses.get(ref) ?? ref;
+      const alternatives = resolve(access, new Map(), 0);
+      if (
+        alternatives.some(({ value }) => {
+          if (value.kind === 'expr') return covers(value.node, literal);
+          return value.kind === 'props' || (value.kind === 'attr' && value.literal === literal);
+        })
+      )
+        return true;
+    }
+    return false;
+  }
+
+  return {
+    otherParameterReads,
+    resolveSlot,
+    positionNamesSource,
+    listsEveryRow,
+    visited: visited as ReadonlySet<t.Node>,
+  };
 }
 
 // JSX calls of the file's own components, leaving out tags a nearer binding of
@@ -674,11 +845,43 @@ function isComponentTag(node: t.Node): node is t.JSXElement {
   return !t.isJSXIdentifier(name) || /^[A-Z]/.test(name.name);
 }
 
-function readsProp(scope: Scope, fn: Fn, node: t.Node, prop: string): boolean {
-  if (!t.isJSXExpressionContainer(node) || innermostFunction(scope, node) !== fn) return false;
-  const expression = node.expression;
-  if (t.isIdentifier(expression)) return expression.name === prop;
-  return t.isMemberExpression(expression) && propertyKey(expression.property, false) === prop;
+// The one `{prop}` / `{props.prop}` child through which `fn` shows `prop`, or
+// null unless that is the only place `fn` touches it: an alias, a second read
+// or a rest spread could show it again.
+function soleSlot(fn: Fn, prop: string): t.JSXExpressionContainer | null {
+  const [param] = fn.params;
+  const target = t.isAssignmentPattern(param) ? param.left : param;
+  let local: string | null = null;
+  let viaMember = false;
+  if (t.isIdentifier(target)) {
+    local = target.name;
+    viaMember = true;
+  } else if (t.isObjectPattern(target)) {
+    for (const property of target.properties) {
+      if (t.isRestElement(property)) return null;
+      if (propertyKey(property.key, property.computed) !== prop) continue;
+      const value = t.isAssignmentPattern(property.value) ? property.value.left : property.value;
+      if (!t.isIdentifier(value)) return null;
+      local = value.name;
+    }
+  }
+  if (!local) return null;
+  const { refs, members } = identifierUses(fn.body);
+  const uses = refs.filter((ref) => ref.name === local);
+  const reads = viaMember ? uses.filter((ref) => members.get(ref) === prop) : uses;
+  if (viaMember && uses.some((ref) => !members.has(ref))) return null;
+  if (reads.length !== 1) return null;
+  let slot: t.JSXExpressionContainer | null = null;
+  walkAll(fn.body, (node) => {
+    if (!t.isJSXExpressionContainer(node)) return;
+    const expression = node.expression;
+    const read = viaMember && t.isMemberExpression(expression) ? expression.object : expression;
+    if (read === reads[0]) {
+      slot = node;
+      return 'stop';
+    }
+  });
+  return slot;
 }
 
 function isImportedTag(scope: Scope, tag: t.JSXElement): boolean {
@@ -729,12 +932,9 @@ function straightLineFunction(
       if (!trusted) return null;
       continue;
     }
-    const slots: t.Node[] = [];
-    walkAll(wrapper.body, (inner) => {
-      if (readsProp(scope, wrapper, inner, prop)) slots.push(inner);
-    });
-    if (slots.length !== 1) return null;
-    if (straightLineFunction(scope, ast, slots[0], exact, depth + 1) !== wrapper) return null;
+    const slot = prop ? soleSlot(wrapper, prop) : null;
+    if (!slot || innermostFunction(scope, slot) !== wrapper) return null;
+    if (straightLineFunction(scope, ast, slot, exact, depth + 1) !== wrapper) return null;
   }
   if (!exact) return fn;
   let returns = 0;
@@ -785,4 +985,77 @@ export function readByOneCopy(ast: t.File, node: t.Node, trail?: Trail): boolean
   if (trail) return rendersOnce(scope, rendererOf(node), trail, rendererOf);
   const builder = innermostFunction(scope, node);
   return !builder || rendersOnce(scope, builder, new Map(), rendererOf);
+}
+
+// Where `literal` sits in `init`: the property or index that holds it, and
+// whether `init` is an array.
+function holdingKey(init: t.Node, literal: t.Node): { key: string; array: boolean } | null {
+  const value = unwrap(init);
+  if (t.isObjectExpression(value)) {
+    const property = value.properties.find((entry) => covers(entry, literal));
+    if (!t.isObjectProperty(property)) return null;
+    const key = propertyKey(property.key, property.computed);
+    return key === null ? null : { key, array: false };
+  }
+  if (t.isArrayExpression(value)) {
+    const index = value.elements.findIndex((element) => element && covers(element, literal));
+    const leading = value.elements.slice(0, index + 1);
+    if (index < 0 || leading.some((element) => t.isSpreadElement(element))) return null;
+    return { key: String(index), array: true };
+  }
+  return null;
+}
+
+// Whether every read of the bindings holding the data literal at `literal`,
+// directly or through an alias, is one of the `traced` identifier uses. Any
+// other read may show the same text somewhere else.
+export function readOnlyThrough(
+  ast: t.File,
+  literal: t.Node,
+  traced: ReadonlySet<t.Node>,
+): boolean {
+  const scope = scopeOf(ast);
+  const { refs, members } = identifierUses(ast);
+  const holderOf = (node: t.Node): Declarator | undefined =>
+    scope.declarators
+      .filter(
+        ({ node: declarator, owner }) =>
+          declarator.init &&
+          covers(declarator.init, node) &&
+          innermostFunction(scope, node) === owner,
+      )
+      .sort((a, b) => size(a.node) - size(b.node))[0];
+  const root = holderOf(literal);
+  // A mapped row or a component prop can forward the same literal to two
+  // elements even when the array or object itself is read just once.
+  if (createSlotResolver(ast, undefined).otherParameterReads(literal, traced)) return false;
+  if (!root) return true;
+  const pending: Declarator[] = [root];
+  const seen = new Set<Declarator>();
+  while (pending.length) {
+    const holder = pending.pop() as Declarator;
+    if (seen.has(holder)) continue;
+    seen.add(holder);
+    const names = new Set(patternIdentifiers(holder.node.id).map((id) => id.name));
+    const held = holder === root && holder.node.init ? holdingKey(holder.node.init, literal) : null;
+    for (const ref of refs) {
+      if (!names.has(ref.name) || !covers(holder.block, ref)) continue;
+      const binding = lookup(scope, ref.name, ref);
+      if (binding && (binding.kind !== 'const' || binding.init !== holder.node.init)) continue;
+      if (!binding) return false;
+      if (traced.has(ref)) {
+        const alias = holderOf(ref);
+        if (alias && alias !== holder) pending.push(alias);
+        continue;
+      }
+      const key = members.get(ref);
+      const elsewhere =
+        held !== null &&
+        key !== undefined &&
+        key !== held.key &&
+        (held.array ? key === 'length' || /^\d+$/.test(key) : true);
+      if (!elsewhere) return false;
+    }
+  }
+  return true;
 }

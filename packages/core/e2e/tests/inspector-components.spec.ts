@@ -92,10 +92,16 @@ test.describe('inspector edits inside reused components', () => {
     for (const id of createdSlides.splice(0)) await deleteSlide(request, id);
   });
 
-  async function openDeck(page: Page, request: APIRequestContext, slideId: string, pageNo: number) {
+  async function openDeck(
+    page: Page,
+    request: APIRequestContext,
+    slideId: string,
+    pageNo: number,
+    source = DECK,
+  ) {
     createdSlides.push(slideId);
     await duplicateSlide(request, 'edit-target', slideId);
-    await writeFile(slideSourcePath(slideId), DECK);
+    await writeFile(slideSourcePath(slideId), source);
     await openSlide(page, slideId, `?p=${pageNo}`);
     await expect(page.locator('[data-inspector-ready]')).toBeVisible();
     return editorCanvas(page).locator('h3');
@@ -175,6 +181,41 @@ test.describe('inspector edits inside reused components', () => {
         ].join('\n'),
       );
     await expect(titles).toHaveText(['Same', 'Different', 'Same']);
+  });
+
+  test('a save already in flight cannot retitle the next identical row after a source change', async ({
+    page,
+    request,
+  }) => {
+    const slideId = 'component-revision';
+    const source = DECK.replace("title: 'Golf'", "title: 'Bravo'").replace(
+      "title: 'India'",
+      "title: 'Bravo'",
+    );
+    const titles = await openDeck(page, request, slideId, 2, source);
+    await titles.nth(1).click();
+    await page
+      .locator('aside[data-inspector-ui]')
+      .getByPlaceholder('Element text')
+      .fill('Edited Hotel');
+    const updated = source.replace("  { title: 'Bravo', body: 'Golf body' },\n", '');
+    await page.route(
+      '**/__edit/batch',
+      async (route) => {
+        await writeFile(slideSourcePath(slideId), updated);
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    const saved = page.waitForResponse((response) => response.url().endsWith('/__edit/batch'));
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    expect((await (await saved).json()).results).toEqual([
+      {
+        ok: false,
+        error: 'the slide changed since this text was selected; select it again',
+      },
+    ]);
+    expect(await readSlideSource(slideId)).toBe(updated);
   });
 
   test('a shared style previews on every copy and discards from every copy', async ({

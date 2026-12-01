@@ -9,7 +9,10 @@ import {
   planEdit,
   resolveInstanceHint,
   type Splice,
+  STALE_INSTANCE_ERROR,
+  staleTextEdit,
 } from './edit-ops.ts';
+import { sourceRevision } from './source-revision.ts';
 import { isStructureOp, pageRootOffset, planStructure, type StructureOp } from './structure-ops.ts';
 
 export type BatchEdit = {
@@ -83,6 +86,9 @@ export function applyEditBatch(
   structureBase?: string;
 } {
   const ast = parseSource(source);
+  // Every hint is checked against the source as the batch found it, before
+  // any edit of this batch moved it on.
+  const revision = sourceRevision(source);
   const targets = new Map<number, number>();
   const textTargets = new Map<string, number>();
   const tracked: TrackedEdit[] = edits.map((edit, index) => {
@@ -127,7 +133,10 @@ export function applyEditBatch(
     const location = `${edit.line}:${edit.column ?? 0}:${JSON.stringify(edit.instance ?? null)}:`;
     const textOp = ops.find((op) => 'prevText' in op && op.prevText !== undefined);
     const prevText = textOp && 'prevText' in textOp ? textOp.prevText : undefined;
-    const hint = resolveInstanceHint(ast, edit.instance);
+    const hint = resolveInstanceHint(ast, edit.instance, revision);
+    if (staleTextEdit(hint, ops)) {
+      return { offset: null, ops, error: STALE_INSTANCE_ERROR };
+    }
     const offset =
       (edit.dependsOn === undefined ? undefined : targets.get(edit.dependsOn)) ??
       (prevText === undefined ? undefined : textTargets.get(`${location}${prevText}`)) ??

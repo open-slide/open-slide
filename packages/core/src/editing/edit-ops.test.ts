@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyEdit, type InstanceRef, safeAssetIdentifier } from './edit-ops.ts';
+import { sourceRevision } from './source-revision.ts';
 
 describe('applyEdit / set-style', () => {
   // Every JSX opening tag in these synthetic sources sits at column 0;
@@ -1920,6 +1921,185 @@ describe('applyEdit / reused component text', () => {
       ordinal: 0,
     });
     expect(result.ok).toBe(false);
+  });
+  it('refuses a stale instance edit instead of falling back to matching static text', () => {
+    const src = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [() => <section><p>Same</p><Card title="Other" /></section>];',
+      '',
+    ].join('\n');
+    const instance = { calls: [loc(src, '<Card')], ordinal: 0, stale: true };
+    refused(editText(src, '<h3>', 'Same', 'Changed', instance), /slide changed/);
+    const staticHeading = src.replace('<h3>{title}</h3>', '<h3>Same</h3>');
+    refused(editText(staticHeading, '<h3>', 'Same', 'Changed', instance), /slide changed/);
+    const moved = applyEdit(src, 9, 0, [{ kind: 'set-text', value: 'Changed', prevText: 'Same' }], {
+      calls: ['9:0'],
+      ordinal: 0,
+      stale: true,
+    });
+    refused(moved, /slide changed/);
+  });
+
+  it('refuses an instance edit made against a source revision other than the file', () => {
+    const rows = (...labels: string[]) =>
+      [
+        `const rows = [${labels.map((label) => `{ id: '${label}', title: 'Same' }`).join(', ')}];`,
+        'const Card = ({ title }) => <h3>{title}</h3>;',
+        'export default [() => (',
+        '  <section>',
+        '    {rows.map((row) => <Card key={row.id} {...row} />)}',
+        '  </section>',
+        ')];',
+        '',
+      ].join('\n');
+    const rendered = rows('A', 'B', 'C');
+    const saved = rows('B', 'C');
+    const second = { calls: [loc(saved, '<Card')], ordinal: 1 };
+    expect(ok(editText(saved, '<h3>', 'Same', 'Changed', second))).toContain(
+      "{ id: 'C', title: 'Changed' }",
+    );
+    refused(
+      editText(saved, '<h3>', 'Same', 'Changed', {
+        ...second,
+        revision: sourceRevision(rendered),
+      }),
+      /slide changed/,
+    );
+    expect(
+      ok(
+        editText(rendered, '<h3>', 'Same', 'Changed', {
+          calls: [loc(rendered, '<Card')],
+          ordinal: 1,
+          revision: sourceRevision(rendered),
+        }),
+      ),
+    ).toContain("{ id: 'B', title: 'Changed' }");
+  });
+
+  it('does not count copies through a wrapper that shows its children again under an alias', () => {
+    const src = [
+      "const rows = ['Same', 'Same'];",
+      'const Frame = ({ children }) => {',
+      '  const again = children;',
+      '  return <>{children}{again}</>;',
+      '};',
+      'export default [() => <ul>{rows.map((row) => <Frame><li>{row}</li></Frame>)}</ul>];',
+      '',
+    ].join('\n');
+    refused(
+      editText(src, '<li>', 'Same', 'Changed', { calls: [loc(src, '<Frame')], ordinal: 1 }),
+      /cannot disambiguate/,
+    );
+    const spread = src.replace(
+      '({ children }) => {\n  const again = children;\n  return <>{children}{again}</>;\n}',
+      '(props) => <div {...props}>{props.children}</div>',
+    );
+    refused(
+      editText(spread, '<li>', 'Same', 'Changed', { calls: [loc(spread, '<Frame')], ordinal: 1 }),
+      /cannot disambiguate/,
+    );
+  });
+
+  it('refuses to rewrite data that other code reads as well', () => {
+    const read = [
+      "const data = { title: 'Same' };",
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [() => <><Card {...data} /><p>{data.title}</p></>];',
+      '',
+    ].join('\n');
+    refused(
+      editText(read, '<h3>', 'Same', 'Changed', { calls: [loc(read, '<Card')], ordinal: 0 }),
+      /shared by every copy/,
+    );
+    const helper = [
+      "const data = { title: 'Same' };",
+      'const readTitle = () => data.title;',
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [() => <><Card {...data} /><Card title={readTitle()} /></>];',
+      '',
+    ].join('\n');
+    refused(
+      editText(helper, '<h3>', 'Same', 'Changed', { calls: [loc(helper, '<Card')], ordinal: 0 }),
+      /shared by every copy/,
+    );
+    const alias = [
+      "const data = { title: 'Same' };",
+      'const view = data;',
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [() => <><Card {...view} /><p>{view.title}</p></>];',
+      '',
+    ].join('\n');
+    refused(
+      editText(alias, '<h3>', 'Same', 'Changed', { calls: [loc(alias, '<Card')], ordinal: 0 }),
+      /shared by every copy/,
+    );
+  });
+
+  it('refuses data also displayed through a map parameter or component prop', () => {
+    const src = [
+      "const rows = [{ title: 'Same' }];",
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [()=> <>{rows.map(row => <div><Card title={row.title}/><p>{row.title}</p></div>)}</>];',
+    ].join('\n');
+    for (const deck of [
+      src,
+      src
+        .replace('<p>{row.title}</p>', '')
+        .replace('<h3>{title}</h3>', '<><h3>{title}</h3><p>{title}</p></>'),
+    ]) {
+      refused(
+        editText(deck, '<h3>', 'Same', 'New', { calls: [loc(deck, '<Card')], ordinal: 0 }),
+        /shared by every copy/,
+      );
+    }
+  });
+
+  it('keeps data editable when other code reads only other fields of it', () => {
+    const src = [
+      "const data = { title: 'Same', tone: 'red' };",
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [() => <><Card {...data} /><p style={{ color: data.tone }}>Note</p></>];',
+      '',
+    ].join('\n');
+    expect(
+      ok(editText(src, '<h3>', 'Same', 'Changed', { calls: [loc(src, '<Card')], ordinal: 0 })),
+    ).toContain("{ title: 'Changed', tone: 'red' }");
+    const counted = [
+      "const rows = [{ label: 'Same' }, { label: 'Same' }];",
+      'export default [() => (',
+      '  <ul>',
+      '    {rows.map((row, index) => <li key={index}>{row.label}</li>)}',
+      '    <p>{rows.length} rows</p>',
+      '  </ul>',
+      ')];',
+      '',
+    ].join('\n');
+    expect(ok(editText(counted, '<li', 'Same', 'Changed', { calls: [], ordinal: 1 }))).toContain(
+      "[{ label: 'Same' }, { label: 'Changed' }]",
+    );
+  });
+
+  it('round-trips negative numbers it wrote into props and data', () => {
+    let prop = [
+      'const Card = ({ n }) => <h3>{n}</h3>;',
+      'export default [() => <><Card n={1} /><Card n={5} /></>];',
+      '',
+    ].join('\n');
+    const first = () => ({ calls: [loc(prop, '<Card')], ordinal: 0 });
+    prop = ok(editText(prop, '<h3>', '1', '-1', first()));
+    expect(prop).toContain('<Card n={-1} />');
+    prop = ok(editText(prop, '<h3>', '-1', '2', first()));
+    expect(prop).toContain('<Card n={2} /><Card n={5} />');
+
+    let data = [
+      'const rows = [1, 5];',
+      'export default [() => <ul>{rows.map((n) => <li key={n}>{n}</li>)}</ul>];',
+      '',
+    ].join('\n');
+    data = ok(editText(data, '<li', '1', '-1.5', { calls: [], ordinal: 0 }));
+    expect(data).toContain('const rows = [-1.5, 5];');
+    data = ok(editText(data, '<li', '-1.5', '2', { calls: [], ordinal: 0 }));
+    expect(data).toContain('const rows = [2, 5];');
   });
 });
 

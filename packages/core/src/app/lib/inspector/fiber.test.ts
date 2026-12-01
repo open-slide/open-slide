@@ -190,4 +190,17 @@ describe('findInstanceRef', () => {
       ordinal: 1,
     });
   });
+
+  it('names the source revision the element was rendered from', () => {
+    const el = render('3:4', ['9:4'], []);
+    const stamped = { dataset: { slideRev: 'abc123' } };
+    const closest = (el as unknown as { closest: (selector: string) => unknown }).closest;
+    (el as unknown as { closest: (selector: string) => unknown }).closest = (selector) =>
+      selector === '[data-slide-rev]' ? stamped : closest(selector);
+    expect(findInstanceRef(el as unknown as HTMLElement)).toEqual({
+      calls: ['9:4'],
+      ordinal: 0,
+      revision: 'abc123',
+    });
+  });
 });

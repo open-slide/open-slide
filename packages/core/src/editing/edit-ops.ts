@@ -6,17 +6,26 @@ import {
   componentCallSites,
   createSlotResolver,
   type InstanceHint,
+  numberValue,
   readByOneCopy,
+  readOnlyThrough,
   type SlotValue,
   type Trail,
 } from './instance-values.ts';
+import { sourceRevision } from './source-revision.ts';
 
 export type { InstanceHint } from './instance-values.ts';
 
 // How the client names a rendered instance: `calls` are the `data-slide-call`
 // locations (`line:column`) of the component call sites around it. `stale` is
-// set when the source changed after the client read them.
-export type InstanceRef = { calls?: string[]; ordinal?: number; stale?: boolean };
+// set when the source changed after the client read them; `revision` names the
+// source the client rendered when the text was selected.
+export type InstanceRef = {
+  calls?: string[];
+  ordinal?: number;
+  stale?: boolean;
+  revision?: string;
+};
 
 export type EditOp =
   | { kind: 'set-style'; key: string; value: string | null; prevText?: string }
@@ -259,11 +268,16 @@ export function findElementForEdit(
   return findUniqueElementByText(ast, prevText) ?? element;
 }
 
-export function resolveInstanceHint(ast: t.File, ref: InstanceRef | undefined): InstanceHint {
+export function resolveInstanceHint(
+  ast: t.File,
+  ref: InstanceRef | undefined,
+  revision: string,
+): InstanceHint {
   const listed = Array.isArray(ref?.calls);
   const sites = componentCallSites(ast);
   const calls: number[] = [];
-  let stale = ref?.stale === true;
+  let stale =
+    ref?.stale === true || (typeof ref?.revision === 'string' && ref.revision !== revision);
   for (const loc of listed ? (ref?.calls ?? []) : []) {
     const [line, column] = String(loc).split(':').map(Number);
     const call = findJsxByStart(ast, line, column);
@@ -272,7 +286,12 @@ export function resolveInstanceHint(ast: t.File, ref: InstanceRef | undefined): 
     else stale = true;
   }
   const ordinal = ref?.ordinal;
-  return { calls, ordinal: Number.isInteger(ordinal) ? ordinal : undefined, listed, stale };
+  return {
+    calls,
+    ordinal: Number.isInteger(ordinal) ? ordinal : undefined,
+    listed,
+    stale,
+  };
 }
 
 export function buildStyleSplice(
@@ -875,8 +894,13 @@ function slotLeaf(
   via: t.JSXExpressionContainer,
 ): TextRangeLeaf {
   const { node, holder } = value;
-  const raw = t.isTemplateLiteral(node) ? (node.quasis[0]?.value.cooked ?? '') : String(node.value);
-  const keepsNumber = (next: string) => t.isNumericLiteral(node) && isCanonicalNumber(next);
+  const number = numberValue(node);
+  const raw = t.isTemplateLiteral(node)
+    ? (node.quasis[0]?.value.cooked ?? '')
+    : t.isStringLiteral(node)
+      ? node.value
+      : String(number);
+  const keepsNumber = (next: string) => number !== null && isCanonicalNumber(next);
   return {
     node: holder ?? node,
     parent,
@@ -959,7 +983,10 @@ function expandInstanceTexts(
 }
 
 function traceInstanceTexts(ast: t.File, element: t.JSXElement, hint: InstanceHint | undefined) {
-  const { resolveSlot, positionNamesSource, listsEveryRow } = createSlotResolver(ast, hint);
+  const { resolveSlot, positionNamesSource, listsEveryRow, visited } = createSlotResolver(
+    ast,
+    hint,
+  );
   let truncated = false;
   const expansion: Expansion = {
     local: false,
@@ -973,6 +1000,7 @@ function traceInstanceTexts(ast: t.File, element: t.JSXElement, hint: InstanceHi
   );
   return {
     texts,
+    visited,
     // Whether every copy that can be on screen is in `texts`.
     listsEveryCopy: (trail: Trail) => !truncated && listsEveryRow(trail),
     positionNamesSource: () =>
@@ -1193,7 +1221,8 @@ function sourceNode(part: TextRangePart): t.Node | null {
 function slotReaders(ast: t.File, element: t.JSXElement) {
   const readers = new Map<t.Node | null, number>();
   const untraced = new Set<t.Node>();
-  for (const { parts } of instanceTexts(ast, element, undefined)) {
+  const { texts, visited } = traceInstanceTexts(ast, element, undefined);
+  for (const { parts } of texts) {
     for (const part of parts) {
       if ('opaque' in part && part.mayRead) untraced.add(part.mayRead);
     }
@@ -1205,10 +1234,17 @@ function slotReaders(ast: t.File, element: t.JSXElement) {
   for (const [node, count] of readers) {
     if (node && count > 1) shared.add(`${node.start}:${node.end}`);
   }
-  return { shared, untraced };
+  return { shared, untraced, visited };
 }
 
-const STALE_INSTANCE_ERROR = 'the slide changed since this text was selected; select it again';
+export const STALE_INSTANCE_ERROR =
+  'the slide changed since this text was selected; select it again';
+
+export function staleTextEdit(hint: InstanceHint | undefined, ops: EditOp[]): boolean {
+  return (
+    !!hint?.stale && ops.some((op) => op.kind === 'set-text' || op.kind === 'set-text-range-style')
+  );
+}
 
 function buildInstanceTextSplices(
   ast: t.File,
@@ -1217,7 +1253,7 @@ function buildInstanceTextSplices(
   prevText: string | undefined,
   hint: InstanceHint | undefined,
 ): Splice[] | { error: string } {
-  if (hint?.stale || (hint?.listed && !callsNameComponent(ast, element, hint.calls))) {
+  if (hint?.listed && !callsNameComponent(ast, element, hint.calls)) {
     return { error: STALE_INSTANCE_ERROR };
   }
   // Instances without editable text stay in the list: `hint.ordinal` counts them.
@@ -1283,12 +1319,14 @@ function buildInstanceTextSplices(
   if (own.length === 0) return splices;
   if (!listsEveryCopy(trail)) return { error: UNLISTED_ROWS_ERROR };
   if (!readByOneCopy(ast, element, trail)) return { error: SHARED_TEXT_ERROR };
-  const { shared, untraced } = slotReaders(ast, element);
+  const { shared, untraced, visited } = slotReaders(ast, element);
   for (const part of own) {
     const { node } = part;
     if (shared.has(`${node.start}:${node.end}`)) return { error: SHARED_TEXT_ERROR };
-    if ('via' in part && part.via && !part.atCall && untraced.has(part.via)) {
-      return { error: SHARED_TEXT_ERROR };
+    if ('via' in part && part.via && !part.atCall) {
+      if (untraced.has(part.via) || !readOnlyThrough(ast, node, visited)) {
+        return { error: SHARED_TEXT_ERROR };
+      }
     }
     if (!readByOneCopy(ast, node)) return { error: SHARED_TEXT_ERROR };
   }
@@ -1481,7 +1519,7 @@ export function applyEdit(
   instance?: InstanceRef,
 ): ApplyEditResult {
   const ast = instance ? parseSource(source) : null;
-  const hint = ast ? resolveInstanceHint(ast, instance) : undefined;
+  const hint = ast ? resolveInstanceHint(ast, instance, sourceRevision(source)) : undefined;
   const plan = planEdit(source, line, column, ops, false, hint);
   if (!plan.ok) return plan;
   return plan.splices.length ? applySplices(source, plan.splices) : { ok: true, source };
@@ -1496,6 +1534,9 @@ export function planEdit(
   hint?: InstanceHint,
 ): { ok: true; splices: Splice[] } | { ok: false; status: number; error: string } {
   if (ops.length === 0) return { ok: true, splices: [] };
+  if (staleTextEdit(hint, ops)) {
+    return { ok: false, status: 422, error: STALE_INSTANCE_ERROR };
+  }
 
   const ast = parseSource(source);
   if (!ast) return { ok: false, status: 422, error: 'could not parse source' };

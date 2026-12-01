@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyEditBatch, type BatchEdit } from './batch-edit.ts';
 import type { EditOp } from './edit-ops.ts';
+import { sourceRevision } from './source-revision.ts';
 
 function edit(source: string, marker: string, ops: EditOp[]): BatchEdit {
   const offset = source.indexOf(marker);
@@ -386,5 +387,54 @@ export default () => (
       { ok: false, error: 'target was removed by an earlier edit' },
     ]);
     expect(result.source).toContain('<section><Card title="Same" /></section>');
+  });
+  it('refuses a stale instance text edit before falling back to matching text', () => {
+    const source = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [() => <section><p>Same</p><Card title="Other" /></section>];',
+    ].join('\n');
+    const call = source.indexOf('<Card');
+    const column = call - source.lastIndexOf('\n', call) - 1;
+    const result = applyEditBatch(source, [
+      {
+        ...edit(source, '<h3', [{ kind: 'set-text', value: 'Changed', prevText: 'Same' }]),
+        instance: { calls: [`2:${column}`], ordinal: 0, stale: true },
+      },
+    ]);
+    expect(result.results).toEqual([
+      { ok: false, error: 'the slide changed since this text was selected; select it again' },
+    ]);
+    expect(result.source).toBe(source);
+  });
+
+  it('checks each hint against the source the batch started from', () => {
+    const rows = (...ids: string[]) =>
+      [
+        `const rows = [${ids.map((id) => `{ id: '${id}', title: 'Same' }`).join(', ')}];`,
+        'const Card = ({ title }) => <h3>{title}</h3>;',
+        "export default [() => <section style={{ color: 'red' }}>{rows.map((row) => <Card key={row.id} {...row} />)}</section>];",
+      ].join('\n');
+    const rendered = rows('A', 'B', 'C');
+    const call = rendered.indexOf('<Card');
+    const column = call - rendered.lastIndexOf('\n', call) - 1;
+    const batch = (source: string): BatchEdit[] => [
+      edit(source, '<section', [style('color', 'blue')]),
+      {
+        ...edit(source, '<h3', [{ kind: 'set-text', value: 'Changed', prevText: 'Same' }]),
+        instance: { calls: [`3:${column}`], ordinal: 1, revision: sourceRevision(rendered) },
+      },
+    ];
+    const current = applyEditBatch(rendered, batch(rendered));
+    expect(current.results).toEqual([{ ok: true }, { ok: true }]);
+    expect(current.source).toContain("{ id: 'B', title: 'Changed' }");
+
+    // Saved before the client heard that row A was deleted.
+    const saved = rows('B', 'C');
+    const raced = applyEditBatch(saved, batch(saved));
+    expect(raced.results[1]).toEqual({
+      ok: false,
+      error: 'the slide changed since this text was selected; select it again',
+    });
+    expect(raced.source).not.toContain('Changed');
   });
 });

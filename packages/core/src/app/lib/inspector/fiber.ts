@@ -24,9 +24,9 @@ type FiberLike = {
 };
 
 // Which rendering of shared JSX an element is: the component call sites
-// around it (innermost first) and its position among the elements those same
-// calls rendered from one source location.
-export type InstanceRef = { calls: string[]; ordinal: number; stale?: boolean };
+// around it (innermost first), its position among the elements those same
+// calls rendered from one source location, and the source revision rendered.
+export type InstanceRef = { calls: string[]; ordinal: number; stale?: boolean; revision?: string };
 
 function getFiber(el: Element): FiberLike | null {
   const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
@@ -117,7 +117,8 @@ export function findInstanceRef(el: HTMLElement): InstanceRef {
       if (callChain(peer).join(' ') === chain) ordinal += 1;
     }
   }
-  return { calls, ordinal };
+  const revision = el.closest<HTMLElement>('[data-slide-rev]')?.dataset.slideRev;
+  return revision ? { calls, ordinal, revision } : { calls, ordinal };
 }
 
 // The component whose render produced this element's JSX — dev builds only.

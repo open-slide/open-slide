@@ -1,6 +1,10 @@
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sourceRevision } from '../editing/source-revision.ts';
 import { injectLocTags, locTagsPlugin } from './loc-tags-plugin.ts';
+
+const withoutRevision = (code: string | null) =>
+  code?.replace(/ data-slide-rev="[0-9a-f]+"/g, '') ?? null;
 
 const pluginTransformSource = 'export default [() => <div />];';
 
@@ -27,16 +31,30 @@ function expectTaggedTransform(id: string) {
 }
 
 describe('injectLocTags', () => {
+  it('stamps host elements with the revision of the source they render', () => {
+    const src = [
+      'const Card = ({ title }) => <h3>{title}</h3>;',
+      'export default [() => <section><Card title="One" /></section>];',
+      '',
+    ].join('\n');
+    const out = injectLocTags(src);
+    const revision = sourceRevision(src);
+    expect(out).toContain(`<h3 data-slide-loc="1:28" data-slide-rev="${revision}">`);
+    expect(out).toContain(`<section data-slide-loc="2:22" data-slide-rev="${revision}">`);
+    expect(out).toContain('<Card title="One" data-slide-call="2:31" />');
+    expect(sourceRevision(`${src} `)).not.toBe(revision);
+  });
+
   it('adds data-slide-loc to host elements with the JSX start position', () => {
     const src = ['export default [() => (', '  <div>hello</div>', ')];', ''].join('\n');
-    const out = injectLocTags(src);
+    const out = withoutRevision(injectLocTags(src));
     if (out === null) throw new Error('expected transform');
     expect(out).toContain('<div data-slide-loc="2:2">hello</div>');
   });
 
   it('skips capitalized component invocations', () => {
     const src = ['export default [() => (', '  <MyComp>hi</MyComp>', ')];', ''].join('\n');
-    const out = injectLocTags(src);
+    const out = withoutRevision(injectLocTags(src));
     expect(out).toBeNull();
   });
 
@@ -56,7 +74,7 @@ describe('injectLocTags', () => {
       ')];',
       '',
     ].join('\n');
-    const out = injectLocTags(src);
+    const out = withoutRevision(injectLocTags(src));
     if (out === null) throw new Error('expected transform');
     expect(out).toContain('<Card title="One" data-slide-call="8:4" />');
     expect(out).toContain('<Badge data-slide-call="9:4" />');
@@ -70,7 +88,7 @@ describe('injectLocTags', () => {
       'export default [() => <Card title="Local" />];',
       '',
     ].join('\n');
-    const out = injectLocTags(src);
+    const out = withoutRevision(injectLocTags(src));
     if (out === null) throw new Error('expected transform');
     expect(out).toContain('<Card title="Shadowed" />');
     expect(out).toContain('<Card title="Local" data-slide-call="3:22" />');
@@ -89,7 +107,7 @@ describe('injectLocTags', () => {
       ')];',
       '',
     ].join('\n');
-    const out = injectLocTags(src);
+    const out = withoutRevision(injectLocTags(src));
     if (out === null) throw new Error('expected transform');
     expect(out).toContain('<Card {...props} data-slide-call="3:25" />');
     expect(out).toContain('<Outer title="One" data-slide-call="6:4" />');
@@ -106,7 +124,7 @@ describe('injectLocTags', () => {
       ')];',
       '',
     ].join('\n');
-    const out = injectLocTags(src);
+    const out = withoutRevision(injectLocTags(src));
     if (out === null) throw new Error('expected transform');
     expect(out).toContain('<div data-slide-loc="2:2">');
     expect(out).toContain('<h1 data-slide-loc="3:4">Hi</h1>');
@@ -120,20 +138,20 @@ describe('injectLocTags', () => {
       ')];',
       '',
     ].join('\n');
-    const out = injectLocTags(src);
+    const out = withoutRevision(injectLocTags(src));
     expect(out).toBeNull();
   });
 
   it('inserts after the tag name, before any other attributes', () => {
     const src = ['export default [() => (', '  <div className="foo">x</div>', ')];', ''].join('\n');
-    const out = injectLocTags(src);
+    const out = withoutRevision(injectLocTags(src));
     if (out === null) throw new Error('expected transform');
     expect(out).toContain('<div data-slide-loc="2:2" className="foo">x</div>');
   });
 
   it('handles self-closing host elements', () => {
     const src = ['export default [() => (', '  <img src="x" />', ')];', ''].join('\n');
-    const out = injectLocTags(src);
+    const out = withoutRevision(injectLocTags(src));
     if (out === null) throw new Error('expected transform');
     expect(out).toContain('<img data-slide-loc="2:2" src="x" />');
   });
@@ -153,7 +171,7 @@ describe('injectLocTags', () => {
       ')];',
       '',
     ].join('\n');
-    const out = injectLocTags(src);
+    const out = withoutRevision(injectLocTags(src));
     if (out === null) throw new Error('expected transform');
     expect(out).toContain('<h1 data-slide-loc="3:4">Title</h1>');
     expect(out).toContain('<span data-slide-loc="4:12">nested</span>');
@@ -165,7 +183,7 @@ describe('injectLocTags', () => {
     const src = ['export default [() => (', '  <ImagePlaceholder hint="hero" />', ')];', ''].join(
       '\n',
     );
-    const out = injectLocTags(src);
+    const out = withoutRevision(injectLocTags(src));
     if (out === null) throw new Error('expected transform');
     expect(out).toContain('<ImagePlaceholder data-slide-loc="2:2" hint="hero" />');
   });
@@ -180,7 +198,7 @@ describe('injectLocTags', () => {
       ')];',
       '',
     ].join('\n');
-    const out = injectLocTags(src);
+    const out = withoutRevision(injectLocTags(src));
     if (out === null) throw new Error('expected transform');
     expect(out).toContain('<ImagePlaceholder data-slide-loc="3:4"');
     expect(out).not.toContain('<Layout data-slide-loc');

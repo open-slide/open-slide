@@ -3,13 +3,16 @@ import * as t from '@babel/types';
 import type { Plugin } from 'vite';
 import { tryParse, walkJsx } from '../editing/babel-walk.ts';
 import { componentCallSites } from '../editing/instance-values.ts';
+import { sourceRevision } from '../editing/source-revision.ts';
 
 // Inject `data-slide-loc="<line>:<col>"` onto every host JSX element in
 // slide source files so the inspector can map a click straight to a
 // source location, sidestepping HMR-stale `_debugSource` on fibers.
 // Call sites of the file's own components get `data-slide-call` the same
 // way, so the inspector can tell apart the instances a reused component
-// renders from one piece of JSX.
+// renders from one piece of JSX. Host elements also carry `data-slide-rev`,
+// naming the source they were rendered from, so an edit saved before the
+// client hears of a change is still checked against what it showed.
 
 // Capitalized components that explicitly forward `data-slide-loc` to a
 // host root, so the inspector can target them like a host element.
@@ -34,6 +37,7 @@ export function injectLocTags(code: string): string | null {
   // cannot follow text into another file. A tag a parameter or local binding
   // shadows is not one of those calls.
   const calls = componentCallSites(ast);
+  const revision = sourceRevision(code);
   const insertions: { offset: number; text: string }[] = [];
   walkJsx(ast, (node) => {
     if (!t.isJSXElement(node) || !node.loc) return;
@@ -49,9 +53,10 @@ export function injectLocTags(code: string): string | null {
     // The call marker goes last: a component that forwards `{...props}` would
     // otherwise overwrite the inner call site with its own.
     const last = attribute === 'data-slide-call' ? opening.attributes.at(-1) : undefined;
+    const stamp = /^[a-z]/.test(name.name) ? ` data-slide-rev="${revision}"` : '';
     insertions.push({
       offset: last?.end ?? opening.typeParameters?.end ?? name.end ?? 0,
-      text: ` ${attribute}="${node.loc.start.line}:${node.loc.start.column}"`,
+      text: ` ${attribute}="${node.loc.start.line}:${node.loc.start.column}"${stamp}`,
     });
   });
 

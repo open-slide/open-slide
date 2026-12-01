@@ -52,12 +52,23 @@ export type SelectedTarget = {
 
 // `instance` names the call site and array entry the text belongs to, read
 // while the element is mounted so an off-page edit still saves to its own copy.
-// It only holds for the source it was read from, counted by `sourceVersion`.
+// It only holds for the source it was read from: `sourceVersion` counts the
+// changes this client heard of, `instance.revision` names the source rendered
+// when the first unsaved edit was made, for the server to check.
 type TextTarget = SelectedTarget & {
   pageIndex: number;
   instance: InstanceRef;
   sourceVersion: number;
 };
+
+// Unsaved edits stay bound to the source they were made on, even after the
+// element re-renders from a newer one.
+function keepRevision(instance: InstanceRef, earlier: TextTarget | undefined): InstanceRef {
+  if (!earlier) return instance;
+  const { revision: _current, ...rest } = instance;
+  const revision = earlier.instance.revision;
+  return revision === undefined ? rest : { ...rest, revision };
+}
 
 const INSTANCE_ID_ATTR = 'data-slide-instance-id';
 const REMOVED_ATTR = 'data-osd-removed';
@@ -770,11 +781,14 @@ export function InspectorProvider({
         } else if (op.kind === 'set-text-range-style' || op.kind === 'set-text') {
           if (!anchor) continue;
           const instanceId = ensureInstanceId(anchor);
+          const earlier = bucket.textEdits.get(instanceId)?.length
+            ? bucket.textTargets.get(instanceId)
+            : undefined;
           bucket.textTargets.set(instanceId, {
             ...rememberTarget({ line, column, anchor }),
             pageIndex,
-            instance: findInstanceRef(anchor),
-            sourceVersion: sourceVersionRef.current,
+            instance: keepRevision(findInstanceRef(anchor), earlier),
+            sourceVersion: earlier?.sourceVersion ?? sourceVersionRef.current,
           });
           const prevText = op.prevText ?? readEditableText(anchor);
           if (!bucket.origTexts.has(instanceId)) {
@@ -1238,7 +1252,8 @@ export function InspectorProvider({
           const mounted = document.querySelector<HTMLElement>(
             `[data-inspector-root] [${INSTANCE_ID_ATTR}="${instanceId}"]`,
           );
-          const live = mounted ? findInstanceRef(mounted) : target?.instance;
+          const found = mounted ? findInstanceRef(mounted) : target?.instance;
+          const live = found && keepRevision(found, target);
           // Rows may have moved since, so the copy the edit was made on is no longer known.
           const instance =
             live && target?.sourceVersion !== sourceVersionRef.current
@@ -1573,7 +1588,7 @@ export function InspectorProvider({
           bucket.textTargets.set(instanceId, {
             ...rememberTarget(hit),
             pageIndex,
-            instance: findInstanceRef(anchor),
+            instance: keepRevision(findInstanceRef(anchor), target),
             sourceVersion: target.sourceVersion,
           });
           bucket.line = hit.line;
