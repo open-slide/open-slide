@@ -70,41 +70,12 @@ export function UsedBy({ githubStars }: { githubStars?: string | null }) {
               href={tweetUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className={`group relative flex flex-1 flex-col justify-between gap-10 p-6 hover:border-[color:var(--color-rule)] sm:p-8 ${card}`}
+              className={`group relative flex flex-col p-6 hover:border-[color:var(--color-rule)] sm:p-8 ${card}`}
             >
               <XGlyph className="absolute right-6 top-6 size-4 text-[color:var(--color-dim)] transition-colors group-hover:text-[color:var(--color-text)] sm:right-8 sm:top-8" />
 
-              <div className="flex gap-3 pr-8">
-                <img
-                  src={question.avatar}
-                  alt=""
-                  className="mt-0.5 size-8 shrink-0 rounded-full object-cover"
-                />
-                <div>
-                  <Byline tweet={question} />
-                  <p className="mt-0.5 text-[15px] leading-[1.5] text-[color:var(--color-text-soft)]">
-                    {question.body}
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <p className="display whitespace-nowrap text-[44px] leading-[1.02] text-[color:var(--color-text)] sm:text-[56px]">
-                  <span className="block">open-slide</span>
-                  <span className="block">
-                    <span className="mr-[0.2em] text-[color:var(--color-accent)]">+</span>
-                    cursor
-                  </span>
-                </p>
-                <div className="mt-6 flex items-center gap-3">
-                  <img
-                    src={answer.avatar}
-                    alt=""
-                    className="size-8 shrink-0 rounded-full object-cover"
-                  />
-                  <Byline tweet={answer} />
-                </div>
-              </div>
+              <Post tweet={question} threaded className="pr-8" />
+              <Post tweet={answer} />
             </a>
 
             <a
@@ -112,24 +83,24 @@ export function UsedBy({ githubStars }: { githubStars?: string | null }) {
               href={repoUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className={`group flex items-center justify-between gap-6 px-6 py-5 hover:border-[color:var(--color-rule)] sm:px-8 sm:py-6 ${card}`}
+              className={`group flex flex-1 flex-col justify-between gap-8 p-6 hover:border-[color:var(--color-rule)] sm:p-8 ${card}`}
             >
-              <div className="flex items-baseline gap-3.5">
-                <span className="display nums text-[40px] leading-none text-[color:var(--color-text)] sm:text-[44px]">
-                  {githubStars ?? 'MIT'}
-                </span>
-                <span className="whitespace-nowrap text-[14.5px] text-[color:var(--color-muted)]">
+              <div className="flex items-start justify-between gap-6">
+                <span className="text-[14.5px] text-[color:var(--color-muted)]">
                   {githubStars ? 'stars on GitHub' : 'licensed, open source'}
                 </span>
-              </div>
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-[color:var(--color-text-soft)] transition-colors group-hover:text-[color:var(--color-text)]">
-                <span className="max-sm:sr-only">Star the repo</span>
-                <span
-                  aria-hidden
-                  className="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                >
-                  ↗
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-[color:var(--color-text-soft)] transition-colors group-hover:text-[color:var(--color-text)]">
+                  Star the repo
+                  <span
+                    aria-hidden
+                    className="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                  >
+                    ↗
+                  </span>
                 </span>
+              </div>
+              <span className="display nums text-[64px] leading-[0.9] text-[color:var(--color-text)] sm:text-[80px]">
+                {githubStars ?? 'MIT'}
               </span>
             </a>
           </div>
@@ -172,10 +143,37 @@ export function UsedBy({ githubStars }: { githubStars?: string | null }) {
   );
 }
 
+function Post({
+  tweet,
+  threaded,
+  className = '',
+}: {
+  tweet: Tweet;
+  threaded?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={`flex gap-3 ${className}`}>
+      <div className="flex shrink-0 flex-col items-center">
+        <img src={tweet.avatar} alt="" className="mt-0.5 size-8 rounded-full object-cover" />
+        {threaded && (
+          <span aria-hidden className="my-1.5 w-px flex-1 bg-[color:var(--color-rule)]" />
+        )}
+      </div>
+      <div className={threaded ? 'pb-6' : undefined}>
+        <Byline tweet={tweet} />
+        <p className="mt-0.5 text-[15px] leading-[1.5] text-[color:var(--color-text-soft)]">
+          {tweet.body}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function Byline({ tweet }: { tweet: Tweet }) {
   return (
-    <div className="flex items-center gap-1.5">
-      <span className="text-[14.5px] font-semibold tracking-[-0.01em] text-[color:var(--color-text)]">
+    <div className="flex flex-wrap items-center gap-x-1.5">
+      <span className="whitespace-nowrap text-[14.5px] font-semibold tracking-[-0.01em] text-[color:var(--color-text)]">
         {tweet.name}
       </span>
       {tweet.org && <OrgBadge org={tweet.org} />}
