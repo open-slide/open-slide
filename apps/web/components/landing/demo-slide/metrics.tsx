@@ -47,7 +47,7 @@ const css = `
 `;
 
 const Up = () => (
-  <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill={c.up}>
+  <svg role="img" aria-label="Up" width="16" height="16" viewBox="0 0 16 16" fill={c.up}>
     <path d="M8 2.5 14 12H2z" />
   </svg>
 );

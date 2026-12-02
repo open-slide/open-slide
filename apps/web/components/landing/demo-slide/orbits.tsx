@@ -214,7 +214,7 @@ export function Orbits() {
             ...delay(260),
           }}
         >
-          A planet's year is set by its distance from the Sun, and by nothing else.
+          A planet's year is set by its orbit's semi-major axis, and by nothing else.
         </p>
 
         <div
@@ -242,8 +242,9 @@ export function Orbits() {
               color: c.muted,
             }}
           >
-            T in years
-            <br />a in astronomical units
+            T: period in years
+            <br />
+            a: semi-major axis in AU
           </span>
         </div>
 

@@ -5,7 +5,7 @@ const c = {
   paper: '#f6f1e7',
   ink: '#1b1613',
   soft: '#5a4f45',
-  muted: '#8a7d70',
+  muted: '#746859',
   rule: '#d9cfbf',
   ember: '#fe5226',
   peach: '#ffb38c',

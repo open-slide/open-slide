@@ -12,16 +12,24 @@ type Props = {
   direction: 1 | -1;
   onNavigate: (step: 1 | -1) => void;
   onIndexChange: (i: number) => void;
+  still?: boolean;
 };
 
-export function InlineSlidePlayer({ index, direction, onNavigate, onIndexChange }: Props) {
+export function InlineSlidePlayer({
+  index,
+  direction,
+  onNavigate,
+  onIndexChange,
+  still = false,
+}: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [shown, setShown] = useState(index);
   const [leaving, setLeaving] = useState<number | null>(null);
   const count = demoSlides.length;
 
-  if (shown !== index) {
+  // A request that lands mid-crossfade waits for it to finish, so no layer snaps.
+  if (shown !== index && leaving === null) {
     setLeaving(shown);
     setShown(index);
   }
@@ -63,7 +71,7 @@ export function InlineSlidePlayer({ index, direction, onNavigate, onIndexChange 
     }
   };
 
-  const layers = leaving === null || leaving === index ? [index] : [leaving, index];
+  const layers = leaving === null ? [shown] : [leaving, shown];
 
   return (
     <div
@@ -78,19 +86,20 @@ export function InlineSlidePlayer({ index, direction, onNavigate, onIndexChange 
       <div ref={stageRef} className="relative h-full w-full overflow-hidden">
         {layers.map((i) => {
           const { Page } = demoSlides[i];
-          const entering = i === index && leaving !== null;
+          const current = i === shown;
+          const entering = current && leaving !== null;
           return (
             <div
               key={i}
-              data-still={i === index ? undefined : ''}
-              aria-hidden={i === index ? undefined : true}
+              data-still={current && !still ? undefined : ''}
+              aria-hidden={current ? undefined : true}
               className="absolute left-0 top-0 overflow-hidden"
               style={{
                 width: CANVAS_W,
                 height: CANVAS_H,
                 transform: `scale(${scale})`,
                 transformOrigin: 'top left',
-                zIndex: i === index ? 1 : 0,
+                zIndex: current ? 1 : 0,
               }}
             >
               <div

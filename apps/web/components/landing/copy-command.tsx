@@ -19,7 +19,7 @@ const tones = {
   },
   ember: {
     shell:
-      'border border-white/30 bg-white/12 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] hover:border-white/50 hover:bg-white/16',
+      'border border-[#8a2408] bg-[#a82d0a] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] hover:bg-[#962709]',
     prompt: 'text-white/60',
     icon: 'text-white/70 group-hover:bg-white/15 group-hover:text-white',
     check: 'text-white',

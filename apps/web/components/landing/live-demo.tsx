@@ -19,17 +19,19 @@ export function LiveDemo() {
   const [inView, setInView] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [paused, setPaused] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const count = demoSlides.length;
   const slide = demoSlides[index];
-  const playing = autoplay && inView && !hovered && !focused;
+  const playing = autoplay && !paused && inView && !hovered && !focused;
 
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), {
-      threshold: 0.6,
-    });
+    const observer = new IntersectionObserver(
+      ([entry]) => setInView(entry.isIntersecting && entry.intersectionRatio >= 0.6),
+      { threshold: 0.6 },
+    );
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -61,6 +63,12 @@ export function LiveDemo() {
       slide_index: next,
       via,
     });
+  };
+
+  const togglePaused = () => {
+    if (paused) setAutoplay(true);
+    setPaused(!paused);
+    posthog.capture('demo_playback_toggled', { paused: !paused, slide_index: index });
   };
 
   return (
@@ -99,6 +107,7 @@ export function LiveDemo() {
                 direction={direction}
                 onNavigate={(step) => navigate(step, 'key')}
                 onIndexChange={(next) => jump(next, 'key')}
+                still={paused}
               />
             </div>
           </div>
@@ -136,7 +145,7 @@ export function LiveDemo() {
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => posthog.capture('view_more_demos_clicked')}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap transition-colors hover:text-[color:var(--color-text)] max-[359px]:hidden sm:hidden"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap transition-colors hover:text-[color:var(--color-text)] max-[429px]:hidden sm:hidden"
             >
               More demos
               <span aria-hidden>↗</span>
@@ -184,6 +193,14 @@ export function LiveDemo() {
               </a>
               <button
                 type="button"
+                onClick={togglePaused}
+                aria-label={paused ? 'Play slideshow' : 'Pause slideshow'}
+                className={navButtonClass}
+              >
+                {paused ? <PlayGlyph /> : <PauseGlyph />}
+              </button>
+              <button
+                type="button"
                 onClick={() => navigate(-1, 'button')}
                 aria-label="Previous slide"
                 className={navButtonClass}
@@ -203,6 +220,23 @@ export function LiveDemo() {
         </div>
       </div>
     </section>
+  );
+}
+
+function PauseGlyph() {
+  return (
+    <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+      <rect x="6.5" y="5" width="3.5" height="14" rx="1" />
+      <rect x="14" y="5" width="3.5" height="14" rx="1" />
+    </svg>
+  );
+}
+
+function PlayGlyph() {
+  return (
+    <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.4-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6Z" />
+    </svg>
   );
 }
 
