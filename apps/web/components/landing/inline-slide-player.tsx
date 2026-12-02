@@ -5,40 +5,27 @@ import { demoSlides } from './demo-slide';
 
 const CANVAS_W = 1920;
 const CANVAS_H = 1080;
-const LEAVE_MS = 700;
 
 type Props = {
   index: number;
+  leaving: number | null;
   direction: 1 | -1;
+  paused: boolean;
   onNavigate: (step: 1 | -1) => void;
   onIndexChange: (i: number) => void;
-  still?: boolean;
 };
 
 export function InlineSlidePlayer({
   index,
+  leaving,
   direction,
+  paused,
   onNavigate,
   onIndexChange,
-  still = false,
 }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
-  const [shown, setShown] = useState(index);
-  const [leaving, setLeaving] = useState<number | null>(null);
   const count = demoSlides.length;
-
-  // A request that lands mid-crossfade waits for it to finish, so no layer snaps.
-  if (shown !== index && leaving === null) {
-    setLeaving(shown);
-    setShown(index);
-  }
-
-  useEffect(() => {
-    if (leaving === null) return;
-    const timer = setTimeout(() => setLeaving(null), LEAVE_MS);
-    return () => clearTimeout(timer);
-  }, [leaving]);
 
   useEffect(() => {
     const el = stageRef.current;
@@ -71,7 +58,7 @@ export function InlineSlidePlayer({
     }
   };
 
-  const layers = leaving === null ? [shown] : [leaving, shown];
+  const layers = leaving === null || leaving === index ? [index] : [leaving, index];
 
   return (
     <div
@@ -86,12 +73,13 @@ export function InlineSlidePlayer({
       <div ref={stageRef} className="relative h-full w-full overflow-hidden">
         {layers.map((i) => {
           const { Page } = demoSlides[i];
-          const current = i === shown;
+          const current = i === index;
           const entering = current && leaving !== null;
           return (
             <div
               key={i}
-              data-still={current && !still ? undefined : ''}
+              data-still={current ? undefined : ''}
+              data-paused={current && paused ? '' : undefined}
               aria-hidden={current ? undefined : true}
               className="absolute left-0 top-0 overflow-hidden"
               style={{

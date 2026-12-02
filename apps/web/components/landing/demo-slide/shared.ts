@@ -11,10 +11,12 @@ export const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 // Every animated element's base style is its resting state; keyframes only
 // describe where it comes from. The outgoing slide sets data-still and
-// renders settled, as does prefers-reduced-motion.
+// renders settled, as does prefers-reduced-motion. Pausing freezes only the
+// endless loops (.ds-loop) so entrances still land and Play resumes in place.
 export const baseCss = `
   .ds { animation-timing-function: ${EASE}; animation-fill-mode: both; }
   [data-still] .ds { animation: none !important; }
+  [data-paused] .ds-loop { animation-play-state: paused; }
   @media (prefers-reduced-motion: reduce) { .ds { animation: none !important; } }
   @keyframes ds-rise { from { opacity: 0; transform: translateY(28px); } }
   @keyframes ds-fade { from { opacity: 0; } }

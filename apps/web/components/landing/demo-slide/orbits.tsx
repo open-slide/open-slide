@@ -126,7 +126,7 @@ export function Orbits() {
           style={{ position: 'absolute', inset: 0, ...delay(500 + i * 120) }}
         >
           <div
-            className="ds ob-planet"
+            className="ds ds-loop ob-planet"
             style={
               {
                 position: 'absolute',

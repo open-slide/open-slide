@@ -144,7 +144,7 @@ export function Edge() {
           <span style={{ color: c.mint }}>$</span> edge-summit <span>--track</span>{' '}
           <span style={{ color: c.text }}>systems</span>
           <span
-            className="ds eg-caret"
+            className="ds ds-loop eg-caret"
             style={{
               display: 'inline-block',
               width: 12,

@@ -9,6 +9,8 @@ import { InlineSlidePlayer } from './inline-slide-player';
 const navButtonClass =
   'pressable inline-flex size-8 items-center justify-center rounded-full bg-[color:var(--color-panel)] text-[color:var(--color-text-soft)] shadow-[var(--shadow-edge),0_1px_2px_rgb(23_20_18/0.05)] hover:text-[color:var(--color-text)]';
 
+const CROSSFADE_MS = 700;
+
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
 export function LiveDemo() {
@@ -20,10 +22,27 @@ export function LiveDemo() {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [leaving, setLeaving] = useState<number | null>(null);
+  const [pending, setPending] = useState<{ index: number; dir: 1 | -1 } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const count = demoSlides.length;
   const slide = demoSlides[index];
+  const target = pending?.index ?? index;
   const playing = autoplay && !paused && inView && !hovered && !focused;
+
+  // A request that lands mid-crossfade waits for it to finish, so no layer snaps.
+  if (pending && leaving === null) {
+    setLeaving(index);
+    setIndex(pending.index);
+    setDirection(pending.dir);
+    setPending(null);
+  }
+
+  useEffect(() => {
+    if (leaving === null) return;
+    const timer = setTimeout(() => setLeaving(null), CROSSFADE_MS);
+    return () => clearTimeout(timer);
+  }, [leaving]);
 
   useEffect(() => {
     const el = stageRef.current;
@@ -37,14 +56,13 @@ export function LiveDemo() {
   }, []);
 
   const show = (next: number, dir: 1 | -1) => {
-    if (next === index) return;
-    setDirection(dir);
-    setIndex(next);
+    if (next === target) return;
+    setPending(next === index ? null : { index: next, dir });
     setTouched(true);
   };
 
   const navigate = (step: 1 | -1, via: 'button' | 'key') => {
-    const next = (index + step + count) % count;
+    const next = (target + step + count) % count;
     setAutoplay(false);
     show(next, step);
     posthog.capture('demo_slide_navigated', {
@@ -55,11 +73,11 @@ export function LiveDemo() {
   };
 
   const jump = (next: number, via: 'mark' | 'key') => {
-    if (next === index) return;
+    if (next === target) return;
     setAutoplay(false);
-    show(next, next > index ? 1 : -1);
+    show(next, next > target ? 1 : -1);
     posthog.capture('demo_slide_navigated', {
-      direction: next > index ? 'next' : 'prev',
+      direction: next > target ? 'next' : 'prev',
       slide_index: next,
       via,
     });
@@ -104,10 +122,11 @@ export function LiveDemo() {
             >
               <InlineSlidePlayer
                 index={index}
+                leaving={leaving}
                 direction={direction}
+                paused={paused}
                 onNavigate={(step) => navigate(step, 'key')}
                 onIndexChange={(next) => jump(next, 'key')}
-                still={paused}
               />
             </div>
           </div>
@@ -167,7 +186,7 @@ export function LiveDemo() {
                         key={autoplay ? 'auto' : 'held'}
                         data-auto={autoplay}
                         style={{ animationPlayState: playing ? 'running' : 'paused' }}
-                        onAnimationEnd={() => show((index + 1) % count, 1)}
+                        onAnimationEnd={() => show((target + 1) % count, 1)}
                       />
                     ) : null}
                   </span>

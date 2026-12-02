@@ -37,7 +37,7 @@ export function Poster() {
         <div
           key={b.color}
           aria-hidden
-          className="ds ps-blob"
+          className="ds ds-loop ps-blob"
           style={
             {
               position: 'absolute',
