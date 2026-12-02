@@ -21,6 +21,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import {
+  memo,
   type ReactElement,
   type RefObject,
   useCallback,
@@ -168,6 +169,7 @@ export function Slide() {
   const linkCopiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [designOpen, setDesignOpen] = useState(false);
   const [overviewOpen, setOverviewOpen] = useState(false);
+  const openOverview = useCallback(() => setOverviewOpen(true), []);
   const [commandOpen, setCommandOpen] = useState(false);
   const { open: agentOpen, toggle: toggleAgent } = useAgentDock();
   useSessionHandoff(slideId);
@@ -1007,16 +1009,18 @@ export function Slide() {
                   />
                 )}
                 <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-                  <ResizableRail
-                    pages={pages}
-                    design={slide.design}
-                    current={index}
-                    onSelect={goTo}
-                    onReorder={import.meta.env.DEV ? reorderPage : undefined}
-                    actions={thumbnailActions}
-                    moduleTransition={slide.transition}
-                    onOverview={() => setOverviewOpen(true)}
-                  />
+                  {!isMobile && (
+                    <ResizableRail
+                      pages={pages}
+                      design={slide.design}
+                      current={index}
+                      onSelect={goTo}
+                      onReorder={import.meta.env.DEV ? reorderPage : undefined}
+                      actions={thumbnailActions}
+                      moduleTransition={slide.transition}
+                      onOverview={openOverview}
+                    />
+                  )}
                   <CanvasContextMenu>
                     <main
                       ref={slideViewportRef}
@@ -1050,19 +1054,21 @@ export function Slide() {
                   </CanvasContextMenu>
                   {/* Mobile-only horizontal rail. Sits below the canvas and
                     pads its bottom for the iOS home indicator / Safari URL bar. */}
-                  <div
-                    className="shrink-0 border-t border-hairline md:hidden"
-                    style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-                  >
-                    <ThumbnailRail
-                      pages={pages}
-                      design={slide.design}
-                      current={index}
-                      onSelect={goTo}
-                      orientation="horizontal"
-                      actions={thumbnailActions}
-                    />
-                  </div>
+                  {isMobile && (
+                    <div
+                      className="shrink-0 border-t border-hairline md:hidden"
+                      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+                    >
+                      <ThumbnailRail
+                        pages={pages}
+                        design={slide.design}
+                        current={index}
+                        onSelect={goTo}
+                        orientation="horizontal"
+                        actions={thumbnailActions}
+                      />
+                    </div>
+                  )}
                   <EditorSidebar
                     designOpen={designOpen}
                     onCloseDesign={() => setDesignOpen(false)}
@@ -1149,7 +1155,7 @@ const DEFAULT_RAIL_WIDTH = 264;
 const MIN_RAIL_WIDTH = 200;
 const MAX_RAIL_WIDTH = 480;
 
-function ResizableRail(props: {
+const ResizableRail = memo(function ResizableRail(props: {
   pages: SlideModule['default'];
   design?: SlideModule['design'];
   current: number;
@@ -1182,7 +1188,7 @@ function ResizableRail(props: {
       />
     </div>
   );
-}
+});
 
 function EditorMenuItems({
   designOpen,

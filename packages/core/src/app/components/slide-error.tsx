@@ -1,6 +1,14 @@
 import config from 'virtual:open-slide/config';
 import { Check, ChevronDown, CircleAlert, Copy } from 'lucide-react';
-import { Component, type ErrorInfo, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  Component,
+  type ErrorInfo,
+  memo,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -53,7 +61,9 @@ export class PageErrorBoundary extends Component<
   }
 }
 
-export function SafePage({ page: PageComponent }: { page: Page }) {
+// Pages take no props, so a re-render of the surrounding chrome never has to
+// reach into the page tree.
+export const SafePage = memo(function SafePage({ page: PageComponent }: { page: Page }) {
   const slot = useSlidePageIndex() ?? -1;
   return (
     <PageErrorBoundary
@@ -67,7 +77,7 @@ export function SafePage({ page: PageComponent }: { page: Page }) {
       <ClearPageErrorOnCommit page={PageComponent} slot={slot} />
     </PageErrorBoundary>
   );
-}
+});
 
 function ClearPageErrorOnCommit({ page, slot }: { page: Page; slot: number }) {
   useEffect(() => {
