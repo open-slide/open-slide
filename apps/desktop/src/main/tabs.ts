@@ -61,6 +61,11 @@ const MAX_CRASH_RELOADS = 3;
 
 const NATIVE_CONTROLS_CSS = `
 html, body { overscroll-behavior: none; }
+body { -webkit-user-select: none; user-select: none; }
+:is(input, textarea, [contenteditable]:not([contenteditable="false"]), .agent-prose) {
+  -webkit-user-select: text;
+  user-select: text;
+}
 :is(button, summary, label, [role="button"], [role="tab"], [role="menuitem"],
   [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="switch"],
   [role="checkbox"], [role="radio"]) {
