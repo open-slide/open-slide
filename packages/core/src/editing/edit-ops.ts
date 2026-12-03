@@ -290,6 +290,7 @@ export function resolveInstanceHint(
     calls,
     ordinal: Number.isInteger(ordinal) ? ordinal : undefined,
     listed,
+    named: listed && (ref?.calls?.length ?? 0) > 0,
     stale,
   };
 }
@@ -1240,9 +1241,14 @@ function slotReaders(ast: t.File, element: t.JSXElement) {
 export const STALE_INSTANCE_ERROR =
   'the slide changed since this text was selected; select it again';
 
+// Text inside a component call is refused up front, before a moved location
+// can fall back to matching text elsewhere. Plain text outside one is still
+// found by its old text, so a source change alone does not lose the edit.
 export function staleTextEdit(hint: InstanceHint | undefined, ops: EditOp[]): boolean {
   return (
-    !!hint?.stale && ops.some((op) => op.kind === 'set-text' || op.kind === 'set-text-range-style')
+    !!hint?.stale &&
+    !!hint.named &&
+    ops.some((op) => op.kind === 'set-text' || op.kind === 'set-text-range-style')
   );
 }
 
@@ -1253,7 +1259,7 @@ function buildInstanceTextSplices(
   prevText: string | undefined,
   hint: InstanceHint | undefined,
 ): Splice[] | { error: string } {
-  if (hint?.listed && !callsNameComponent(ast, element, hint.calls)) {
+  if (hint?.stale || (hint?.listed && !callsNameComponent(ast, element, hint.calls))) {
     return { error: STALE_INSTANCE_ERROR };
   }
   // Instances without editable text stay in the list: `hint.ordinal` counts them.

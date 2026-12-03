@@ -11,12 +11,14 @@ export type Trail = ReadonlyMap<number, number>;
 // `calls` are the start offsets of the component call sites that rendered the
 // instance, `ordinal` its position among the instances those calls produced.
 // `listed` is set when the client named its call sites, even if there were
-// none; `stale` when one of them no longer
-// points at a component call or the source is not the one the client rendered.
+// none, and `named` when it named at least one; `stale` when one of them no
+// longer points at a component call or the source is not the one the client
+// rendered.
 export type InstanceHint = {
   calls: number[];
   ordinal?: number;
   listed?: boolean;
+  named?: boolean;
   stale?: boolean;
 };
 

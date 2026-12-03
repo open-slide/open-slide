@@ -1940,6 +1940,18 @@ describe('applyEdit / reused component text', () => {
     refused(moved, /slide changed/);
   });
 
+  it('still saves plain text outside any component after the source changed', () => {
+    const src = 'export default [() => <section><p>Same</p></section>];\n';
+    const stale = { calls: [], ordinal: 0, revision: sourceRevision('before') };
+    expect(ok(editText(src, '<p>', 'Same', 'Changed', stale))).toContain('<p>Changed</p>');
+    const mapped = [
+      "const rows = ['Same', 'Same'];",
+      'export default [() => <ul>{rows.map((row) => <li>{row}</li>)}</ul>];',
+      '',
+    ].join('\n');
+    refused(editText(mapped, '<li>', 'Same', 'Changed', { ...stale, ordinal: 1 }), /slide changed/);
+  });
+
   it('refuses an instance edit made against a source revision other than the file', () => {
     const rows = (...labels: string[]) =>
       [
