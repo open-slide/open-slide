@@ -45,13 +45,18 @@ const Chart: Page = () => <section>…</section>;
 Chart.notes = 'Pause here for questions. The chart is a hand-off.';
 ```
 
-The notes drawer under the canvas edits the same property, page by page.
+The notes drawer under the canvas saves to the same property, page by page.
 
 <Callout type="warn" title="Deprecated: export const notes">
   Decks written before per-page notes export an array, index-aligned with the
   page array: `export const notes = ['…', undefined, '…']`. It still works,
   and a page's own `notes` wins over its slot in the array. Move the entries
   onto their pages when you next touch the deck.
+
+  The notes drawer saves to the array instead of the page in two cases: the
+  deck still has the array and the page has no `notes` of its own, or the page
+  is not a single named entry in the default export (an inline component, a
+  component listed twice, or a page list built with a spread).
 </Callout>
 
 ## Time budget

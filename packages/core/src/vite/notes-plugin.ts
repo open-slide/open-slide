@@ -88,24 +88,33 @@ function findInsertionOffset(ast: t.File, source: string): number {
 
 type PageRef = {
   name: string;
-  // Listed more than once in the default export, so its notes would be shared.
+  // May be listed more than once in the default export, so its notes would be shared.
   shared: boolean;
   statics: t.ExpressionStatement[];
 };
 
 function findPageRef(ast: t.File, index: number): PageRef | null {
   const elements = defaultExportArray(ast)?.elements;
+  if (!elements) return null;
   // A spread puts an unknown number of pages ahead of the entries after it,
-  // so an entry's position no longer tells which page it is.
-  if (!elements || elements.some((el) => t.isSpreadElement(el))) return null;
+  // so only the entries before it sit at their page index. What it spreads is
+  // unknown too, so any page might be in there a second time.
+  const firstSpread = elements.findIndex((el) => t.isSpreadElement(el));
+  if (firstSpread !== -1 && index >= firstSpread) return null;
   const entry = elements[index];
   if (!t.isIdentifier(entry)) return null;
   const { name } = entry;
   return {
     name,
-    shared: elements.filter((el) => t.isIdentifier(el, { name })).length > 1,
+    shared: firstSpread !== -1 || elements.filter((el) => t.isIdentifier(el, { name })).length > 1,
     statics: staticAssignments(ast, name),
   };
+}
+
+function isNotesProperty(left: t.MemberExpression): boolean {
+  return left.computed
+    ? t.isStringLiteral(left.property, { value: 'notes' })
+    : t.isIdentifier(left.property, { name: 'notes' });
 }
 
 type OwnNotes = { statement: t.ExpressionStatement; value: t.Expression };
@@ -117,8 +126,7 @@ function findOwnNotes(page: PageRef): OwnNotes | null {
     const expression = statement.expression;
     if (!t.isAssignmentExpression(expression, { operator: '=' })) continue;
     const left = expression.left;
-    if (!t.isMemberExpression(left) || left.computed) continue;
-    if (!t.isIdentifier(left.property, { name: 'notes' })) continue;
+    if (!t.isMemberExpression(left) || !isNotesProperty(left)) continue;
     found = { statement, value: expression.right };
   }
   return found;

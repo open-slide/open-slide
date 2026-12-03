@@ -77,7 +77,7 @@ Pause for questions before moving on.`;
 - Notes are **plain text** — line breaks are preserved, markdown is not rendered. Use a template literal for multi-line notes, a normal string for one-liners.
 - A page with no notes simply has no assignment.
 - Write notes as something to *say*, not a summary of what's on screen: openers, transitions, numbers to cite, timing cues.
-- **Deprecated:** older decks may carry `export const notes = [...]`, an array index-aligned with the default page array. It still works, but never write it in a new deck. When you edit a deck that has one, move its entries onto their pages and delete the array; a page's own `notes` wins over its array slot.
+- **Deprecated:** older decks may carry `export const notes = [...]`, an array index-aligned with the default page array. It still works, but never write it in a new deck. When you edit a deck that has one, move its entries onto their pages and delete the array; a page's own `notes` wins over its array slot. One exception: a component listed more than once in the default export shares a single `notes`, so if its array slots differ, give each occurrence its own component before moving them.
 
 ## Time budget (`Page.timeBudget`)
 

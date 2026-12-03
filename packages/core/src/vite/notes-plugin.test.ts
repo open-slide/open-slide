@@ -103,6 +103,23 @@ describe('applyNotesEdit / page notes', () => {
     );
   });
 
+  it('still edits the notes of a page listed before a spread', () => {
+    const source = "const A = () => null;\nA.notes = 'old';\n\nexport default [A, ...tail];\n";
+    expect(edit(source, 0, 'new')).toContain('A.notes = "new";');
+    expect(edit(source, 0, '')).toBe('const A = () => null;\n\nexport default [A, ...tail];\n');
+
+    const bare = 'const A = () => null;\n\nexport default [A, ...tail];\n';
+    const next = edit(bare, 0, 'first');
+    expect(next).not.toContain('A.notes');
+    expect(next).toContain('export const notes: (string | undefined)[] = [\n  "first",\n];');
+  });
+
+  it('treats a quoted `notes` key as the page notes', () => {
+    const source = deck.replace('export default', "Cover['notes'] = 'old';\n\nexport default");
+    expect(edit(source, 0, 'new')).toContain('Cover[\'notes\'] = "new";');
+    expect(edit(source, 0, '')).toBe(deck);
+  });
+
   it('keeps writing the deprecated array in a deck that has one', () => {
     const source = `${deck}\nexport const notes = ["cover"];\n`;
     const next = edit(source, 1, 'body');
