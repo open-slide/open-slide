@@ -15,6 +15,7 @@ import {
   type ComponentProps,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useRef,
@@ -27,8 +28,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { hasModifier, isBackwardKey, isForwardKey, isTypingTarget } from '@/lib/keys';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { format, useLocale } from '@/lib/use-locale';
-import { cn, pad2 } from '@/lib/utils';
+import { useNow } from '@/lib/use-now';
+import { cn, formatClock, pad2 } from '@/lib/utils';
 import { NoteMarkdown } from '../components/note-markdown';
+import {
+  createPageTimes,
+  type PageTimes,
+  pageBudget,
+  pageElapsedMs,
+  scheduleDeltaMs,
+} from '../components/present/page-timer';
 import {
   type PresenterState,
   usePresenterChannel,
@@ -53,7 +62,8 @@ export function Presenter() {
   const [state, setState] = useState<PresenterState | null>(null);
   // Local timer fallback — counts up from when the presenter window opened
   // until the projection window publishes its actual `startedAt`.
-  const [localStart] = useState(() => Date.now());
+  const [localStart, setLocalStart] = useState(() => Date.now());
+  const [localPageTimes, setLocalPageTimes] = useState(() => createPageTimes(localStart));
   // After a resume or reset the presenter keeps its own start instead of
   // following the projection's `startedAt`. Pausing stores the elapsed
   // duration, so a late projection handshake can't move the frozen value.
@@ -78,9 +88,13 @@ export function Presenter() {
   // A deck switch reuses this route instance, so the handshake state from
   // the previous deck must be dropped before rejoining on the new channel.
   // Render-phase reset so the new deck never renders with the old state.
+  // Until the projection answers, the fallbacks mirror what it does on a
+  // switch: the talk clock keeps running and the page timers start over.
   const prevSlideIdRef = useRef(slideId);
   if (prevSlideIdRef.current !== slideId) {
     prevSlideIdRef.current = slideId;
+    if (state) setLocalStart(state.startedAt);
+    setLocalPageTimes(createPageTimes(Date.now()));
     setState(null);
     setHasProjection(false);
     requestedRef.current = false;
@@ -182,6 +196,7 @@ export function Presenter() {
   const note = slide.notes?.[index];
   const blackout = state?.blackout ?? null;
   const startedAt = ownStart ?? state?.startedAt ?? localStart;
+  const pageTimes = state?.pageTimes ?? localPageTimes;
   const togglePause = () => {
     const now = Date.now();
     if (pausedElapsed === null) {
@@ -191,9 +206,16 @@ export function Presenter() {
       setPausedElapsed(null);
     }
   };
+  // Also re-requests state so Reset doubles as a way to rejoin a projection
+  // whose initial reply this window missed.
   const resetTimer = () => {
-    setOwnStart(Date.now());
+    const now = Date.now();
+    setOwnStart(now);
     setPausedElapsed((p) => (p === null ? null : 0));
+    setLocalStart(now);
+    setLocalPageTimes(createPageTimes(now));
+    send({ type: 'reset-timer' });
+    send({ type: 'request-state' });
   };
   const stepIndex = Math.max(0, state?.stepIndex ?? 0);
   const stepCount = Math.max(0, state?.stepCount ?? 0);
@@ -239,6 +261,11 @@ export function Presenter() {
         slideTitle={slide.meta?.title ?? slideId}
         connected={hasProjection}
         onSwitchDeck={switchDeck}
+        scheduleDelta={
+          slide.durations && (
+            <ScheduleDelta pageTimes={pageTimes} durations={slide.durations} index={index} />
+          )
+        }
       />
 
       <main
@@ -247,10 +274,11 @@ export function Presenter() {
       >
         <div className="presenter-columns flex min-h-full flex-col gap-4 lg:grid lg:h-full lg:grid-rows-[minmax(0,1fr)] lg:gap-5">
           <div className="flex min-h-0 flex-col gap-4">
-            <section
-              aria-label={t.presenter.nowShowing}
-              className="relative w-full shrink-0 overflow-hidden rounded-[8px] bg-black shadow-[0_20px_50px_-24px_oklch(0_0_0/0.9)] ring-1 ring-white/10"
-              style={{ aspectRatio: `${CANVAS_WIDTH}/${CANVAS_HEIGHT}` }}
+            <NowShowing
+              pageTimes={pageTimes}
+              index={index}
+              budget={pageBudget(slide.durations, index)}
+              showBudget={slide.durations !== undefined}
             >
               <SlideCanvas flat design={slide.design}>
                 <SlidePageProvider index={index} total={total}>
@@ -271,7 +299,7 @@ export function Presenter() {
                   {blackout === 'black' ? t.presenter.blackScreen : t.presenter.whiteScreen}
                 </div>
               )}
-            </section>
+            </NowShowing>
 
             <div className="presenter-row grid shrink-0 gap-4 sm:grid-cols-[minmax(0,1fr)_30%]">
               <PresenterConsole
@@ -332,16 +360,130 @@ export function Presenter() {
   );
 }
 
+// The canvas arrives as `children` so the once-a-second tick re-renders only
+// this frame's chrome, not the slide preview inside it.
+function NowShowing({
+  pageTimes,
+  index,
+  budget,
+  showBudget,
+  children,
+}: {
+  pageTimes: PageTimes;
+  index: number;
+  budget: number | undefined;
+  showBudget: boolean;
+  children: ReactNode;
+}) {
+  const t = useLocale();
+  const now = useNow(showBudget);
+  const elapsed = Math.floor(pageElapsedMs(pageTimes, index, now) / 1000);
+  const over = budget !== undefined && elapsed > budget;
+  const pct = budget ? Math.min(1, elapsed / budget) : 0;
+  return (
+    <>
+      <section
+        aria-label={t.presenter.nowShowing}
+        className={cn(
+          'relative w-full shrink-0 overflow-hidden rounded-[8px] bg-black shadow-[0_20px_50px_-24px_oklch(0_0_0/0.9)]',
+          over ? 'ring-2 ring-destructive' : 'ring-1 ring-white/10',
+        )}
+        style={{ aspectRatio: `${CANVAS_WIDTH}/${CANVAS_HEIGHT}` }}
+      >
+        {children}
+      </section>
+      {showBudget && (
+        <div className="flex h-5 shrink-0 items-center gap-3">
+          <span className="eyebrow">{t.presenter.slideTime}</span>
+          {budget !== undefined && (
+            <div
+              role="progressbar"
+              aria-label={t.presenter.slideTime}
+              aria-valuemin={0}
+              aria-valuemax={budget}
+              aria-valuenow={Math.min(budget, elapsed)}
+              className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/10"
+            >
+              <div
+                key={index}
+                className={cn(
+                  'h-full w-full origin-left motion-safe:transition-transform motion-safe:duration-1000 motion-safe:ease-linear',
+                  over ? 'bg-destructive' : 'bg-foreground/60',
+                )}
+                style={{ transform: `scaleX(${pct})` }}
+              />
+            </div>
+          )}
+          <span
+            className={cn(
+              'ml-auto font-mono text-[12px] tabular-nums',
+              over ? 'text-destructive' : 'text-muted-foreground',
+            )}
+          >
+            {formatClock(elapsed)}
+            {budget !== undefined && ` / ${formatClock(budget)}`}
+          </span>
+          {over && budget !== undefined && (
+            <span
+              title={format(t.presenter.overBudget, { time: formatClock(elapsed - budget) })}
+              className="rounded-[3px] border border-destructive/40 bg-destructive/15 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-destructive"
+            >
+              +{formatClock(elapsed - budget)}
+            </span>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function ScheduleDelta({
+  pageTimes,
+  durations,
+  index,
+}: {
+  pageTimes: PageTimes;
+  durations: (number | undefined)[];
+  index: number;
+}) {
+  const t = useLocale();
+  const now = useNow();
+  // Truncate like the page timer's whole seconds so an overrun reads the same
+  // here as in the slide's `+mm:ss` badge.
+  const delta = Math.trunc(scheduleDeltaMs(pageTimes, durations, index, now) / 1000);
+  const time = formatClock(Math.abs(delta));
+  const label =
+    delta > 0
+      ? format(t.presenter.ahead, { time })
+      : delta < 0
+        ? format(t.presenter.behind, { time })
+        : t.presenter.onSchedule;
+  return (
+    <span
+      className={cn(
+        'rounded-[3px] border px-1.5 py-0.5 font-mono text-[11px] tabular-nums',
+        delta < 0 && 'border-destructive/40 bg-destructive/15 text-destructive',
+        delta > 0 && 'border-emerald-400/30 bg-emerald-400/10 text-emerald-200/90',
+        delta === 0 && 'border-border bg-card text-muted-foreground',
+      )}
+    >
+      {label}
+    </span>
+  );
+}
+
 function PresenterTopBar({
   slideId,
   slideTitle,
   connected,
   onSwitchDeck,
+  scheduleDelta,
 }: {
   slideId: string;
   slideTitle: string;
   connected: boolean;
   onSwitchDeck: (slideId: string) => void;
+  scheduleDelta?: ReactNode;
 }) {
   const t = useLocale();
   return (
@@ -363,7 +505,10 @@ function PresenterTopBar({
           </span>
         )}
       </div>
-      <Clock />
+      <div className="flex shrink-0 items-center gap-3">
+        {scheduleDelta}
+        <Clock />
+      </div>
     </header>
   );
 }
