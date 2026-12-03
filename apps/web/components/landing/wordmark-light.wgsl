@@ -108,18 +108,19 @@ fn visibility(origin: vec2f) -> f32 {
 
   let smoke = fbmSimplex3d(vec3f(p / em * 1.3, params.time * 0.06), 3, 2.0, 0.5);
   let breath = 1.0 + 0.05 * sin(params.time * 0.8);
-  let glow = (core * 0.5 + halo * 0.3) * (1.0 + smoke * 0.2) * breath;
-  let shine = glow * seen * spill;
+  let flicker = (1.0 + smoke * 0.2) * breath;
+  let shed = seen * spill * flicker;
 
   var ground = vec4f(0.0);
   if (params.dark > 0.5) {
-    let amount = min(shine + halo * 0.04 * spill, 1.0);
+    let amount = min((core * 0.5 + halo * 0.3) * shed + halo * 0.04 * spill, 1.0);
     var tint = mix(DEEP, EMBER, smoothstep(0.0, 0.4, amount));
     tint = mix(tint, HOT, smoothstep(0.6, 1.0, amount) * 0.6);
     ground = vec4f(tint * amount, amount);
   } else {
-    let warmth = min((core * 0.3 + halo * 0.1) * seen * spill, 1.0);
-    let shade = exp(-d * 1.9) * (1.0 - seen) * 0.26 * spill;
+    // Kept paler than the lamp itself, or the hyphen dissolves into its own glow.
+    let warmth = min((core * 0.36 + halo * 0.26) * shed, 1.0);
+    let shade = exp(-d * 1.9) * (1.0 - seen) * 0.27 * spill;
     ground = vec4f(PEACH * warmth + UMBER * shade, warmth + shade);
   }
   let grain = (hash2(frag.xy).x - 0.5) / 255.0;
@@ -137,8 +138,8 @@ fn visibility(origin: vec2f) -> f32 {
     letter = mix(letter * mix(1.0, 0.4, power), WARM, face * 0.9);
     letter = min(letter + HOT * (rim * 0.9 + wrap), vec3f(1.0));
   } else {
-    letter = mix(letter, SCORCH, face * 0.55);
-    letter = mix(letter, mix(EMBER, HOT, rim), clamp(rim + wrap, 0.0, 1.0));
+    letter = mix(letter, SCORCH, face * 0.7);
+    letter = mix(letter, mix(EMBER, HOT, rim), clamp((rim + wrap) * 1.5, 0.0, 1.0));
   }
 
   let rgb = ground.rgb * (1.0 - coverage) + letter * coverage;
