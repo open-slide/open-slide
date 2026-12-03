@@ -1,5 +1,5 @@
 import { downloadBlob } from './dom';
-import { CANVAS_HEIGHT, CANVAS_WIDTH, type SlideModule } from './sdk';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, pageNotes, type SlideModule } from './sdk';
 
 const CAPTURE_CLASS = 'os-pptx-capture';
 const CAPTURE_PIXEL_RATIO = 2;
@@ -76,7 +76,7 @@ export async function exportSlideAsPptx(
       slides.push(
         await lib.measurePage({
           frame,
-          notes: slide.notes?.[i]?.trim() || null,
+          notes: pageNotes(slide, i)?.trim() || null,
           images,
           rasterizer: new lib.Rasterizer(frame),
           color,
@@ -131,7 +131,7 @@ export async function exportSlideAsImagePptx(
       const imageId = images.add(new Uint8Array(await blob.arrayBuffer()), 'png');
       slides.push({
         background: null,
-        notes: slide.notes?.[i]?.trim() || null,
+        notes: pageNotes(slide, i)?.trim() || null,
         nodes: [
           {
             kind: 'picture' as const,

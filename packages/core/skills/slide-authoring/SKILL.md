@@ -34,7 +34,7 @@ Each framework primitive has a full reference file under `references/` in this s
 - Entry is `slides/<id>/index.tsx`. Images/videos/fonts go under `slides/<id>/assets/`.
 - Do **not** touch `package.json`, `open-slide.config.ts`, or other slides.
 - Do not add dependencies. Only `react`, `@open-slide/core`, and standard web APIs are available.
-- A slide is **one `index.tsx` plus `assets/`** — nothing else. Do not create sibling `.tsx`/`.ts` files (`Card.tsx`, `components/`, `helpers.ts`, etc.); helper components and constants go inside `index.tsx`. Do not create `README.md` or other prose files either — speaker notes / a talk script belong in the `notes` export (see **Speaker notes** below), not in a markdown file.
+- A slide is **one `index.tsx` plus `assets/`** — nothing else. Do not create sibling `.tsx`/`.ts` files (`Card.tsx`, `components/`, `helpers.ts`, etc.); helper components and constants go inside `index.tsx`. Do not create `README.md` or other prose files either — speaker notes / a talk script belong in each page's `notes` (see **Speaker notes** below), not in a markdown file.
 
 ## File contract
 
@@ -58,38 +58,38 @@ export default [Cover, Body] satisfies Page[];
 - `meta.theme` (optional) marks the slide as built from a theme under `themes/`. The id must match a `<id>.md` basename. Surfaces a back-link chip on the slide card and lists the slide on `/themes/<id>`. Omit if the slide isn't derived from a registered theme.
 - `meta.createdAt` is an **ISO 8601 string literal** (e.g. `'2026-05-16T12:00:00Z'`) set once when the slide is scaffolded. The home page uses it for the default "newest first" sort. Always include it on new slides — **immediately before writing the file, run `node -e "console.log(new Date().toISOString())"` via Bash and paste the exact output** as the value. Don't type a timestamp from memory — you will get the date or time wrong. Must be a plain string literal (no `new Date(...)` or imports in the slide itself) — the framework reads it via a regex at build time, not by evaluating the module.
 
-## Speaker notes (`notes` export)
+## Speaker notes (`Page.notes`)
 
-The framework has **built-in speaker notes**: an optional `notes` export in `index.tsx`, index-aligned with the default page array. The viewer shows them in the notes drawer and present mode shows them in the presenter view next to the timer.
+The framework has **built-in speaker notes**: an optional `notes` string set on each page component. The viewer shows them in the notes drawer and present mode shows them in the presenter view next to the timer.
 
-**When the user asks for a speech script, talk track, or presenter notes — in any language — write it into this export, never into a markdown/text file.** A `script.md` or `notes.md` is invisible to the runtime; the `notes` export is the only place the presenter view reads.
+**When the user asks for a speech script, talk track, or presenter notes — in any language — write it into `notes` on the pages, never into a markdown/text file.** A `script.md` or `notes.md` is invisible to the runtime; a page's `notes` is the only place the presenter view reads.
 
 ```tsx
-export const notes: (string | undefined)[] = [
-  'Open with the analyst quote, then introduce yourself.',
-  undefined,
-  `Walk through the three pillars, one beat each.
-Pause for questions before moving on.`,
-];
+const Cover: Page = () => <div>…</div>;
+Cover.notes = 'Open with the analyst quote, then introduce yourself.';
+
+const Pillars: Page = () => <div>…</div>;
+Pillars.notes = `Walk through the three pillars, one beat each.
+Pause for questions before moving on.`;
 ```
 
-- One entry per page, same order as the `export default` array. `notes[0]` belongs to the first page.
-- Entries are **plain text** — line breaks are preserved, markdown is not rendered. Use a template literal for multi-line notes, a normal string for one-liners.
-- Use `undefined` for a page with no notes; trailing `undefined` entries can be dropped.
-- When you add, remove, or reorder pages, re-align `notes` in the same edit — a shifted index silently attaches the wrong script to every page after it.
+- Assign `notes` right under the page component it belongs to. The script travels with the page, so adding, removing, or reordering pages never shifts it.
+- Notes are **plain text** — line breaks are preserved, markdown is not rendered. Use a template literal for multi-line notes, a normal string for one-liners.
+- A page with no notes simply has no assignment.
 - Write notes as something to *say*, not a summary of what's on screen: openers, transitions, numbers to cite, timing cues.
+- **Deprecated:** older decks may carry `export const notes = [...]`, an array index-aligned with the default page array. It still works, but never write it in a new deck. When you edit a deck that has one, move its entries onto their pages and delete the array; a page's own `notes` wins over its array slot.
 
-## Time budget (`durations` export)
+## Time budget (`Page.timeBudget`)
 
-An optional `durations` export budgets seconds per page, index-aligned with the default page array like `notes`. The presenter view times each page against it and turns red when a page runs over.
+An optional `timeBudget` on a page budgets seconds for it. The presenter view times each page against its budget and turns red when a page runs over. It is a target for the speaker, not an auto-advance timer.
 
 ```tsx
-export const durations: (number | undefined)[] = [30, undefined, 120];
+Cover.timeBudget = 30;
+Pillars.timeBudget = 120;
 ```
 
-- Plain numbers in **seconds**. Use `undefined` for a page with no budget; trailing `undefined` entries can be dropped.
+- A plain number in **seconds**. A page with no budget simply has no assignment.
 - Only add it when the user asks for timing / pacing, or gives a total talk length to split across pages.
-- Re-align it together with `notes` whenever pages are added, removed, or reordered.
 
 ## Editing an existing slide
 
@@ -393,7 +393,7 @@ Then view the image and fix what you see. The preview hot-reloads like the edito
 - [ ] If a page uses `<Steps>`/`<Step>`, every `<Step>` is a direct child of a `<Steps>`, and the page still reads as complete when jumped to via the overview grid (entering forward builds up; jumping in shows it fully revealed).
 - [ ] If a `SlideTransition` is declared, every page sits in one family — same duration band (200–280 ms), same easing pair, same hold-then-fade-in shape (no enter delay, no `throughBackground` outside a deliberate section break), magnitude under 12 px / 3%. No six-different-vocabularies decks. When in doubt, omit transitions entirely. (Pages that opt into `morph` may exceed the band to match the morph — see `references/morph.md`.)
 - [ ] If a transition opts into `morph`: every morph `id` is unique per page and stable across the pair, morph geometry is pixel-constant (never measured after mount), no `transform` sits on the morph node, and entrance animations are gated behind `useIsActivePage()`.
-- [ ] If the user asked for a speech script / speaker notes, it lives in `export const notes` (index-aligned with the page array) — not in a markdown or text file.
+- [ ] If the user asked for a speech script / speaker notes, it lives in `notes` on each page (`Cover.notes = '…'`) — not in a markdown or text file.
 - [ ] If the dev server is running, you previewed every page you touched (see **Previewing a page visually**) and fixed what looked off.
 - [ ] Nothing outside `slides/<id>/` was edited.
 
@@ -410,6 +410,6 @@ Then view the image and fix what you see. The preview hot-reloads like the edito
 - ❌ Installing packages. Only `react`, `@open-slide/core`, and standard web APIs are available.
 - ❌ Writing CSS to a shared file. Inline styles or scoped classnames only.
 - ❌ Creating `README.md` or other prose files inside the slide folder.
-- ❌ Delivering a speech script as a markdown or text file. The runtime only surfaces the `notes` export — anything else never reaches the presenter view.
+- ❌ Delivering a speech script as a markdown or text file. The runtime only surfaces each page's `notes` — anything else never reaches the presenter view.
 - ❌ Editing `package.json`, `open-slide.config.ts`, or other slides.
 - ❌ Using a primitive without reading its reference file — each `references/*.md` carries the primitive's own anti-pattern list (placeholder misuse, transition vocabulary, `<Step>` nesting, morph geometry).

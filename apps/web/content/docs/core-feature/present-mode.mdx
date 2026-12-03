@@ -34,28 +34,34 @@ Keep it on the laptop screen while the deck mirrors to the projector.
 
 ## Speaker notes
 
-Add notes alongside the page array — an array of strings, index-aligned with
-the pages (use `undefined` to skip a page):
+Set `notes` on the page it belongs to. The notes travel with the page, so
+reordering or deleting pages never shifts them:
 
 ```tsx
-export const notes = [
-  'Open with a smile. Mention the analyst quote from yesterday.',
-  undefined,
-  'Pause here for questions. The chart is a hand-off.',
-];
+const Cover: Page = () => <section>…</section>;
+Cover.notes = 'Open with a smile. Mention the analyst quote from yesterday.';
+
+const Chart: Page = () => <section>…</section>;
+Chart.notes = 'Pause here for questions. The chart is a hand-off.';
 ```
+
+The notes drawer under the canvas edits the same property, page by page.
+
+<Callout type="warn" title="Deprecated: export const notes">
+  Decks written before per-page notes export an array, index-aligned with the
+  page array: `export const notes = ['…', undefined, '…']`. It still works,
+  and a page's own `notes` wins over its slot in the array. Move the entries
+  onto their pages when you next touch the deck.
+</Callout>
 
 ## Time budget
 
 Plan how long each page should take and let the presenter view keep score.
-Export `durations` — seconds per page, index-aligned like `notes`:
+Set `timeBudget` on a page, in seconds. Pages without one have no budget:
 
 ```tsx
-export const durations = [
-  30, // cover
-  undefined, // no budget for this page
-  120,
-];
+Cover.timeBudget = 30;
+Chart.timeBudget = 120;
 ```
 
 The presenter view shows a per-page timer with a progress bar. When a page

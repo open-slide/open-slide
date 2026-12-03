@@ -7,15 +7,13 @@ description: The shape the runtime expects from each slides/<id>/index.tsx.
 import type { Page, SlideMeta } from '@open-slide/core';
 
 const Cover: Page = () => <div>{/* ... */}</div>;
+Cover.notes = 'Open with the analyst quote.';
+Cover.timeBudget = 30;
 
 export const meta: SlideMeta = {
   title: 'Cover',
   theme: 'corporate',
 };
-
-export const notes = ['Open with the analyst quote.'];
-
-export const durations = [30];
 
 export default [Cover] satisfies Page[];
 ```
@@ -28,8 +26,37 @@ its container; the runtime renders one at a time onto the 1920×1080 canvas.
 ```ts
 type Page = ComponentType & {
   transition?: SlideTransition;
+  notes?: string;
+  timeBudget?: number;
 };
 ```
+
+Per-page settings are assigned on the component itself:
+
+<TypeTable
+  type={{
+    transition: {
+      type: 'SlideTransition',
+      description: 'Animation used when this page comes in. Overrides the module-level transition.',
+    },
+    notes: {
+      type: 'string',
+      description: 'Speaker notes. Plain text, line breaks preserved. Shown in the notes drawer and the presenter view.',
+    },
+    timeBudget: {
+      type: 'number',
+      description: 'Seconds budgeted for the page. The presenter view times the page against it and flags overruns.',
+    },
+  }}
+/>
+
+```tsx
+Cover.notes = 'Open with a smile.';
+Cover.timeBudget = 30;
+```
+
+See [Present mode](/docs/core-feature/present-mode) for how notes and time
+budgets show up while presenting.
 
 ## `meta` (optional)
 
@@ -50,34 +77,6 @@ type Page = ComponentType & {
   }}
 />
 
-## `notes` (optional)
-
-Plain-text strings (line breaks preserved), index-aligned with the page
-array. Surfaced in the presenter view — see
-[Present mode](/docs/core-feature/present-mode).
-
-```ts
-export const notes: (string | undefined)[] = [
-  'Open with a smile.',
-  undefined,
-  'Pause for questions.',
-];
-```
-
-## `durations` (optional)
-
-Seconds budgeted for each page, index-aligned with the page array. The
-presenter view times each page against its budget and flags overruns — see
-[Present mode](/docs/core-feature/present-mode#time-budget).
-
-```ts
-export const durations: (number | undefined)[] = [
-  30, // cover
-  undefined,
-  120,
-];
-```
-
 ## `transition` (optional)
 
 A module-level `SlideTransition` becomes the default animation between every
@@ -93,6 +92,20 @@ export const transition: SlideTransition = {
   exit:  { /* … */ },
   enter: { /* … */ },
 };
+```
+
+## `notes` (deprecated)
+
+An array of notes, index-aligned with the page array. Superseded by `notes`
+on each page, which stays with its page when pages move. Still read for
+existing decks; a page's own `notes` wins over its slot here.
+
+```ts
+export const notes: (string | undefined)[] = [
+  'Open with a smile.',
+  undefined,
+  'Pause for questions.',
+];
 ```
 
 ## Imports from `@open-slide/core`

@@ -3,7 +3,10 @@ import path from 'node:path';
 import * as t from '@babel/types';
 import type { Plugin, ViteDevServer } from 'vite';
 import { parseSource } from '../editing/babel-walk.ts';
+import { applySplices, type Splice, spliceRange } from '../editing/edit-ops.ts';
+import { staticAssignments } from '../editing/page-ops.ts';
 import { pageLayoutOfSource, resolveSlideEntry } from '../editing/slide-ops.ts';
+import { defaultExportArray } from '../editing/structure-ops.ts';
 import { validateMutationRequest } from '../http/request-guard.ts';
 import { withFileLock } from './file-lock.ts';
 import { hasRecentWrite, recordWrite } from './recent-writes.ts';
@@ -83,6 +86,93 @@ function findInsertionOffset(ast: t.File, source: string): number {
   return source.length;
 }
 
+type PageRef = {
+  name: string;
+  // Listed more than once in the default export, so its notes would be shared.
+  shared: boolean;
+  statics: t.ExpressionStatement[];
+};
+
+function findPageRef(ast: t.File, index: number): PageRef | null {
+  const elements = defaultExportArray(ast)?.elements;
+  const entry = elements?.[index];
+  if (!elements || !t.isIdentifier(entry)) return null;
+  const { name } = entry;
+  return {
+    name,
+    shared: elements.filter((el) => t.isIdentifier(el, { name })).length > 1,
+    statics: staticAssignments(ast, name),
+  };
+}
+
+type OwnNotes = { statement: t.ExpressionStatement; value: t.Expression };
+
+// The last `Name.notes = …` is the one the runtime ends up with.
+function findOwnNotes(page: PageRef): OwnNotes | null {
+  let found: OwnNotes | null = null;
+  for (const statement of page.statics) {
+    const expression = statement.expression;
+    if (!t.isAssignmentExpression(expression, { operator: '=' })) continue;
+    const left = expression.left;
+    if (!t.isMemberExpression(left) || left.computed) continue;
+    if (!t.isIdentifier(left.property, { name: 'notes' })) continue;
+    found = { statement, value: expression.right };
+  }
+  return found;
+}
+
+function removeStatementSplice(source: string, statement: t.Statement): Splice {
+  const from = statement.start ?? 0;
+  let to = statement.end ?? 0;
+  if (source[to] === '\n') to++;
+  if (source.slice(0, from).endsWith('\n\n') && source[to] === '\n') to++;
+  return { from, to, text: '' };
+}
+
+function declarationEnd(ast: t.File, name: string): number | null {
+  for (const statement of ast.program.body) {
+    const declaration = t.isExportNamedDeclaration(statement) ? statement.declaration : statement;
+    const declares =
+      (t.isFunctionDeclaration(declaration) && declaration.id?.name === name) ||
+      (t.isVariableDeclaration(declaration) &&
+        declaration.declarations.some((d) => t.isIdentifier(d.id, { name })));
+    if (declares) return statement.end ?? null;
+  }
+  return null;
+}
+
+// New notes sit with the page's other static assignments, or right under its
+// declaration. An imported page has neither, so they go above the default export.
+function insertOwnNotesSplice(ast: t.File, page: PageRef, literal: string): Splice {
+  const assignment = `${page.name}.notes = ${literal};`;
+  const lastStatic = Math.max(-1, ...page.statics.map((statement) => statement.end ?? -1));
+  const declared = declarationEnd(ast, page.name) ?? -1;
+  const at = Math.max(lastStatic, declared);
+  if (at >= 0) {
+    return { from: at, to: at, text: `${at === lastStatic ? '\n' : '\n\n'}${assignment}` };
+  }
+  const exported = ast.program.body.find((statement) => t.isExportDefaultDeclaration(statement));
+  const before = exported?.start ?? 0;
+  return { from: before, to: before, text: `${assignment}\n\n` };
+}
+
+function clearNotesArraySlot(source: string, index: number): ApplyNotesEditResult {
+  const ast = parseSource(source);
+  const found = ast && findNotesExport(ast);
+  if (!found || 'error' in found) return { ok: true, source };
+  const element = found.elements[index];
+  if (!element || t.isIdentifier(element, { name: 'undefined' })) return { ok: true, source };
+  return editNotesArray(source, found, index, '');
+}
+
+/**
+ * Write the speaker notes of the page at `index`.
+ *
+ * Notes live on the page component (`Cover.notes = '…'`). A deck that still
+ * has the deprecated `export const notes` array keeps its notes there, unless
+ * the page already carries its own. The array is also the fallback for a page
+ * that is not a single named entry in the default export.
+ */
 export function applyNotesEdit(source: string, index: number, text: string): ApplyNotesEditResult {
   if (!Number.isInteger(index) || index < 0) {
     return { ok: false, status: 400, error: 'invalid index' };
@@ -99,26 +189,45 @@ export function applyNotesEdit(source: string, index: number, text: string): App
   }
 
   const literal = renderNoteLiteral(text);
+  const page = findPageRef(ast, index);
+  const own = page && findOwnNotes(page);
 
-  if (!found) {
-    if (text === '') return { ok: true, source };
-
-    const padding = Array.from({ length: index }, () => 'undefined');
-    const items = [...padding, literal];
-    const block = [
-      '',
-      '',
-      'export const notes: (string | undefined)[] = [',
-      ...items.map((s) => `  ${s},`),
-      '];',
-      '',
-    ].join('\n');
-
-    const offset = findInsertionOffset(ast, source);
-    const next = source.slice(0, offset) + block + source.slice(offset);
-    return { ok: true, source: next };
+  if (own) {
+    const edited = applySplices(source, [
+      text === '' ? removeStatementSplice(source, own.statement) : spliceRange(own.value, literal),
+    ]);
+    // The page's own notes win at runtime, so an entry left in the array
+    // would resurface once they are cleared.
+    return edited.ok && found ? clearNotesArraySlot(edited.source, index) : edited;
   }
 
+  if (found) return editNotesArray(source, found, index, text);
+  if (text === '') return { ok: true, source };
+  if (page && !page.shared) return applySplices(source, [insertOwnNotesSplice(ast, page, literal)]);
+
+  const padding = Array.from({ length: index }, () => 'undefined');
+  const items = [...padding, literal];
+  const block = [
+    '',
+    '',
+    'export const notes: (string | undefined)[] = [',
+    ...items.map((s) => `  ${s},`),
+    '];',
+    '',
+  ].join('\n');
+
+  const offset = findInsertionOffset(ast, source);
+  const next = source.slice(0, offset) + block + source.slice(offset);
+  return { ok: true, source: next };
+}
+
+function editNotesArray(
+  source: string,
+  found: NotesExport,
+  index: number,
+  text: string,
+): ApplyNotesEditResult {
+  const literal = renderNoteLiteral(text);
   const elementTexts: string[] = [];
   for (const el of found.elements) {
     if (el === null) {

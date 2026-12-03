@@ -5514,26 +5514,40 @@ ThemesPage.transition = morphFade;
 MotionPage.transition = morphFade;
 PresentPage.transition = morphFade;
 
-export const notes: (string | undefined)[] = [
-  'Welcome. This deck is the getting-started tour. Arrow keys move, F goes fullscreen, P opens this presenter view.',
-  'Every slide is a plain React file. The default export is the array of pages, in order.',
-  'One command scaffolds the workspace: dependencies, git, and a dev server ready to go.',
-  'Prompt your agent with /create-slide. Pages stream into the rail as the file is written.',
-  'Switch to Edit, click any element, and change it in the Format panel. Save writes the whole batch once.',
-  'The Arrange tab and smart guides handle position, size, rotation, and layer order.',
-  'Leave a note on an element. It lands in the source as an @slide-comment marker.',
-  'Run /apply-comments. The agent edits exactly what you flagged and removes the marker.',
-  'Assets live next to the slide. Drop files, or search logos and fonts without leaving the editor.',
-  'A design const declares the tokens. The Design panel tweaks them live and writes them back.',
-  'Themes are markdown: palette, type, and paste-ready components. /create-slide reads them first.',
-  'Three motion primitives: Steps, SlideTransition, and MorphElement. Each box runs its own loop.',
-  'Press F to present. Overview, laser, blackout, and the keyboard map are one key away.',
-  'Speaker notes ship in the file and show up here, in presenter view, next to the timer.',
-  'Export HTML, PDF, or PPTX from the editor, or build once and deploy the dist folder anywhere.',
-  'Any agent that writes files works. No SDK, no lock-in.',
-  'Slides are files in your repo. Diff them, review them, branch them.',
-  'That is the whole loop. Press → to bring each step back, then edit this file and watch it hot-reload.',
-];
+Cover.notes =
+  'Welcome. This deck is the getting-started tour. Arrow keys move, F goes fullscreen, P opens this presenter view.';
+FilePage.notes =
+  'Every slide is a plain React file. The default export is the array of pages, in order.';
+InitPage.notes =
+  'One command scaffolds the workspace: dependencies, git, and a dev server ready to go.';
+PromptPage.notes =
+  'Prompt your agent with /create-slide. Pages stream into the rail as the file is written.';
+EditPage.notes =
+  'Switch to Edit, click any element, and change it in the Format panel. Save writes the whole batch once.';
+ArrangePage.notes =
+  'The Arrange tab and smart guides handle position, size, rotation, and layer order.';
+CommentPage.notes =
+  'Leave a note on an element. It lands in the source as an @slide-comment marker.';
+ApplyPage.notes =
+  'Run /apply-comments. The agent edits exactly what you flagged and removes the marker.';
+AssetsPage.notes =
+  'Assets live next to the slide. Drop files, or search logos and fonts without leaving the editor.';
+DesignPage.notes =
+  'A design const declares the tokens. The Design panel tweaks them live and writes them back.';
+ThemesPage.notes =
+  'Themes are markdown: palette, type, and paste-ready components. /create-slide reads them first.';
+MotionPage.notes =
+  'Three motion primitives: Steps, SlideTransition, and MorphElement. Each box runs its own loop.';
+PresentPage.notes =
+  'Press F to present. Overview, laser, blackout, and the keyboard map are one key away.';
+PresenterPage.notes =
+  'Speaker notes ship in the file and show up here, in presenter view, next to the timer.';
+ExportPage.notes =
+  'Export HTML, PDF, or PPTX from the editor, or build once and deploy the dist folder anywhere.';
+AgentsPage.notes = 'Any agent that writes files works. No SDK, no lock-in.';
+GitPage.notes = 'Slides are files in your repo. Diff them, review them, branch them.';
+RecapPage.notes =
+  'That is the whole loop. Press → to bring each step back, then edit this file and watch it hot-reload.';
 
 export const meta: SlideMeta = {
   title: 'Getting started',
