@@ -3865,6 +3865,8 @@ const Cover: Page = () => {
     </div>
   );
 };
+Cover.notes =
+  'Welcome. This deck is the getting-started tour. Arrow keys move, F goes fullscreen, P opens this presenter view.';
 
 const CycleWord = ({
   delay,
@@ -4034,6 +4036,8 @@ const FilePage: Page = () => (
     </div>
   </Frame>
 );
+FilePage.notes =
+  'Every slide is a plain React file. The default export is the array of pages, in order.';
 
 const InitPage: Page = () => (
   <Frame
@@ -4090,6 +4094,8 @@ const InitPage: Page = () => (
     </Window>
   </Frame>
 );
+InitPage.notes =
+  'One command scaffolds the workspace: dependencies, git, and a dev server ready to go.';
 
 const AgentNameRow = () => (
   <span style={{ fontFamily: font.mono, fontSize: 15, color: ink.muted, whiteSpace: 'nowrap' }}>
@@ -4183,6 +4189,8 @@ const PromptPage: Page = () => (
     </div>
   </Frame>
 );
+PromptPage.notes =
+  'Prompt your agent with /create-slide. Pages stream into the rail as the file is written.';
 
 const EDIT_CARD = 1171;
 const EDIT_K = S / (EDIT_CARD / 1920);
@@ -4241,6 +4249,8 @@ const EditPage: Page = () => (
     </Editor>
   </Frame>
 );
+EditPage.notes =
+  'Switch to Edit, click any element, and change it in the Format panel. Save writes the whole batch once.';
 
 const ArrangePage: Page = () => (
   <Frame eyebrow="03 · Edit" title="Drag. Align. Snap.">
@@ -4334,6 +4344,8 @@ const ArrangePage: Page = () => (
     </Editor>
   </Frame>
 );
+ArrangePage.notes =
+  'The Arrange tab and smart guides handle position, size, rotation, and layer order.';
 
 const CommentPage: Page = () => (
   <Frame eyebrow="04 · Comment" title="Point at what's wrong.">
@@ -4425,6 +4437,8 @@ const CommentPage: Page = () => (
     </Editor>
   </Frame>
 );
+CommentPage.notes =
+  'Leave a note on an element. It lands in the source as an @slide-comment marker.';
 
 const ApplyPage: Page = () => (
   <Frame
@@ -4523,6 +4537,8 @@ const ApplyPage: Page = () => (
     </div>
   </Frame>
 );
+ApplyPage.notes =
+  'Run /apply-comments. The agent edits exactly what you flagged and removes the marker.';
 
 const AssetsPage: Page = () => (
   <Frame
@@ -4535,6 +4551,8 @@ const AssetsPage: Page = () => (
     </Editor>
   </Frame>
 );
+AssetsPage.notes =
+  'Assets live next to the slide. Drop files, or search logos and fonts without leaving the editor.';
 
 const DesignPage: Page = () => (
   <Frame eyebrow="Toolbox" title="Design tokens, live.">
@@ -4628,6 +4646,8 @@ const DesignPage: Page = () => (
     </div>
   </Frame>
 );
+DesignPage.notes =
+  'A design const declares the tokens. The Design panel tweaks them live and writes them back.';
 
 const ThemeCard = ({
   id,
@@ -4786,6 +4806,8 @@ const ThemesPage: Page = () => (
     </div>
   </Frame>
 );
+ThemesPage.notes =
+  'Themes are markdown: palette, type, and paste-ready components. /create-slide reads them first.';
 
 const MotionCol = ({
   label,
@@ -5020,6 +5042,8 @@ const MotionPage: Page = () => (
     </div>
   </Frame>
 );
+MotionPage.notes =
+  'Three motion primitives: Steps, SlideTransition, and MorphElement. Each box runs its own loop.';
 
 const STAGE_SCALE = 604 / 1080;
 const STAGE_W = 1920 * STAGE_SCALE;
@@ -5080,6 +5104,8 @@ const PresentPage: Page = () => (
     </div>
   </Frame>
 );
+PresentPage.notes =
+  'Press F to present. Overview, laser, blackout, and the keyboard map are one key away.';
 
 const PresenterPage: Page = () => (
   <Frame
@@ -5142,6 +5168,8 @@ const PresenterPage: Page = () => (
     </div>
   </Frame>
 );
+PresenterPage.notes =
+  'Speaker notes ship in the file and show up here, in presenter view, next to the timer.';
 
 const MenuItem = ({
   icon,
@@ -5245,6 +5273,8 @@ const ExportPage: Page = () => (
     </div>
   </Frame>
 );
+ExportPage.notes =
+  'Export HTML, PDF, or PPTX from the editor, or build once and deploy the dist folder anywhere.';
 
 const GitRow = ({ label, caption, delay }: { label: string; caption: string; delay: number }) => (
   <div
@@ -5334,6 +5364,7 @@ const AgentsPage: Page = () => (
     </div>
   </Frame>
 );
+AgentsPage.notes = 'Any agent that writes files works. No SDK, no lock-in.';
 
 const GitPage: Page = () => (
   <Frame
@@ -5378,6 +5409,7 @@ const GitPage: Page = () => (
     </div>
   </Frame>
 );
+GitPage.notes = 'Slides are files in your repo. Diff them, review them, branch them.';
 
 const RecapStep = ({
   n,
@@ -5509,45 +5541,12 @@ const RecapPage: Page = () => {
     </div>
   );
 };
+RecapPage.notes =
+  'That is the whole loop. Press → to bring each step back, then edit this file and watch it hot-reload.';
 
 ThemesPage.transition = morphFade;
 MotionPage.transition = morphFade;
 PresentPage.transition = morphFade;
-
-Cover.notes =
-  'Welcome. This deck is the getting-started tour. Arrow keys move, F goes fullscreen, P opens this presenter view.';
-FilePage.notes =
-  'Every slide is a plain React file. The default export is the array of pages, in order.';
-InitPage.notes =
-  'One command scaffolds the workspace: dependencies, git, and a dev server ready to go.';
-PromptPage.notes =
-  'Prompt your agent with /create-slide. Pages stream into the rail as the file is written.';
-EditPage.notes =
-  'Switch to Edit, click any element, and change it in the Format panel. Save writes the whole batch once.';
-ArrangePage.notes =
-  'The Arrange tab and smart guides handle position, size, rotation, and layer order.';
-CommentPage.notes =
-  'Leave a note on an element. It lands in the source as an @slide-comment marker.';
-ApplyPage.notes =
-  'Run /apply-comments. The agent edits exactly what you flagged and removes the marker.';
-AssetsPage.notes =
-  'Assets live next to the slide. Drop files, or search logos and fonts without leaving the editor.';
-DesignPage.notes =
-  'A design const declares the tokens. The Design panel tweaks them live and writes them back.';
-ThemesPage.notes =
-  'Themes are markdown: palette, type, and paste-ready components. /create-slide reads them first.';
-MotionPage.notes =
-  'Three motion primitives: Steps, SlideTransition, and MorphElement. Each box runs its own loop.';
-PresentPage.notes =
-  'Press F to present. Overview, laser, blackout, and the keyboard map are one key away.';
-PresenterPage.notes =
-  'Speaker notes ship in the file and show up here, in presenter view, next to the timer.';
-ExportPage.notes =
-  'Export HTML, PDF, or PPTX from the editor, or build once and deploy the dist folder anywhere.';
-AgentsPage.notes = 'Any agent that writes files works. No SDK, no lock-in.';
-GitPage.notes = 'Slides are files in your repo. Diff them, review them, branch them.';
-RecapPage.notes =
-  'That is the whole loop. Press → to bring each step back, then edit this file and watch it hot-reload.';
 
 export const meta: SlideMeta = {
   title: 'Getting started',
