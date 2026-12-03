@@ -189,12 +189,14 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
         const duplicated = await duplicateSlideDir(ctx.slidesRoot, slideId, body.newId);
         if (!duplicated.ok) return json(res, duplicated.status, { error: duplicated.error });
 
-        const manifest = await readManifest(ctx.manifestPath);
-        const folderId = manifest.assignments[slideId];
-        if (folderId) {
-          manifest.assignments[duplicated.slideId] = folderId;
-          await writeManifest(ctx.manifestPath, manifest);
-        }
+        await withFileLock(ctx.manifestPath, async () => {
+          const manifest = await readManifest(ctx.manifestPath);
+          const folderId = manifest.assignments[slideId];
+          if (folderId) {
+            manifest.assignments[duplicated.slideId] = folderId;
+            await writeManifest(ctx.manifestPath, manifest);
+          }
+        });
         return json(res, 200, { ok: true, slideId: duplicated.slideId });
       }
 
@@ -242,9 +244,11 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
         const removed = await rmSlideDir(ctx.slidesRoot, slideId);
         if (!removed) return json(res, 404, { error: 'slide not found' });
 
-        const manifest = await readManifest(ctx.manifestPath);
-        delete manifest.assignments[slideId];
-        await writeManifest(ctx.manifestPath, manifest);
+        await withFileLock(ctx.manifestPath, async () => {
+          const manifest = await readManifest(ctx.manifestPath);
+          delete manifest.assignments[slideId];
+          await writeManifest(ctx.manifestPath, manifest);
+        });
         return json(res, 200, { ok: true });
       }
 

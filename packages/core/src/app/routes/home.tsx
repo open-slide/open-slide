@@ -176,10 +176,10 @@ export function Home() {
       : undefined;
   }, [selectedList, manifest.assignments]);
 
-  const runBulk = async (action: () => Promise<boolean>) => {
+  const runBulk = async (ids: string[], action: (ids: string[]) => Promise<boolean>) => {
     setBusy(true);
     try {
-      if (await action()) selection.clear();
+      if (await action(ids)) selection.deselect(ids);
     } finally {
       setBusy(false);
     }
@@ -319,7 +319,7 @@ export function Home() {
           busy={busy}
           folders={manifest.folders}
           sharedFolderId={sharedFolderId}
-          onMove={(folderId) => runBulk(() => moveSlides(selectedList, folderId))}
+          onMove={(folderId) => runBulk(selectedList, (ids) => moveSlides(ids, folderId))}
           onDelete={() => {
             setBulkDeleteCount(selectedList.length);
             setBulkDeleteOpen(true);
@@ -338,7 +338,7 @@ export function Home() {
         })}
         onOpenChange={setBulkDeleteOpen}
         onConfirm={async () => {
-          await runBulk(() => deleteSlides(selectedList));
+          await runBulk(selectedList, deleteSlides);
           setBulkDeleteOpen(false);
         }}
       />
@@ -360,6 +360,14 @@ function useSlideSelection(orderedIds: string[], viewId: string) {
     setSelected(EMPTY_SELECTION);
   }, []);
   const selectAll = useCallback(() => setSelected(new Set(orderedIds)), [orderedIds]);
+  const deselect = useCallback((ids: readonly string[]) => {
+    if (anchorRef.current && ids.includes(anchorRef.current)) anchorRef.current = null;
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) next.delete(id);
+      return next.size === 0 ? EMPTY_SELECTION : next;
+    });
+  }, []);
 
   const click = (id: string, mode: SelectClickMode) => {
     const anchor = anchorRef.current;
@@ -424,7 +432,7 @@ function useSlideSelection(orderedIds: string[], viewId: string) {
     [orderedIds, selected],
   );
 
-  return { selected, selectedList, selectedRef, replace, clear, selectAll, click };
+  return { selected, selectedList, selectedRef, replace, clear, deselect, selectAll, click };
 }
 
 function SearchInput({ value, onChange }: { value: string; onChange: (value: string) => void }) {
