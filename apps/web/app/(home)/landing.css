@@ -475,6 +475,30 @@ html.dark .os-landing .stage {
   margin: 0.1em 0.075em 0 0.055em;
 }
 
+/* The shader canvas sits under the footer's content and bleeds past the
+   wordmark so the light can spill. Once lit it draws the letters itself. */
+.os-landing .wordmark-stage {
+  position: relative;
+}
+.os-landing .wordmark-light {
+  position: absolute;
+  z-index: -1;
+  inset: max(-120px, -10vw) 0 max(-60px, -5vw);
+  visibility: hidden;
+  pointer-events: none;
+}
+.os-landing .wordmark-light canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.os-landing .wordmark-stage[data-lit="true"] .wordmark-light {
+  visibility: visible;
+}
+.os-landing .wordmark-stage[data-lit="true"] .wordmark > span {
+  color: transparent;
+}
+
 .os-landing .floating {
   box-shadow: var(--shadow-floating);
 }
