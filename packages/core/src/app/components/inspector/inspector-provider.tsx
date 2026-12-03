@@ -91,8 +91,8 @@ type RevealTarget = {
   instanceId: string | null;
 };
 
-// Only the incoming layer carries it: an interrupted transition relabels and
-// remounts the outgoing one, so anything found there goes stale.
+// Only the incoming layer carries it: a page that is animating out is about
+// to unmount, so anything found there goes stale.
 const PAGE_LAYER_ATTR = 'data-osd-current-page';
 
 function captureRevealTarget(target: SelectedTarget): RevealTarget {

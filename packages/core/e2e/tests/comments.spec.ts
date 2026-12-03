@@ -69,8 +69,7 @@ test.describe('comment mode', () => {
     await page.getByRole('button', { name: 'Post', exact: true }).click();
     const regionPin = page.getByRole('button', { name: 'Tighten this area', exact: true });
     await expect(regionPin).toBeVisible();
-    // The hidden mobile rail renders a badge too, so scope to the first (desktop) one.
-    await expect(page.locator('[data-page-comments="2"]').first()).toBeVisible();
+    await expect(page.locator('[data-page-comments="2"]')).toBeVisible();
 
     // The region marker lands in the page wrapper, which precedes the
     // headline in source, so pins are numbered by file order.
@@ -111,7 +110,7 @@ test.describe('comment mode', () => {
       0,
     );
     await expect(regionPin).toBeVisible();
-    await expect(page.locator('[data-page-comments="1"]').first()).toBeVisible();
+    await expect(page.locator('[data-page-comments="1"]')).toBeVisible();
     const afterDelete = await readSlideSource('cm-pins');
     expect(payloads(afterDelete).map((p) => p.note)).toEqual(['Tighten this area']);
     expect(afterDelete).toContain('Editable headline</h1>');
@@ -159,7 +158,7 @@ export default [One, Two] satisfies Page[];
     await page.keyboard.press('ArrowRight');
     await expect(editorCanvas(page).getByText('Second page')).toBeVisible();
     await expect(pin).toHaveCount(0);
-    await expect(page.locator('[data-page-comments="1"]').first()).toBeVisible();
+    await expect(page.locator('[data-page-comments="1"]')).toBeVisible();
 
     await page.keyboard.press('ArrowLeft');
     await expect(editorCanvas(page).getByText('First page')).toBeVisible();

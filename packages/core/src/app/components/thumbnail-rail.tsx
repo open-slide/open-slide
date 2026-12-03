@@ -28,7 +28,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useOptionalInspector } from '@/components/inspector/inspector-provider';
 import { Button } from '@/components/ui/button';
 import {
@@ -82,21 +82,18 @@ type Props = {
   onOverview?: () => void;
 };
 
-// Per-page pending comment counts, shown on the rail only while the
-// comment tool is active.
-function usePageCommentCounts(): Map<number, number> | null {
+// Pending comments on one page, shown on the rail only while the comment tool
+// is active. It is the rail's only reader of the inspector, whose context
+// changes on every selection and buffered edit, so it stays a leaf of its own.
+function PageCommentBadge({ index, className }: { index: number; className?: string }) {
   const inspector = useOptionalInspector();
-  if (!inspector?.commentMode) return null;
-  const counts = new Map<number, number>();
-  for (const comment of inspector.comments) {
-    if (comment.page === undefined) continue;
-    counts.set(comment.page, (counts.get(comment.page) ?? 0) + 1);
-  }
-  return counts;
-}
-
-function CommentCountBadge({ count, className }: { count: number; className?: string }) {
   const t = useLocale();
+  if (!inspector?.commentMode) return null;
+  let count = 0;
+  for (const comment of inspector.comments) {
+    if (comment.page === index) count += 1;
+  }
+  if (count === 0) return null;
   return (
     <span
       role="img"
@@ -123,20 +120,40 @@ const HORIZONTAL_LABEL_HEIGHT = 12;
 const HORIZONTAL_LABEL_GAP = 6;
 const VERTICAL_THUMB_PADDING_Y = 12;
 const VERTICAL_THUMB_GAP = 8;
-const VIRTUAL_OVERSCAN = 4;
+const VIRTUAL_OVERSCAN = 2;
 
-export function ThumbnailRail({
+export const ThumbnailRail = memo(function ThumbnailRail({
   pages,
   design,
   current,
-  onSelect,
+  onSelect: onSelectProp,
   onReorder,
-  actions,
+  actions: actionsProp,
   orientation = 'vertical',
   width,
   moduleTransition,
   onOverview,
 }: Props) {
+  // The route rebuilds these handlers on every page turn; thumbnails get
+  // identities that never change so a turn re-renders only the two that swap
+  // the active state.
+  const handlersRef = useRef({ onSelect: onSelectProp, actions: actionsProp });
+  handlersRef.current = { onSelect: onSelectProp, actions: actionsProp };
+  const onSelect = useCallback((index: number) => handlersRef.current.onSelect(index), []);
+  const hasActions = actionsProp !== undefined;
+  const actions = useMemo<ThumbnailActions | undefined>(
+    () =>
+      hasActions
+        ? {
+            onAdd: (index) => handlersRef.current.actions?.onAdd(index),
+            onDuplicate: (index) => handlersRef.current.actions?.onDuplicate(index),
+            onDelete: (index) => handlersRef.current.actions?.onDelete(index),
+          }
+        : undefined,
+    [hasActions],
+  );
+  const sortable = onReorder !== undefined;
+
   const activeRef = useRef<HTMLButtonElement | null>(null);
   const virtualListRef = useRef<HTMLDivElement | null>(null);
   const verticalViewportRef = useRef<HTMLElement | null>(null);
@@ -238,76 +255,35 @@ export function ThumbnailRail({
   );
 
   const renderThumb = useCallback(
-    (PageComp: Page, i: number) => {
-      const active = i === current;
-      const inner = (
-        <ThumbContents
-          index={i}
-          total={pages.length}
-          active={active}
-          page={PageComp}
-          design={design}
-          scale={scale}
-          thumbWidth={thumbWidth}
-          height={height}
-          moduleTransition={moduleTransition}
-        />
-      );
-
-      const node = onReorder ? (
-        <SortableThumb
-          index={i}
-          active={active}
-          activeRef={active ? activeRef : undefined}
-          onSelect={() => onSelect(i)}
-          onArrowKeyDown={(event) => onThumbnailArrowKeyDown(event, i)}
-          ariaLabel={format(t.thumbnailRail.goToPageAria, { n: i + 1 })}
-        >
-          {inner}
-        </SortableThumb>
-      ) : (
-        <button
-          type="button"
-          ref={active ? activeRef : undefined}
-          onClick={() => onSelect(i)}
-          onKeyDown={(event) => onThumbnailArrowKeyDown(event, i)}
-          aria-label={format(t.thumbnailRail.goToPageAria, { n: i + 1 })}
-          aria-current={active ? 'page' : undefined}
-          className={thumbButtonClass(active)}
-        >
-          {inner}
-        </button>
-      );
-
-      if (!actions) {
-        return <Fragment key={i}>{node}</Fragment>;
-      }
-      return (
-        <ThumbContextMenu
-          key={i}
-          index={i}
-          actions={actions}
-          pageCount={pages.length}
-          ariaLabel={format(t.thumbnailRail.pageActionsAria, { n: i + 1 })}
-        >
-          {node}
-        </ThumbContextMenu>
-      );
-    },
+    (PageComp: Page, i: number, active: boolean) => (
+      <VerticalThumb
+        index={i}
+        total={pages.length}
+        active={active}
+        page={PageComp}
+        design={design}
+        scale={scale}
+        thumbWidth={thumbWidth}
+        height={height}
+        moduleTransition={moduleTransition}
+        sortable={sortable}
+        actions={actions}
+        activeRef={activeRef}
+        onSelect={onSelect}
+        onArrowKeyDown={onThumbnailArrowKeyDown}
+      />
+    ),
     [
       actions,
-      current,
       design,
       height,
       moduleTransition,
-      onReorder,
       onSelect,
       onThumbnailArrowKeyDown,
       pages.length,
       scale,
+      sortable,
       thumbWidth,
-      t.thumbnailRail.goToPageAria,
-      t.thumbnailRail.pageActionsAria,
     ],
   );
 
@@ -437,7 +413,7 @@ export function ThumbnailRail({
       </div>
     </TooltipProvider>
   );
-}
+});
 
 function CurrentThumbnailButton({
   direction,
@@ -525,7 +501,6 @@ function HorizontalVirtualThumbList({
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLElement | null>(null);
-  const t = useLocale();
   const itemWidth = thumbWidth + HORIZONTAL_THUMB_GAP;
   const listHeight =
     HORIZONTAL_RAIL_PADDING_Y * 2 +
@@ -538,7 +513,8 @@ function HorizontalVirtualThumbList({
     const viewport = viewportRef.current;
     if (!viewport) return;
     const scrollLeft = Math.max(0, viewport.scrollLeft - HORIZONTAL_RAIL_PADDING_X);
-    setRange(getVisibleRange(scrollLeft, pages.length, viewport.clientWidth, itemWidth));
+    const next = getVisibleRange(scrollLeft, pages.length, viewport.clientWidth, itemWidth);
+    setRange((prev) => (sameRange(prev, next) ? prev : next));
   }, [itemWidth, pages.length]);
 
   useLayoutEffect(() => {
@@ -585,76 +561,32 @@ function HorizontalVirtualThumbList({
     }
 
     const scrollLeft = Math.max(0, viewport.scrollLeft - HORIZONTAL_RAIL_PADDING_X);
-    setRange(getVisibleRange(scrollLeft, pages.length, viewport.clientWidth, itemWidth));
+    const next = getVisibleRange(scrollLeft, pages.length, viewport.clientWidth, itemWidth);
+    setRange((prev) => (sameRange(prev, next) ? prev : next));
   }, [current, itemWidth, pages.length, thumbWidth]);
 
   const visibleRange = clampVisibleRange(range, current, pages.length);
-  const commentCounts = usePageCommentCounts();
   const visible = [];
   for (let i = visibleRange.start; i < visibleRange.end; i++) {
-    const PageComp = pages[i];
-    const active = i === current;
-    const commentCount = commentCounts?.get(i) ?? 0;
-    const button = (
-      <button
-        type="button"
-        ref={active ? activeRef : undefined}
-        onClick={() => onSelect(i)}
-        onKeyDown={(event) => onArrowKeyDown(event, i)}
-        aria-label={format(t.thumbnailRail.goToPageAria, { n: i + 1 })}
-        aria-current={active ? 'page' : undefined}
-        className={cn(
-          'group/thumb relative flex shrink-0 flex-col items-center gap-1.5 rounded-[6px] text-left outline-none motion-safe:transition-[scale] motion-safe:duration-100 active:scale-[0.985]',
-          'focus-visible:ring-1 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-sidebar',
-        )}
-      >
-        <span
-          className={cn(
-            'font-mono text-[9.5px] font-medium tracking-[0.06em] tabular-nums uppercase',
-            active ? 'text-brand' : 'text-muted-foreground/70',
-          )}
-        >
-          {pad2(i + 1)}
-        </span>
-        <div
-          className={cn(
-            'relative shrink-0 overflow-hidden rounded-[4px] border bg-card motion-safe:transition-[border-color,box-shadow]',
-            active
-              ? 'border-brand shadow-[0_0_0_1px_var(--brand)]'
-              : 'border-hairline group-hover/thumb:border-foreground/25',
-          )}
-          style={{ width: thumbWidth, height: HORIZONTAL_THUMB_HEIGHT }}
-        >
-          <SlideCanvas scale={scale} center={false} flat freezeMotion design={design}>
-            <SlidePageProvider index={i} total={pages.length}>
-              <SafePage page={PageComp} />
-            </SlidePageProvider>
-          </SlideCanvas>
-        </div>
-        {commentCount > 0 && (
-          <CommentCountBadge count={commentCount} className="absolute -top-0.5 -right-1" />
-        )}
-      </button>
-    );
-
     visible.push(
       <div
         key={i}
         className="absolute top-2.5"
         style={{ left: HORIZONTAL_RAIL_PADDING_X + i * itemWidth, width: thumbWidth }}
       >
-        {actions ? (
-          <ThumbContextMenu
-            index={i}
-            actions={actions}
-            pageCount={pages.length}
-            ariaLabel={format(t.thumbnailRail.pageActionsAria, { n: i + 1 })}
-          >
-            {button}
-          </ThumbContextMenu>
-        ) : (
-          button
-        )}
+        <HorizontalThumb
+          index={i}
+          total={pages.length}
+          active={i === current}
+          page={pages[i]}
+          design={design}
+          scale={scale}
+          thumbWidth={thumbWidth}
+          actions={actions}
+          activeRef={activeRef}
+          onSelect={onSelect}
+          onArrowKeyDown={onArrowKeyDown}
+        />
       </div>,
     );
   }
@@ -673,6 +605,85 @@ function HorizontalVirtualThumbList({
   );
 }
 
+const HorizontalThumb = memo(function HorizontalThumb({
+  index,
+  total,
+  active,
+  page,
+  design,
+  scale,
+  thumbWidth,
+  actions,
+  activeRef,
+  onSelect,
+  onArrowKeyDown,
+}: {
+  index: number;
+  total: number;
+  active: boolean;
+  page: Page;
+  design?: DesignSystem;
+  scale: number;
+  thumbWidth: number;
+  actions?: ThumbnailActions;
+  activeRef: React.MutableRefObject<HTMLButtonElement | null>;
+  onSelect: (index: number) => void;
+  onArrowKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => void;
+}) {
+  const t = useLocale();
+  const button = (
+    <button
+      type="button"
+      ref={active ? activeRef : undefined}
+      onClick={() => onSelect(index)}
+      onKeyDown={(event) => onArrowKeyDown(event, index)}
+      aria-label={format(t.thumbnailRail.goToPageAria, { n: index + 1 })}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'group/thumb relative flex shrink-0 flex-col items-center gap-1.5 rounded-[6px] text-left outline-none motion-safe:transition-[scale] motion-safe:duration-100 active:scale-[0.985]',
+        'focus-visible:ring-1 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-sidebar',
+      )}
+    >
+      <span
+        className={cn(
+          'font-mono text-[9.5px] font-medium tracking-[0.06em] tabular-nums uppercase',
+          active ? 'text-brand' : 'text-muted-foreground/70',
+        )}
+      >
+        {pad2(index + 1)}
+      </span>
+      <div
+        className={cn(
+          'relative shrink-0 overflow-hidden rounded-[4px] border bg-card motion-safe:transition-[border-color,box-shadow]',
+          active
+            ? 'border-brand shadow-[0_0_0_1px_var(--brand)]'
+            : 'border-hairline group-hover/thumb:border-foreground/25',
+        )}
+        style={{ width: thumbWidth, height: HORIZONTAL_THUMB_HEIGHT }}
+      >
+        <SlideCanvas scale={scale} center={false} flat freezeMotion design={design}>
+          <SlidePageProvider index={index} total={total}>
+            <SafePage page={page} />
+          </SlidePageProvider>
+        </SlideCanvas>
+      </div>
+      <PageCommentBadge index={index} className="absolute -top-0.5 -right-1" />
+    </button>
+  );
+
+  if (!actions) return button;
+  return (
+    <ThumbContextMenu
+      index={index}
+      actions={actions}
+      pageCount={total}
+      ariaLabel={format(t.thumbnailRail.pageActionsAria, { n: index + 1 })}
+    >
+      {button}
+    </ThumbContextMenu>
+  );
+});
+
 function VirtualThumbList({
   pages,
   current,
@@ -690,7 +701,7 @@ function VirtualThumbList({
   onScrollElementsChange: (viewport: HTMLElement | null, root: HTMLDivElement | null) => void;
   onScrollInteraction: () => void;
   onCurrentPositionChange: (position: ThumbnailOffscreenDirection) => void;
-  renderThumb: (page: Page, index: number) => React.ReactNode;
+  renderThumb: (page: Page, index: number, active: boolean) => React.ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLElement | null>(null);
@@ -701,7 +712,8 @@ function VirtualThumbList({
     const root = rootRef.current;
     if (!viewport || !root) return;
     const scrollTop = Math.max(0, viewport.scrollTop - root.offsetTop);
-    setRange(getVisibleRange(scrollTop, pages.length, viewport.clientHeight, rowHeight));
+    const next = getVisibleRange(scrollTop, pages.length, viewport.clientHeight, rowHeight);
+    setRange((prev) => (sameRange(prev, next) ? prev : next));
 
     if (pages.length <= 0) {
       onCurrentPositionChange(null);
@@ -789,7 +801,7 @@ function VirtualThumbList({
         className="absolute right-0 left-0"
         style={{ top: i * rowHeight, height: rowHeight }}
       >
-        {renderThumb(pages[i], i)}
+        {renderThumb(pages[i], i, i === current)}
       </div>,
     );
   }
@@ -802,6 +814,11 @@ function VirtualThumbList({
 }
 
 type VisibleRange = { start: number; end: number };
+
+// Scrolling reports a range every frame; most frames stay inside the same one.
+function sameRange(a: VisibleRange, b: VisibleRange): boolean {
+  return a.start === b.start && a.end === b.end;
+}
 
 function clampVisibleRange(range: VisibleRange, current: number, count: number): VisibleRange {
   if (count <= 0) return { start: 0, end: 0 };
@@ -837,6 +854,93 @@ function scrollBehavior(): ScrollBehavior {
   return prefersReducedMotion() ? 'auto' : 'smooth';
 }
 
+const VerticalThumb = memo(function VerticalThumb({
+  index,
+  total,
+  active,
+  page,
+  design,
+  scale,
+  thumbWidth,
+  height,
+  moduleTransition,
+  sortable,
+  actions,
+  activeRef,
+  onSelect,
+  onArrowKeyDown,
+}: {
+  index: number;
+  total: number;
+  active: boolean;
+  page: Page;
+  design?: DesignSystem;
+  scale: number;
+  thumbWidth: number;
+  height: number;
+  moduleTransition?: SlideTransition;
+  sortable: boolean;
+  actions?: ThumbnailActions;
+  activeRef: React.MutableRefObject<HTMLButtonElement | null>;
+  onSelect: (index: number) => void;
+  onArrowKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => void;
+}) {
+  const t = useLocale();
+  const ariaLabel = format(t.thumbnailRail.goToPageAria, { n: index + 1 });
+  const select = () => onSelect(index);
+  const onKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => onArrowKeyDown(event, index);
+  const inner = (
+    <ThumbContents
+      index={index}
+      total={total}
+      active={active}
+      page={page}
+      design={design}
+      scale={scale}
+      thumbWidth={thumbWidth}
+      height={height}
+      moduleTransition={moduleTransition}
+    />
+  );
+
+  const node = sortable ? (
+    <SortableThumb
+      index={index}
+      active={active}
+      activeRef={active ? activeRef : undefined}
+      onSelect={select}
+      onArrowKeyDown={onKeyDown}
+      ariaLabel={ariaLabel}
+    >
+      {inner}
+    </SortableThumb>
+  ) : (
+    <button
+      type="button"
+      ref={active ? activeRef : undefined}
+      onClick={select}
+      onKeyDown={onKeyDown}
+      aria-label={ariaLabel}
+      aria-current={active ? 'page' : undefined}
+      className={thumbButtonClass(active)}
+    >
+      {inner}
+    </button>
+  );
+
+  if (!actions) return node;
+  return (
+    <ThumbContextMenu
+      index={index}
+      actions={actions}
+      pageCount={total}
+      ariaLabel={format(t.thumbnailRail.pageActionsAria, { n: index + 1 })}
+    >
+      {node}
+    </ThumbContextMenu>
+  );
+});
+
 function ThumbContents({
   index,
   total,
@@ -870,7 +974,6 @@ function ThumbContents({
   }, [PageComp]);
 
   const hasTransition = Boolean(PageComp.transition ?? moduleTransition);
-  const commentCount = usePageCommentCounts()?.get(index) ?? 0;
 
   return (
     <>
@@ -883,7 +986,7 @@ function ThumbContents({
         >
           {pad2(index + 1)}
         </span>
-        {commentCount > 0 && <CommentCountBadge count={commentCount} />}
+        <PageCommentBadge index={index} />
         {(hasTransition || hasSteps) && (
           <div className="flex flex-col items-end gap-0.5">
             {hasTransition && (
@@ -998,7 +1101,8 @@ function SortableRail({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  const items = pages.map((_, i) => i + 1);
+  const pageCount = pages.length;
+  const items = useMemo(() => Array.from({ length: pageCount }, (_, i) => i + 1), [pageCount]);
 
   const overId = useRef<UniqueIdentifier | null>(null);
 

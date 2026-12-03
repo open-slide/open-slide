@@ -1,4 +1,12 @@
-import { type MutableRefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type MutableRefObject,
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { SlidePageProvider } from '../lib/page-context';
 import type { Page } from '../lib/sdk';
 import {
@@ -672,7 +680,18 @@ function runMorphTransition(
   };
 }
 
-export function SlideTransitionLayer({
+type Layers = {
+  current: number;
+  // Identifies the mounted instance of the current page. It moves to
+  // `outgoingKey` when the page leaves, so the instance the audience was
+  // looking at animates out as-is instead of mounting a second time.
+  currentKey: number;
+  outgoing: number | null;
+  outgoingKey: number | null;
+  direction: Direction;
+};
+
+export const SlideTransitionLayer = memo(function SlideTransitionLayer({
   pages,
   index,
   total,
@@ -682,9 +701,19 @@ export function SlideTransitionLayer({
   entryDirection = 'jump',
   onStepAggregateChange,
 }: Props) {
-  const [current, setCurrent] = useState(index);
-  const [outgoing, setOutgoing] = useState<number | null>(null);
-  const [direction, setDirection] = useState<Direction>('forward');
+  const [layers, setLayers] = useState<Layers>({
+    current: index,
+    currentKey: 0,
+    outgoing: null,
+    outgoingKey: null,
+    direction: 'forward',
+  });
+  const { current, currentKey, outgoing, outgoingKey, direction } = layers;
+  const endTransition = useCallback(() => {
+    setLayers((state) =>
+      state.outgoing === null ? state : { ...state, outgoing: null, outgoingKey: null },
+    );
+  }, []);
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const outgoingLayerRef = useRef<HTMLDivElement | null>(null);
@@ -701,7 +730,7 @@ export function SlideTransitionLayer({
     const next = index;
 
     // Interrupt: cancel in-flight animations. The previously-incoming page
-    // (currentRef) becomes the new outgoing; React reuses its DOM slot.
+    // (currentRef) becomes the new outgoing and keeps its mounted instance.
     for (const a of animsRef.current) {
       try {
         a.cancel();
@@ -711,16 +740,14 @@ export function SlideTransitionLayer({
     cleanupRef.current?.();
     cleanupRef.current = null;
 
-    const transition = resolveTransition(pages, next, moduleTransition);
-    if (disabled || !transition) {
-      setCurrent(next);
-      setOutgoing(null);
-      return;
-    }
-
-    setDirection(next > prev ? 'forward' : 'backward');
-    setOutgoing(prev);
-    setCurrent(next);
+    const animated = !disabled && Boolean(resolveTransition(pages, next, moduleTransition));
+    setLayers((state) => ({
+      current: next,
+      currentKey: state.currentKey + 1,
+      outgoing: animated ? prev : null,
+      outgoingKey: animated ? state.currentKey : null,
+      direction: animated ? (next > prev ? 'forward' : 'backward') : state.direction,
+    }));
   }, [index, pages, moduleTransition, disabled]);
 
   useLayoutEffect(() => {
@@ -731,9 +758,13 @@ export function SlideTransitionLayer({
     const out = outgoingLayerRef.current;
     const inc = incomingLayerRef.current;
     if (!transition || !wrapper || !out || !inc) {
-      setOutgoing(null);
+      endTransition();
       return;
     }
+
+    // The layer was the incoming one last time and still holds that enter
+    // animation's fill; it must leave from its resting state.
+    for (const animation of out.getAnimations()) animation.cancel();
 
     wrapper.dataset.osdDir = direction;
     wrapper.style.setProperty('--osd-dir', direction === 'forward' ? '1' : '-1');
@@ -770,7 +801,7 @@ export function SlideTransitionLayer({
 
     if (anims.length === 0) {
       for (const fn of cleanups) fn();
-      setOutgoing(null);
+      endTransition();
       return;
     }
 
@@ -789,7 +820,7 @@ export function SlideTransitionLayer({
         if (cancelled) return;
         cleanup();
         animsRef.current = [];
-        setOutgoing(null);
+        endTransition();
       })
       .catch(() => {
         // AbortError fires when we cancel mid-flight on an interrupt.
@@ -798,7 +829,7 @@ export function SlideTransitionLayer({
     return () => {
       cancelled = true;
     };
-  }, [outgoing, current, direction, pages, moduleTransition]);
+  }, [outgoing, current, direction, pages, moduleTransition, endTransition]);
 
   useEffect(() => {
     return () => {
@@ -816,9 +847,9 @@ export function SlideTransitionLayer({
   const CurrentPage = pages[current];
   const OutgoingPage = outgoing !== null ? pages[outgoing] : null;
 
-  // Outgoing layer mirrors the direction we just navigated so its <Steps>
-  // re-mounts in the state the audience just saw: forward nav → outgoing was
-  // fully revealed; backward nav → outgoing was at zero reveals.
+  // The outgoing layer keeps its mounted instance, <Steps> state included. Its
+  // entry direction only matters to a <Steps> that mounts while leaving, which
+  // then mirrors the navigation: forward → fully revealed, backward → none.
   const outgoingEntryDirection: EntryDirection =
     entryDirection === 'backward' ? 'forward' : 'backward';
 
@@ -832,7 +863,7 @@ export function SlideTransitionLayer({
       style={{ background: 'var(--osd-bg)' }}
     >
       {OutgoingPage && outgoing !== null ? (
-        <div ref={outgoingLayerRef} className="absolute inset-0">
+        <div key={outgoingKey} ref={outgoingLayerRef} className="absolute inset-0">
           <SlidePageProvider index={outgoing} total={total}>
             <StepHost
               isActivePage={false}
@@ -845,7 +876,12 @@ export function SlideTransitionLayer({
         </div>
       ) : null}
       {CurrentPage ? (
-        <div ref={incomingLayerRef} data-osd-current-page={current} className="absolute inset-0">
+        <div
+          key={currentKey}
+          ref={incomingLayerRef}
+          data-osd-current-page={current}
+          className="absolute inset-0"
+        >
           <SlidePageProvider index={current} total={total}>
             <StepHost
               isActivePage
@@ -860,4 +896,4 @@ export function SlideTransitionLayer({
       ) : null}
     </div>
   );
-}
+});
