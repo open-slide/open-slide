@@ -119,6 +119,7 @@ export function Wordmark() {
         const home = { x: 0, y: 0 };
         const lean = { x: 0, y: 0 };
         let em = 1;
+        let density = target.dpr;
         let maps: ReturnType<typeof texture>[] = [];
         let light: ReturnType<typeof effect> | undefined;
         let elapsed = 0;
@@ -160,10 +161,10 @@ export function Wordmark() {
           home.x = lamp.left - box.left + lamp.width / 2;
           home.y = lamp.top - box.top + lamp.height / 2;
 
-          const dpr = Math.min(Math.max(window.devicePixelRatio || 1, DPR[0]), DPR[1]);
+          density = Math.min(Math.max(window.devicePixelRatio || 1, DPR[0]), DPR[1]);
           const size: [number, number] = [
-            Math.max(1, Math.round(box.width * dpr)),
-            Math.max(1, Math.round(box.height * dpr)),
+            Math.max(1, Math.round(box.width * density)),
+            Math.max(1, Math.round(box.height * density)),
           ];
           const fieldSize: [number, number] = [Math.ceil(size[0] / 2), Math.ceil(size[1] / 2)];
           const layout = { font, glyphs, width: box.width, height: box.height };
@@ -174,54 +175,63 @@ export function Wordmark() {
             fieldSize[1],
           );
 
-          const glyphMap = texture(device, {
-            kind: '2d',
-            size,
-            format: 'r8unorm',
-            usage: ['texture_binding', 'copy_dst'],
-            label: 'wordmark-glyphs',
-          });
-          const fieldMap = texture(device, {
-            kind: '2d',
-            size: fieldSize,
-            format: 'r16float',
-            usage: ['texture_binding', 'copy_dst'],
-            label: 'wordmark-field',
-          });
-          device.gpu.queue.writeTexture(
-            { texture: glyphMap.gpu },
-            coverage,
-            { bytesPerRow: size[0] },
-            size,
-          );
-          device.gpu.queue.writeTexture(
-            { texture: fieldMap.gpu },
-            toHalfFloats(distance, box.width / fieldSize[0]),
-            { bytesPerRow: fieldSize[0] * 2 },
-            fieldSize,
-          );
-
+          const field = toHalfFloats(distance, box.width / fieldSize[0]);
           const geometry = {
             size: [box.width, box.height],
             lamp: [home.x, home.y],
             lampExtent: [lamp.width / 2, lamp.height / 2],
             em,
           };
-          if (light) {
-            light.set({ glyphs: glyphMap, field: fieldMap, params: geometry });
-          } else {
-            light = effect(device, lightShader, {
-              label: 'wordmark-light',
-              set: {
-                glyphs: glyphMap,
-                field: fieldMap,
-                bilinear: sampler(device, { magFilter: 'linear', minFilter: 'linear' }),
-                params: { ...geometry, ...tone(), time: TIME_OFFSET, intensity: 0 },
-              },
+
+          const fresh: ReturnType<typeof texture>[] = [];
+          try {
+            const glyphMap = texture(device, {
+              kind: '2d',
+              size,
+              format: 'r8unorm',
+              usage: ['texture_binding', 'copy_dst'],
+              label: 'wordmark-glyphs',
             });
+            fresh.push(glyphMap);
+            const fieldMap = texture(device, {
+              kind: '2d',
+              size: fieldSize,
+              format: 'r16float',
+              usage: ['texture_binding', 'copy_dst'],
+              label: 'wordmark-field',
+            });
+            fresh.push(fieldMap);
+            device.gpu.queue.writeTexture(
+              { texture: glyphMap.gpu },
+              coverage,
+              { bytesPerRow: size[0] },
+              size,
+            );
+            device.gpu.queue.writeTexture(
+              { texture: fieldMap.gpu },
+              field,
+              { bytesPerRow: fieldSize[0] * 2 },
+              fieldSize,
+            );
+            if (light) {
+              light.set({ glyphs: glyphMap, field: fieldMap, params: geometry });
+            } else {
+              light = effect(device, lightShader, {
+                label: 'wordmark-light',
+                set: {
+                  glyphs: glyphMap,
+                  field: fieldMap,
+                  bilinear: sampler(device, { magFilter: 'linear', minFilter: 'linear' }),
+                  params: { ...geometry, ...tone(), time: TIME_OFFSET, intensity: 0 },
+                },
+              });
+            }
+          } catch (error) {
+            for (const map of fresh) map.destroy();
+            throw error;
           }
           for (const map of maps) map.destroy();
-          maps = [glyphMap, fieldMap];
+          maps = fresh;
         };
 
         const paint = (f: Frame) => {
@@ -283,13 +293,26 @@ export function Wordmark() {
           stop();
           delete stage.dataset.lit;
           clearTimeout(settle);
-          settle = window.setTimeout(kindle, RESIZE_SETTLE_MS);
+          settle = window.setTimeout(() => {
+            try {
+              kindle();
+            } catch {
+              // The plain text is already back; the next resize tries again.
+              delete stage.dataset.lit;
+            }
+          }, RESIZE_SETTLE_MS);
         };
 
         retint = () => {
           light?.set({ params: tone() });
           if (!loop && stage.dataset.lit === 'true') still();
         };
+
+        // Moving to a screen of another density keeps the CSS width, so only the surface
+        // notices. It reports from inside a frame, hence the deferral.
+        target.onResize(({ dpr }) => {
+          if (Math.abs(dpr - density) > 0.01) queueMicrotask(() => dim?.());
+        });
 
         kindle();
       } catch {
