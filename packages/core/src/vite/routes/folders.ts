@@ -77,7 +77,7 @@ export function registerFolderRoutes(server: ViteDevServer, ctx: ApiContext): vo
           return json(res, 400, { error: 'invalid folderId' });
         }
 
-        return withFileLock(ctx.manifestPath, async () => {
+        return await withFileLock(ctx.manifestPath, async () => {
           const manifest = await readManifest(ctx.manifestPath);
           if (folderId && !manifest.folders.some((f) => f.id === folderId)) {
             return json(res, 404, { error: 'folder not found' });
@@ -98,7 +98,7 @@ export function registerFolderRoutes(server: ViteDevServer, ctx: ApiContext): vo
           return json(res, requestCheck.status, { error: requestCheck.error });
         }
         const body = (await readBody(req)) as ReorderFoldersBody;
-        return withFileLock(ctx.manifestPath, async () => {
+        return await withFileLock(ctx.manifestPath, async () => {
           const manifest = await readManifest(ctx.manifestPath);
           const ids = validateReorder(body.ids, manifest.folders);
           if (!ids) return json(res, 400, { error: 'invalid ids' });
@@ -120,7 +120,7 @@ export function registerFolderRoutes(server: ViteDevServer, ctx: ApiContext): vo
             return json(res, requestCheck.status, { error: requestCheck.error });
           }
           const body = (await readBody(req)) as PatchFolderBody;
-          return withFileLock(ctx.manifestPath, async () => {
+          return await withFileLock(ctx.manifestPath, async () => {
             const manifest = await readManifest(ctx.manifestPath);
             const folder = manifest.folders.find((f) => f.id === id);
             if (!folder) return json(res, 404, { error: 'folder not found' });
@@ -145,7 +145,7 @@ export function registerFolderRoutes(server: ViteDevServer, ctx: ApiContext): vo
           if (!requestCheck.ok) {
             return json(res, requestCheck.status, { error: requestCheck.error });
           }
-          return withFileLock(ctx.manifestPath, async () => {
+          return await withFileLock(ctx.manifestPath, async () => {
             const manifest = await readManifest(ctx.manifestPath);
             const before = manifest.folders.length;
             manifest.folders = manifest.folders.filter((f) => f.id !== id);

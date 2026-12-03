@@ -62,6 +62,13 @@ export function useMarqueeSelect(options: Options): MarqueeRect | null {
       let started = false;
       let frame = 0;
 
+      // Every selection this gesture emits contains `base`, so a base id missing from the
+      // current selection was removed elsewhere (a finished bulk action, search) and must stay out.
+      const pruneBase = () => {
+        const current = optionsRef.current.getSelection();
+        for (const id of base) if (!current.has(id)) base.delete(id);
+      };
+
       const update = () => {
         const box = surface.getBoundingClientRect();
         const curX = pointerX - box.left + surface.scrollLeft;
@@ -86,6 +93,7 @@ export function useMarqueeSelect(options: Options): MarqueeRect | null {
         });
 
         const { getItemId, getSelection, onSelect } = optionsRef.current;
+        pruneBase();
         const next = new Set(base);
         for (const el of surface.querySelectorAll(itemSelector)) {
           const id = getItemId(el);
@@ -118,6 +126,7 @@ export function useMarqueeSelect(options: Options): MarqueeRect | null {
       const onKey = (e: KeyboardEvent) => {
         if (e.key !== 'Escape') return;
         e.stopPropagation();
+        pruneBase();
         optionsRef.current.onSelect(base);
         teardown();
       };
