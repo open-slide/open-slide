@@ -162,12 +162,11 @@ function declarationEnd(ast: t.File, name: string): number | null {
 // declaration. An imported page has neither, so they go above the default export.
 function insertOwnNotesSplice(ast: t.File, page: PageRef, literal: string): Splice {
   const assignment = `${page.name}.notes = ${literal};`;
-  const lastStatic = Math.max(-1, ...page.statics.map((statement) => statement.end ?? -1));
-  const declared = declarationEnd(ast, page.name) ?? -1;
-  const at = Math.max(lastStatic, declared);
-  if (at >= 0) {
-    return { from: at, to: at, text: `${at === lastStatic ? '\n' : '\n\n'}${assignment}` };
-  }
+  const at = Math.max(
+    declarationEnd(ast, page.name) ?? -1,
+    ...page.statics.map((statement) => statement.end ?? -1),
+  );
+  if (at >= 0) return { from: at, to: at, text: `\n${assignment}` };
   const exported = ast.program.body.find((statement) => t.isExportDefaultDeclaration(statement));
   const before = exported?.start ?? 0;
   return { from: before, to: before, text: `${assignment}\n\n` };

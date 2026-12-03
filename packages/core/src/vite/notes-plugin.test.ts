@@ -51,9 +51,9 @@ describe('applyNotesEdit / page notes', () => {
 
   it('assigns the notes under the page declaration', () => {
     expect(edit(deck, 0, 'hello')).toContain(
-      'const Cover: Page = () => <div />;\n\nCover.notes = "hello";\n\nfunction Body() {',
+      'const Cover: Page = () => <div />;\nCover.notes = "hello";\n\nfunction Body() {',
     );
-    expect(edit(deck, 1, 'a\nb')).toContain('}\n\nBody.notes = `a\nb`;\n\nexport default');
+    expect(edit(deck, 1, 'a\nb')).toContain('}\nBody.notes = `a\nb`;\n\nexport default');
   });
 
   it('joins the static assignments the page already has', () => {
