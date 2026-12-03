@@ -95,8 +95,11 @@ type PageRef = {
 
 function findPageRef(ast: t.File, index: number): PageRef | null {
   const elements = defaultExportArray(ast)?.elements;
-  const entry = elements?.[index];
-  if (!elements || !t.isIdentifier(entry)) return null;
+  // A spread puts an unknown number of pages ahead of the entries after it,
+  // so an entry's position no longer tells which page it is.
+  if (!elements || elements.some((el) => t.isSpreadElement(el))) return null;
+  const entry = elements[index];
+  if (!t.isIdentifier(entry)) return null;
   const { name } = entry;
   return {
     name,
@@ -127,6 +130,20 @@ function removeStatementSplice(source: string, statement: t.Statement): Splice {
   if (source[to] === '\n') to++;
   if (source.slice(0, from).endsWith('\n\n') && source[to] === '\n') to++;
   return { from, to, text: '' };
+}
+
+// Every `Name.notes = …` goes, or an earlier one would become the page's notes.
+function clearOwnNotes(source: string, index: number): ApplyNotesEditResult {
+  let current = source;
+  for (;;) {
+    const ast = parseSource(current);
+    const page = ast && findPageRef(ast, index);
+    const own = page && findOwnNotes(page);
+    if (!own) return { ok: true, source: current };
+    const edited = applySplices(current, [removeStatementSplice(current, own.statement)]);
+    if (!edited.ok) return edited;
+    current = edited.source;
+  }
 }
 
 function declarationEnd(ast: t.File, name: string): number | null {
@@ -193,9 +210,10 @@ export function applyNotesEdit(source: string, index: number, text: string): App
   const own = page && findOwnNotes(page);
 
   if (own) {
-    const edited = applySplices(source, [
-      text === '' ? removeStatementSplice(source, own.statement) : spliceRange(own.value, literal),
-    ]);
+    const edited =
+      text === ''
+        ? clearOwnNotes(source, index)
+        : applySplices(source, [spliceRange(own.value, literal)]);
     // The page's own notes win at runtime, so an entry left in the array
     // would resurface once they are cleared.
     return edited.ok && found ? clearNotesArraySlot(edited.source, index) : edited;

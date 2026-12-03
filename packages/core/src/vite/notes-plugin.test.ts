@@ -86,6 +86,23 @@ describe('applyNotesEdit / page notes', () => {
     expect(edit(deck, 0, '')).toBe(deck);
   });
 
+  it('removes every assignment so an earlier one cannot resurface', () => {
+    const source = deck.replace(
+      'export default',
+      "Cover.notes = 'first';\nCover.notes = 'second';\n\nexport default",
+    );
+    expect(edit(source, 0, '')).toBe(deck);
+  });
+
+  it('falls back to the array when a spread hides which page an entry is', () => {
+    const source = 'const End = () => null;\n\nexport default [...intro, End];\n';
+    const next = edit(source, 1, 'second intro page');
+    expect(next).not.toContain('End.notes');
+    expect(next).toContain(
+      'export const notes: (string | undefined)[] = [\n  undefined,\n  "second intro page",\n];',
+    );
+  });
+
   it('keeps writing the deprecated array in a deck that has one', () => {
     const source = `${deck}\nexport const notes = ["cover"];\n`;
     const next = edit(source, 1, 'body');
