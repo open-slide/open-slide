@@ -1058,6 +1058,10 @@ const Cover: Page = () => {
     </Screen>
   );
 };
+Cover.notes = `Let the title screen sit for a beat while the cursor blinks.
+"Hi, we're Mossbyte. Four people, one game, three years."
+"Lanternfall came out in April. This is the honest version of how it went, including the parts we'd rather not put on a slide."
+Point at the hi-score: "That number is our wishlist count on launch day. Remember it."`;
 
 const InfoSlot = ({
   x,
@@ -1129,6 +1133,10 @@ const Pitch: Page = () => {
     </Screen>
   );
 };
+Pitch.notes = `"Here's the pitch we gave everyone, from the jam judges to the grant panel."
+Read the dialogue line out loud, slowly, as Wick.
+Then the four boxes quickly: "Roguelite. Steam and Switch. Seventeen ninety-nine. A run is about twenty-five minutes."
+"That one sentence did more work for us than any trailer."`;
 
 const OilRow = ({
   y,
@@ -1221,6 +1229,10 @@ const Hook: Page = () => (
     />
   </Screen>
 );
+Hook.notes = `"The whole game is built on one number: lantern oil."
+Walk the three rows: "It's your health. It's how far you can see. And it's what you pay for upgrades."
+"So every shop visit is a real decision. Buy the better sword and walk home in the dark."
+Point at the bars: "Same number, three jobs. Players feel it in the first minute."`;
 
 const PartyCard = ({
   x,
@@ -1379,6 +1391,10 @@ const Party: Page = () => (
     />
   </Screen>
 );
+Party.notes = `"This is the whole studio."
+One line per person: Priya on design and direction, Tom on engine and tools, Ade on art, Hanna on music and sound.
+Then the joke, deadpan: "Notice what's missing. No producer. No marketer."
+"That's foreshadowing."`;
 
 const NODE_X = [216, 424, 632, 840, 1048, 1256, 1464, 1672];
 const NODE_Y = [488, 712, 488, 712, 488, 712, 488, 712];
@@ -1574,6 +1590,10 @@ const RoadMap: Page = () => {
     </Screen>
   );
 };
+RoadMap.notes = `"Thirty-seven months, start to launch."
+Walk the path left to right, one breath per node.
+Slow down at 2-2: "Next Fest was the moment the game became real. Forty-one thousand wishlists in a week."
+Then 2-3, the red one: "And seven months later we delayed. It was the right call, and it still hurt."`;
 
 const Toast = ({
   bad = false,
@@ -1689,6 +1709,10 @@ const Right: Page = () => (
     </div>
   </Screen>
 );
+Right.notes = `"Three things we'd do exactly the same."
+Click through them. On the jam: "We found the hook in two days and never had to go looking for it again."
+On the GIF: "A shrinking circle of light is readable with the sound off, on a phone, in two seconds."
+On the demo: "We stopped it at the first boss on purpose. People wishlisted to see what came next."`;
 
 const Wrong: Page = () => (
   <Screen>
@@ -1729,6 +1753,10 @@ const Wrong: Page = () => (
     </div>
   </Screen>
 );
+Wrong.notes = `"And three we wouldn't."
+Biome hoarding: "Ade built six gorgeous biomes. We shipped four. That's fourteen weeks of work in a folder."
+Marketing: "For twenty-six months, marketing was whoever had time. Nobody had time."
+Switch: "We ported after content lock. It cost us five months and a failed cert."`;
 
 const stepPath = (vals: number[], w: number, y: (v: number) => number, x0 = 0) => {
   let d = `M ${x0} ${y(vals[0])}`;
@@ -1864,6 +1892,10 @@ const Scope: Page = () => {
     </Screen>
   );
 };
+Scope.notes = `"This is what scope creep looks like when you actually chart it."
+Trace the line: "We planned a hundred and twenty pieces of content. The grant landed and we added two biomes."
+"At the peak we were at three hundred and eighty, three times the plan."
+"We cut back to two forty-eight. Still double. And launch moved from October 2024 to April 2026."`;
 
 const WISH = [
   2.1, 3.4, 4.6, 5.9, 8.7, 9.8, 11.0, 12.6, 53.8, 57.9, 60.5, 62.4, 66.0, 68.1, 70.4, 72.0, 74.3,
@@ -1948,6 +1980,10 @@ const Wishlists: Page = () => {
     </Screen>
   );
 };
+Wishlists.notes = `"Wishlists are the only number that predicted anything for us."
+Point at the cliff: "Next Fest. Everything before it is noise."
+Then the launch line: "A hundred and forty-two thousand wishlists on launch day. Fifteen percent bought in week one."
+"Six months later, a hundred and four thousand units. Roughly three sales for every four wishlists."`;
 
 const DayBar = ({
   d,
@@ -2042,6 +2078,10 @@ const LaunchWeek: Page = () => (
     <StatBox x={1488} w={312} y={720} label="Peak players" value="4,812" color={C.cyan} />
   </Screen>
 );
+LaunchWeek.notes = `"Launch week, day by day."
+"Day one: six thousand nine hundred and forty. Then the usual decay curve."
+Point at day nine: "Then one streamer picked it up on a Tuesday night. Forty-one thousand viewers, and a second day one."
+"We didn't plan that. We just answered the email fast."`;
 
 const Review = ({
   x,
@@ -2146,6 +2186,10 @@ const Reviews: Page = () => {
     </Screen>
   );
 };
+Reviews.notes = `"Ninety-three percent positive across four thousand reviews."
+Read the first two quotes aloud.
+Then the third: "And grumbleberry is right. Act three is where the cut biomes should have been. We reskinned to fill the gap."
+"Read your negative reviews. They're the cheapest design feedback you'll ever get."`;
 
 const LOOT: [number, string][] = [
   [30, C.red],
@@ -2277,6 +2321,10 @@ const Revenue: Page = () => (
     </PixelBox>
   </Screen>
 );
+Revenue.notes = `"Everyone asks about money, so here it is."
+"One point four seven million gross. Thirty percent to the platforms, before anything else."
+Point at the gold: "Thirty-eight percent is back-pay for the four of us."
+Land the last line: "That works out to about forty-six thousand a year each, for three years. Indie is viable. It is not glamorous."`;
 
 const Lesson = ({ n, text }: { n: string; text: string }) => (
   <div
@@ -2350,6 +2398,10 @@ const Lessons: Page = () => {
     </Screen>
   );
 };
+Lessons.notes = `"If you take one page home, take this one."
+Click through the five, one sentence of story each.
+On number four: "If a platform isn't in your build by content lock, it's not a launch platform."
+On number five: "Launch isn't the end. Patches, ports, and support ate our first six months after release."`;
 
 const NextCard = ({
   x,
@@ -2474,6 +2526,10 @@ const Next: Page = () => (
     </NextCard>
   </Screen>
 );
+Next.notes = `"So what's next."
+"Embers is a free update in December. One of the cut biomes is coming back, which feels like justice."
+"Console ports are signed, with a partner, from day one this time."
+"And game two is locked. It'll start the way this one did: forty-eight hours and one idea."`;
 
 const Close: Page = () => {
   const m = useMotion();
@@ -2573,74 +2629,15 @@ const Close: Page = () => {
     </Screen>
   );
 };
+Close.notes = `"That's our postmortem. Thanks for listening."
+"Lanternfall is out now on Steam and Switch."
+Point at the handles. "Come find us after, and yes, we'll talk numbers."
+Open for questions.`;
 
 export const meta: SlideMeta = {
   title: 'Lanternfall: A Postmortem',
   createdAt: '2026-10-12T12:19:16.161Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `Let the title screen sit for a beat while the cursor blinks.
-"Hi, we're Mossbyte. Four people, one game, three years."
-"Lanternfall came out in April. This is the honest version of how it went, including the parts we'd rather not put on a slide."
-Point at the hi-score: "That number is our wishlist count on launch day. Remember it."`,
-  `"Here's the pitch we gave everyone, from the jam judges to the grant panel."
-Read the dialogue line out loud, slowly, as Wick.
-Then the four boxes quickly: "Roguelite. Steam and Switch. Seventeen ninety-nine. A run is about twenty-five minutes."
-"That one sentence did more work for us than any trailer."`,
-  `"The whole game is built on one number: lantern oil."
-Walk the three rows: "It's your health. It's how far you can see. And it's what you pay for upgrades."
-"So every shop visit is a real decision. Buy the better sword and walk home in the dark."
-Point at the bars: "Same number, three jobs. Players feel it in the first minute."`,
-  `"This is the whole studio."
-One line per person: Priya on design and direction, Tom on engine and tools, Ade on art, Hanna on music and sound.
-Then the joke, deadpan: "Notice what's missing. No producer. No marketer."
-"That's foreshadowing."`,
-  `"Thirty-seven months, start to launch."
-Walk the path left to right, one breath per node.
-Slow down at 2-2: "Next Fest was the moment the game became real. Forty-one thousand wishlists in a week."
-Then 2-3, the red one: "And seven months later we delayed. It was the right call, and it still hurt."`,
-  `"Three things we'd do exactly the same."
-Click through them. On the jam: "We found the hook in two days and never had to go looking for it again."
-On the GIF: "A shrinking circle of light is readable with the sound off, on a phone, in two seconds."
-On the demo: "We stopped it at the first boss on purpose. People wishlisted to see what came next."`,
-  `"And three we wouldn't."
-Biome hoarding: "Ade built six gorgeous biomes. We shipped four. That's fourteen weeks of work in a folder."
-Marketing: "For twenty-six months, marketing was whoever had time. Nobody had time."
-Switch: "We ported after content lock. It cost us five months and a failed cert."`,
-  `"This is what scope creep looks like when you actually chart it."
-Trace the line: "We planned a hundred and twenty pieces of content. The grant landed and we added two biomes."
-"At the peak we were at three hundred and eighty, three times the plan."
-"We cut back to two forty-eight. Still double. And launch moved from October 2024 to April 2026."`,
-  `"Wishlists are the only number that predicted anything for us."
-Point at the cliff: "Next Fest. Everything before it is noise."
-Then the launch line: "A hundred and forty-two thousand wishlists on launch day. Fifteen percent bought in week one."
-"Six months later, a hundred and four thousand units. Roughly three sales for every four wishlists."`,
-  `"Launch week, day by day."
-"Day one: six thousand nine hundred and forty. Then the usual decay curve."
-Point at day nine: "Then one streamer picked it up on a Tuesday night. Forty-one thousand viewers, and a second day one."
-"We didn't plan that. We just answered the email fast."`,
-  `"Ninety-three percent positive across four thousand reviews."
-Read the first two quotes aloud.
-Then the third: "And grumbleberry is right. Act three is where the cut biomes should have been. We reskinned to fill the gap."
-"Read your negative reviews. They're the cheapest design feedback you'll ever get."`,
-  `"Everyone asks about money, so here it is."
-"One point four seven million gross. Thirty percent to the platforms, before anything else."
-Point at the gold: "Thirty-eight percent is back-pay for the four of us."
-Land the last line: "That works out to about forty-six thousand a year each, for three years. Indie is viable. It is not glamorous."`,
-  `"If you take one page home, take this one."
-Click through the five, one sentence of story each.
-On number four: "If a platform isn't in your build by content lock, it's not a launch platform."
-On number five: "Launch isn't the end. Patches, ports, and support ate our first six months after release."`,
-  `"So what's next."
-"Embers is a free update in December. One of the cut biomes is coming back, which feels like justice."
-"Console ports are signed, with a partner, from day one this time."
-"And game two is locked. It'll start the way this one did: forty-eight hours and one idea."`,
-  `"That's our postmortem. Thanks for listening."
-"Lanternfall is out now on Steam and Switch."
-Point at the handles. "Come find us after, and yes, we'll talk numbers."
-Open for questions.`,
-];
 
 export default [
   Cover,

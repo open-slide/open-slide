@@ -780,6 +780,9 @@ const Cover: Page = () => (
     </Burst>
   </Stage>
 );
+Cover.notes = `Hi everyone. I'm going to spend twelve minutes on one number: two point eight seconds.
+That's how long it now takes Stackyard to boot a full preview environment on your laptop, cold.
+Stackyard CLI 2.0 is out today — you can install it before I finish talking.`;
 
 const Seg = ({
   w,
@@ -894,6 +897,9 @@ const Problem: Page = () => (
     </Win>
   </Stage>
 );
+Problem.notes = `Let's start with where we were. On a real six-service app, our own 1.9 took four minutes and twelve seconds to cold boot.
+Walk the bar left to right: ninety-six seconds pulling images, seventy-one installing deps, almost a minute seeding the database, and the rest on DNS and certificates.
+None of that is your code. It's all ceremony.`;
 
 const EqBox = ({
   x,
@@ -984,6 +990,9 @@ const TheMath: Page = () => (
     </Box>
   </Stage>
 );
+TheMath.notes = `Here's why that matters. Our opted-in teams cold-boot about fourteen times a day per developer — new branches, broken states, reviewing someone's PR.
+Fourteen times four-twelve is fifty-nine minutes. An hour a day.
+Pause here. Then: for a forty-person team, that's thirty-nine hours a day of people watching spinners.`;
 
 const IconSnap = () => (
   <svg width="110" height="110" viewBox="0 0 110 110" aria-hidden>
@@ -1156,6 +1165,11 @@ const WhatsNew: Page = () => (
     </FeatureCard>
   </Stage>
 );
+WhatsNew.notes = `So 2.0 makes four moves. Quick tour, one breath each.
+Snapshot boot: we fork a warm environment instead of building one.
+Lazy services: nothing runs until something calls it.
+Shared cache: layers dedupe across every repo on your machine.
+Share links: your local env, on a public URL, in one command.`;
 
 const COL_OLD = 540;
 const COL_ARROW = 840;
@@ -1290,6 +1304,10 @@ const BeforeAfter: Page = () => (
     </Steps>
   </Stage>
 );
+BeforeAfter.notes = `Same repo, same laptop — before and after. Click through each row.
+Cold boot: four-twelve to two-point-eight. Warm restart: under a second.
+Reseeding the database used to be a coffee break; it's now one point four seconds.
+Switching branches is the one people feel most — two minutes down to three and a half seconds.`;
 
 const Elbow = ({ d, hx, hy, delay }: { d: string; hx: number; hy: number; delay: number }) => {
   const live = useIsActivePage();
@@ -1484,6 +1502,9 @@ const UnderTheHood: Page = () => (
     </p>
   </Stage>
 );
+UnderTheHood.notes = `How is this possible? Build once, fork forever.
+Your yard.toml points at the compose file you already have. CI builds a snapshot — base images, deps, seed data — once a night and on every merge. Forty-one seconds, but you never wait for it.
+Your laptop just forks that snapshot copy-on-write. Each fork only owns the bytes it changes, which is why ten environments cost about as much disk as one.`;
 
 const Callout = ({
   y,
@@ -1613,6 +1634,9 @@ const WalkUp: Page = () => (
     </Steps>
   </Stage>
 );
+WalkUp.notes = `Let me show you what it feels like. One command: yard up.
+It reads your config, forks the snapshot, and services come up in parallel. Notice redis says "asleep" — it hasn't been called yet, so it isn't running.
+Click: it reads your existing compose file. Click: idle services cost nothing. Click: every env gets a real hostname with TLS, so cookies and OAuth redirects just work.`;
 
 const Lock = () => (
   <svg width="22" height="26" viewBox="0 0 22 26" aria-hidden>
@@ -1811,6 +1835,9 @@ const WalkShare: Page = () => (
     </Sticker>
   </Stage>
 );
+WalkShare.notes = `Second command: yard share.
+You get a public HTTPS URL that tunnels straight to the env on your laptop. Thirty-one milliseconds median from our EU edge.
+No deploy, no CI run. Your designer opens the link, clicks around, and tells you to ship it — which is exactly what Priya did on this PR.`;
 
 const PluginTile = ({
   x,
@@ -2002,6 +2029,9 @@ const Plugins: Page = () => (
     </Sticker>
   </Stage>
 );
+Plugins.notes = `None of this works if you have to hand-wire every service, so 2.0 ships with a hundred and forty plugins.
+yard add kafka gives you the broker, the ports, the health check and the env vars.
+Postgres and redis are the big ones, but the mocks are the sleeper hits — s3-local and the new oauth-mock save people from real cloud credentials in dev.`;
 
 const PX_PER_S = 2.95;
 const CHART_X = 600;
@@ -2193,6 +2223,9 @@ const Benchmark: Page = () => (
     </Burst>
   </Stage>
 );
+Benchmark.notes = `Now the head-to-head. Same app, same machine, cache cold, median of fifty runs.
+Hosted PR previews average six minutes forty. Raw containers, nearly five minutes. Our own 1.9, four-twelve.
+And 2.0 is that sliver at the bottom. I had to put a sticker on it because the bar is barely visible.`;
 
 const Feature = ({ children }: { children: ReactNode }) => (
   <div style={{ display: 'flex', alignItems: 'center', gap: 14, height: 44 }}>
@@ -2339,6 +2372,9 @@ const Pricing: Page = () => (
     </Sticker>
   </Stage>
 );
+Pricing.notes = `Pricing stays simple. Hobby is free forever — everything local, every plugin.
+Team is eighteen dollars a seat and adds the shared snapshot cache, which is where the two-second boots really pay off across a team, plus SSO and audit log.
+Enterprise is for people who need a private plugin registry or want to run the share relay themselves.`;
 
 const RoadCard = ({
   x,
@@ -2510,6 +2546,10 @@ const Roadmap: Page = () => (
     </Steps>
   </Stage>
 );
+Roadmap.notes = `What's next. Click through.
+Native Windows goes to beta on November eighteenth — no WSL.
+Then multi-repo stacks in Q1, GPU previews in Q2, and in Q3 we're exploring snapshot sync — pulling a teammate's exact environment, data and all.
+Tell us at the booth which of these you want first.`;
 
 const MiniBar = ({ x, h, delay }: { x: number; h: number; delay: number }) => {
   const live = useIsActivePage();
@@ -2643,6 +2683,9 @@ const Community: Page = () => (
     </Sticker>
   </Stage>
 );
+Community.notes = `And none of this happens alone. Forty-eight thousand stars, nearly two thousand contributors in sixty-one countries.
+The number I care about most is the blue one: two point one million environments booted last week — and that chart is the last twelve weeks of beta.
+Thank you, genuinely.`;
 
 const InstallRow = ({
   y,
@@ -2750,6 +2793,8 @@ const Install: Page = () => (
     </p>
   </Stage>
 );
+Install.notes = `Getting it is one line. brew, curl, or npm.
+Then yard init and yard up. If you're on 1.x, yard migrate converts your config in place — you don't lose anything.`;
 
 const LinkBox = ({
   x,
@@ -2838,57 +2883,9 @@ const Close: Page = () => (
     <LinkBox x={1280} fill={PINK} label="find us" value="Booth B12 · stickers" delay={460} />
   </Stage>
 );
-
-export const notes: (string | undefined)[] = [
-  `Hi everyone. I'm going to spend twelve minutes on one number: two point eight seconds.
-That's how long it now takes Stackyard to boot a full preview environment on your laptop, cold.
-Stackyard CLI 2.0 is out today — you can install it before I finish talking.`,
-  `Let's start with where we were. On a real six-service app, our own 1.9 took four minutes and twelve seconds to cold boot.
-Walk the bar left to right: ninety-six seconds pulling images, seventy-one installing deps, almost a minute seeding the database, and the rest on DNS and certificates.
-None of that is your code. It's all ceremony.`,
-  `Here's why that matters. Our opted-in teams cold-boot about fourteen times a day per developer — new branches, broken states, reviewing someone's PR.
-Fourteen times four-twelve is fifty-nine minutes. An hour a day.
-Pause here. Then: for a forty-person team, that's thirty-nine hours a day of people watching spinners.`,
-  `So 2.0 makes four moves. Quick tour, one breath each.
-Snapshot boot: we fork a warm environment instead of building one.
-Lazy services: nothing runs until something calls it.
-Shared cache: layers dedupe across every repo on your machine.
-Share links: your local env, on a public URL, in one command.`,
-  `Same repo, same laptop — before and after. Click through each row.
-Cold boot: four-twelve to two-point-eight. Warm restart: under a second.
-Reseeding the database used to be a coffee break; it's now one point four seconds.
-Switching branches is the one people feel most — two minutes down to three and a half seconds.`,
-  `How is this possible? Build once, fork forever.
-Your yard.toml points at the compose file you already have. CI builds a snapshot — base images, deps, seed data — once a night and on every merge. Forty-one seconds, but you never wait for it.
-Your laptop just forks that snapshot copy-on-write. Each fork only owns the bytes it changes, which is why ten environments cost about as much disk as one.`,
-  `Let me show you what it feels like. One command: yard up.
-It reads your config, forks the snapshot, and services come up in parallel. Notice redis says "asleep" — it hasn't been called yet, so it isn't running.
-Click: it reads your existing compose file. Click: idle services cost nothing. Click: every env gets a real hostname with TLS, so cookies and OAuth redirects just work.`,
-  `Second command: yard share.
-You get a public HTTPS URL that tunnels straight to the env on your laptop. Thirty-one milliseconds median from our EU edge.
-No deploy, no CI run. Your designer opens the link, clicks around, and tells you to ship it — which is exactly what Priya did on this PR.`,
-  `None of this works if you have to hand-wire every service, so 2.0 ships with a hundred and forty plugins.
-yard add kafka gives you the broker, the ports, the health check and the env vars.
-Postgres and redis are the big ones, but the mocks are the sleeper hits — s3-local and the new oauth-mock save people from real cloud credentials in dev.`,
-  `Now the head-to-head. Same app, same machine, cache cold, median of fifty runs.
-Hosted PR previews average six minutes forty. Raw containers, nearly five minutes. Our own 1.9, four-twelve.
-And 2.0 is that sliver at the bottom. I had to put a sticker on it because the bar is barely visible.`,
-  `Pricing stays simple. Hobby is free forever — everything local, every plugin.
-Team is eighteen dollars a seat and adds the shared snapshot cache, which is where the two-second boots really pay off across a team, plus SSO and audit log.
-Enterprise is for people who need a private plugin registry or want to run the share relay themselves.`,
-  `What's next. Click through.
-Native Windows goes to beta on November eighteenth — no WSL.
-Then multi-repo stacks in Q1, GPU previews in Q2, and in Q3 we're exploring snapshot sync — pulling a teammate's exact environment, data and all.
-Tell us at the booth which of these you want first.`,
-  `And none of this happens alone. Forty-eight thousand stars, nearly two thousand contributors in sixty-one countries.
-The number I care about most is the blue one: two point one million environments booted last week — and that chart is the last twelve weeks of beta.
-Thank you, genuinely.`,
-  `Getting it is one line. brew, curl, or npm.
-Then yard init and yard up. If you're on 1.x, yard migrate converts your config in place — you don't lose anything.`,
-  `That's it. Two words: yard up.
+Close.notes = `That's it. Two words: yard up.
 Docs are at stackyard.dev slash two, the source is on GitHub, and we're at booth B12 with stickers until they run out.
-Stop waiting. Start shipping. Thank you.`,
-];
+Stop waiting. Start shipping. Thank you.`;
 
 export const meta: SlideMeta = {
   title: 'Stackyard CLI 2.0 — Launch',

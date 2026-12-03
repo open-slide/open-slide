@@ -556,6 +556,10 @@ const Cover: Page = () => {
     </Stage>
   );
 };
+Cover.notes = `Walk on in the dark. Let the light bar finish filling before you speak.
+"Good morning. For ten years Halden has built one thing: energy you keep at home."
+Pause. "Today we're showing you the most important thing we've made."
+Click.`;
 
 const TARIFF = [
   1.0, 1.0, 1.0, 1.0, 1.0, 1.05, 1.3, 1.7, 1.8, 1.6, 1.4, 1.3, 1.25, 1.25, 1.3, 1.5, 2.1, 2.9, 3.0,
@@ -766,6 +770,10 @@ const Problem: Page = () => {
     </Stage>
   );
 };
+Problem.notes = `"Here's the problem with the grid. This is what a day of electricity costs."
+Trace the line with your hand: flat and cheap overnight, a bump in the morning, then the peak.
+"Between five and nine in the evening, the same kilowatt-hour costs three times as much. That's exactly when you get home, cook, and turn everything on."
+Beat. "Electricity is cheapest when you don't need it." Click.`;
 
 const Reveal: Page = () => (
   <Stage>
@@ -808,6 +816,10 @@ const Reveal: Page = () => (
     </div>
   </Stage>
 );
+Reveal.notes = `Say nothing for two seconds. Let the room see it.
+"Meet Core."
+"Fourteen point two kilowatt-hours. Ten kilowatts continuous. And it's fourteen centimetres deep."
+Click on the word "deep".`;
 
 const RevealSpec = ({
   value,
@@ -1148,6 +1160,10 @@ const Thin: Page = () => {
     </Stage>
   );
 };
+Thin.notes = `The product glides left into the drawing. Wait for it to land.
+"Fourteen centimetres. H1 was twenty and a half. That's a third thinner."
+Point to the dashed outline. "That ghost is the battery you might already own. Core gives you thirty-eight percent more energy in less space."
+"It fits in a hallway. It fits beside the car." Click.`;
 
 const HOME_LOAD = [
   0.5, 0.42, 0.38, 0.36, 0.38, 0.5, 0.9, 1.4, 1.2, 0.85, 0.75, 0.85, 0.95, 0.85, 0.75, 0.85, 1.1,
@@ -1413,6 +1429,11 @@ const Day: Page = () => {
     </Stage>
   );
 };
+Day.notes = `"Let's spend a day with Core."
+Start left: "Overnight, Core runs the house. Around seven the grid tops it up for an hour or so. That grey sliver is the only grid power you buy."
+Middle: "From nine to three, the sun charges Core while it runs the house."
+Right: "Then the evening peak, when power is most expensive. Core carries the whole house through it."
+Land the number: "Ninety-four percent of the day, off the grid." Click.`;
 
 const WAVE = { x0: 0, x1: 1680, mid: 80, amp: 52, cycle: 112, gap0: 896, gap1: 1008 };
 const wavePath = (from: number, to: number) => {
@@ -1522,6 +1543,10 @@ const Switchover: Page = () => {
     </Stage>
   );
 };
+Switchover.notes = `"And when the grid goes down?"
+Pause.
+"Core takes over in under twenty milliseconds. Faster than a single cycle of the power line."
+"The lights don't flicker. The router stays up. Your video call doesn't drop." Click.`;
 
 const FlowLine = ({
   d,
@@ -2036,6 +2061,10 @@ const App: Page = () => (
     </div>
   </Stage>
 );
+App.notes = `"All of it lives in the Halden app."
+"Live energy flow, to the watt. Right now: four point two kilowatts from the roof, one point eight into the house, two point four into Core."
+Then the three features, one breath each: Storm Watch, tariff-aware scheduling, per-circuit priorities.
+"You set it once. Core makes the decisions every hour after that." Click.`;
 
 const UNIT_S = 0.34;
 const UNIT_W = 300 * UNIT_S;
@@ -2112,6 +2141,9 @@ const Modular: Page = () => (
     <UnitGroup count={4} kwh="56.8" caption="Four units" />
   </Stage>
 );
+Modular.notes = `"Core is modular."
+Move left to right across the row: "One unit, fourteen point two. Two, twenty-eight point four. Three. Four units, fifty-six point eight kilowatt-hours."
+"Start with what you need today. Add a unit when your home changes." Click.`;
 
 const CompareBar = ({
   label,
@@ -2214,6 +2246,8 @@ const Generations: Page = () => (
     </div>
   </Stage>
 );
+Generations.notes = `"For those of you with an H1 on the wall, here's what's changed."
+Read the four numbers, slowly: "Thirty-eight percent more capacity. Thirty-two percent thinner. Ninety-two percent round-trip efficiency, up from eighty-nine. And a fifteen-year warranty, up from ten." Click.`;
 
 const SpecRow = ({ label, value, note }: { label: string; value: string; note?: string }) => (
   <div
@@ -2272,6 +2306,9 @@ const Specs: Page = () => (
     </div>
   </Stage>
 );
+Specs.notes = `Don't read this page. "Here's everything, for the spec sheet people."
+Call out two lines only: "IP67, so it lives outside. And it installs in one day."
+Click.`;
 
 const Gateway = ({ x, y }: { x: number; y: number }) => (
   <div
@@ -2399,6 +2436,11 @@ const Pricing: Page = () => (
     </div>
   </Stage>
 );
+Pricing.notes = `"Three ways to bring Core home."
+Click: "Core, eight thousand nine hundred dollars."
+Click: "Core Duo, two units, sixteen thousand four hundred."
+Click: "Core with Gateway, for whole-home backup, ten thousand six hundred."
+Mention the footnote: "Incentives vary by region, and our team will walk you through yours." Click.`;
 
 const Close: Page = () => {
   const live = useIsActivePage();
@@ -2442,6 +2484,10 @@ const Close: Page = () => {
     </Stage>
   );
 };
+Close.notes = `Let the light bar fill to full.
+"Halden Core. Reservations open today."
+"Deliveries begin in December, in the United States and Australia."
+"Thank you." Hold on this page for questions.`;
 
 Cover.transition = settle;
 Reveal.transition = morphTransition;
@@ -2451,55 +2497,6 @@ export const meta: SlideMeta = {
   title: 'Halden Core — Launch keynote',
   createdAt: '2026-10-11T10:39:42.737Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `Walk on in the dark. Let the light bar finish filling before you speak.
-"Good morning. For ten years Halden has built one thing: energy you keep at home."
-Pause. "Today we're showing you the most important thing we've made."
-Click.`,
-  `"Here's the problem with the grid. This is what a day of electricity costs."
-Trace the line with your hand: flat and cheap overnight, a bump in the morning, then the peak.
-"Between five and nine in the evening, the same kilowatt-hour costs three times as much. That's exactly when you get home, cook, and turn everything on."
-Beat. "Electricity is cheapest when you don't need it." Click.`,
-  `Say nothing for two seconds. Let the room see it.
-"Meet Core."
-"Fourteen point two kilowatt-hours. Ten kilowatts continuous. And it's fourteen centimetres deep."
-Click on the word "deep".`,
-  `The product glides left into the drawing. Wait for it to land.
-"Fourteen centimetres. H1 was twenty and a half. That's a third thinner."
-Point to the dashed outline. "That ghost is the battery you might already own. Core gives you thirty-eight percent more energy in less space."
-"It fits in a hallway. It fits beside the car." Click.`,
-  `"Let's spend a day with Core."
-Start left: "Overnight, Core runs the house. Around seven the grid tops it up for an hour or so. That grey sliver is the only grid power you buy."
-Middle: "From nine to three, the sun charges Core while it runs the house."
-Right: "Then the evening peak, when power is most expensive. Core carries the whole house through it."
-Land the number: "Ninety-four percent of the day, off the grid." Click.`,
-  `"And when the grid goes down?"
-Pause.
-"Core takes over in under twenty milliseconds. Faster than a single cycle of the power line."
-"The lights don't flicker. The router stays up. Your video call doesn't drop." Click.`,
-  `"All of it lives in the Halden app."
-"Live energy flow, to the watt. Right now: four point two kilowatts from the roof, one point eight into the house, two point four into Core."
-Then the three features, one breath each: Storm Watch, tariff-aware scheduling, per-circuit priorities.
-"You set it once. Core makes the decisions every hour after that." Click.`,
-  `"Core is modular."
-Move left to right across the row: "One unit, fourteen point two. Two, twenty-eight point four. Three. Four units, fifty-six point eight kilowatt-hours."
-"Start with what you need today. Add a unit when your home changes." Click.`,
-  `"For those of you with an H1 on the wall, here's what's changed."
-Read the four numbers, slowly: "Thirty-eight percent more capacity. Thirty-two percent thinner. Ninety-two percent round-trip efficiency, up from eighty-nine. And a fifteen-year warranty, up from ten." Click.`,
-  `Don't read this page. "Here's everything, for the spec sheet people."
-Call out two lines only: "IP67, so it lives outside. And it installs in one day."
-Click.`,
-  `"Three ways to bring Core home."
-Click: "Core, eight thousand nine hundred dollars."
-Click: "Core Duo, two units, sixteen thousand four hundred."
-Click: "Core with Gateway, for whole-home backup, ten thousand six hundred."
-Mention the footnote: "Incentives vary by region, and our team will walk you through yours." Click.`,
-  `Let the light bar fill to full.
-"Halden Core. Reservations open today."
-"Deliveries begin in December, in the United States and Australia."
-"Thank you." Hold on this page for questions.`,
-];
 
 export default [
   Cover,
