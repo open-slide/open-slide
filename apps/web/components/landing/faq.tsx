@@ -1,5 +1,5 @@
 import { FaqItem } from './faq-item';
-import { Container, SectionHeading } from './frame';
+import { Container, SectionFolio } from './frame';
 
 export type QA = { q: string; a: string };
 
@@ -34,16 +34,38 @@ export function FAQ() {
   return (
     <section id="faq">
       <Container className="pb-24 sm:pb-32">
-        <SectionHeading eyebrow="FAQ" title="Questions, answered." />
+        <div data-reveal>
+          <SectionFolio index={4} label="FAQ" />
+        </div>
 
-        <dl
-          data-reveal="stagger"
-          className="mx-auto max-w-[760px] divide-y divide-[color:var(--color-rule-soft)] border-y border-[color:var(--color-rule-soft)]"
-        >
-          {faqs.map((item, idx) => (
-            <FaqItem key={item.q} item={item} index={idx} />
-          ))}
-        </dl>
+        <div className="mt-16 grid grid-cols-1 gap-x-10 gap-y-10 sm:mt-24 lg:grid-cols-12">
+          <div data-reveal="stagger" className="flex flex-col gap-5 lg:col-span-4">
+            <h2 className="display text-balance text-[36px] leading-[1.04] text-[color:var(--color-text)] sm:text-[48px] lg:text-[56px]">
+              Questions, answered.
+            </h2>
+            <p className="max-w-[30ch] text-pretty text-[15.5px] leading-[1.6] text-[color:var(--color-text-soft)]">
+              Something else on your mind?{' '}
+              <a
+                href="https://github.com/open-slide/open-slide/issues"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[color:var(--color-text)] underline decoration-[color:var(--color-rule)] underline-offset-4 transition-colors hover:decoration-[color:var(--color-dim)]"
+              >
+                Open an issue
+              </a>
+              .
+            </p>
+          </div>
+
+          <dl
+            data-reveal="stagger"
+            className="divide-y divide-[color:var(--color-rule-soft)] border-y border-[color:var(--color-rule-soft)] lg:col-span-8"
+          >
+            {faqs.map((item, idx) => (
+              <FaqItem key={item.q} item={item} index={idx} />
+            ))}
+          </dl>
+        </div>
       </Container>
     </section>
   );

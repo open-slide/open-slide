@@ -21,9 +21,15 @@ export function FaqItem({ item, index }: { item: QA; index: number }) {
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((v) => !v)}
-          className="group flex w-full items-center justify-between gap-6 py-5 text-left"
+          className="group flex w-full items-center gap-5 py-5 text-left sm:py-6"
         >
-          <span className="text-[16px] font-medium leading-[1.4] tracking-[-0.01em] text-[color:var(--color-text)] sm:text-[17px]">
+          <span
+            aria-hidden
+            className="nums w-5 shrink-0 font-[family-name:var(--font-mono)] text-[10.5px] font-medium tracking-[0.14em] text-[color:var(--color-dim)] transition-colors duration-300 group-hover:text-[color:var(--color-accent-soft)] group-aria-expanded:text-[color:var(--color-accent-soft)]"
+          >
+            {String(index + 1).padStart(2, '0')}
+          </span>
+          <span className="flex-1 text-[16px] font-medium leading-[1.4] tracking-[-0.01em] text-[color:var(--color-text)] sm:text-[17.5px]">
             {item.q}
           </span>
           <motion.span
@@ -70,7 +76,7 @@ export function FaqItem({ item, index }: { item: QA; index: number }) {
               }
               animate={{ transform: 'translateY(0px)', filter: 'blur(0px)' }}
               transition={{ duration: 0.45, ease: EASE_OUT_STRONG }}
-              className="max-w-[60ch] pb-5 text-[15px] leading-[1.65] text-[color:var(--color-text-soft)]"
+              className="max-w-[62ch] pb-6 pl-10 text-[15px] leading-[1.65] text-[color:var(--color-text-soft)]"
             >
               {item.a}
             </motion.p>

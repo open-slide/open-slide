@@ -43,7 +43,7 @@ export function Nav({
           </Link>
           <Link href="/desktop" className={`${linkClass} inline-flex items-center gap-1.5`}>
             Desktop
-            <span className="rounded-full bg-[color:var(--color-accent)]/12 px-1.5 py-px text-[10px] font-medium text-[color:var(--color-accent)]">
+            <span className="rounded-full bg-[color:var(--color-accent)]/12 px-1.5 py-px text-[10px] font-medium text-[color:var(--color-accent-soft)]">
               Soon
             </span>
           </Link>
