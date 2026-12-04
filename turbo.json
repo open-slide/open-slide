@@ -1,6 +1,7 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "agentGuidance": false,
+  "globalPassThroughEnv": ["TMPDIR"],
   "tasks": {
     "dev": {
       "cache": false,
