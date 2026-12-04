@@ -27,7 +27,7 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { hasModifier, isBackwardKey, isForwardKey, isTypingTarget } from '@/lib/keys';
 import { useDocumentTitle } from '@/lib/use-document-title';
-import { format, useLocale } from '@/lib/use-locale';
+import { format, plural, useLocale } from '@/lib/use-locale';
 import { useNow } from '@/lib/use-now';
 import { cn, formatClock, pad2 } from '@/lib/utils';
 import { NoteMarkdown } from '../components/note-markdown';
@@ -220,7 +220,8 @@ export function Presenter() {
   const stepIndex = Math.max(0, state?.stepIndex ?? 0);
   const stepCount = Math.max(0, state?.stepCount ?? 0);
 
-  const stepsRemaining = stepIndex < stepCount;
+  const buildsLeft = stepCount - stepIndex;
+  const stepsRemaining = buildsLeft > 0;
   const hasNextSlide = index < total - 1;
   const hasNext = stepsRemaining || hasNextSlide;
   const nextPageIndex = stepsRemaining ? index : Math.min(total - 1, index + 1);
@@ -325,8 +326,12 @@ export function Presenter() {
                 <div className="flex h-4 items-center justify-between gap-2">
                   <span className="eyebrow truncate">
                     {hasNext ? t.presenter.upNext : t.presenter.lastSlide}
+                    {stepsRemaining &&
+                      ` · ${format(plural(buildsLeft, t.presenter.buildsLeft), { count: buildsLeft })}`}
                   </span>
-                  {hasNext && <span className="folio">{pad2(nextPageIndex + 1)}</span>}
+                  {hasNext && !stepsRemaining && (
+                    <span className="folio">{pad2(nextPageIndex + 1)}</span>
+                  )}
                 </div>
                 <div
                   className={cn(

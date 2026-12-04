@@ -151,6 +151,7 @@ export const es: Locale = {
     upNext: 'Siguiente',
     lastSlide: 'Última diapositiva',
     endOfDeck: 'Fin de la presentación',
+    buildsLeft: { one: 'Queda 1 paso', other: 'Quedan {count} pasos' },
     speakerNotes: 'Notas del ponente',
     notesTextSmaller: 'Reducir texto de las notas',
     notesTextLarger: 'Ampliar texto de las notas',

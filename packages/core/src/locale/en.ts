@@ -150,6 +150,7 @@ export const en: Locale = {
     upNext: 'Up next',
     lastSlide: 'Last slide',
     endOfDeck: 'End of deck',
+    buildsLeft: { one: '1 build left', other: '{count} builds left' },
     speakerNotes: 'Speaker notes',
     notesTextSmaller: 'Make notes text smaller',
     notesTextLarger: 'Make notes text larger',

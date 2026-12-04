@@ -149,6 +149,7 @@ export const zhTW: Locale = {
     upNext: '下一張',
     lastSlide: '最後一張',
     endOfDeck: '簡報結束',
+    buildsLeft: { one: '還剩 1 步', other: '還剩 {count} 步' },
     speakerNotes: '演講備忘',
     notesTextSmaller: '縮小備忘文字',
     notesTextLarger: '放大備忘文字',

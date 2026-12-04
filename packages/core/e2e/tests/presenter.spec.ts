@@ -47,6 +47,26 @@ test.describe('presenter view', () => {
     await expect(counter(popup)).toHaveAttribute('placeholder', '01');
   });
 
+  test('up next counts the builds left on the current slide', async ({ page, context }) => {
+    await openSlide(page, 'steps');
+    await enterPlayMode(page);
+
+    const popupPromise = context.waitForEvent('page');
+    await page.keyboard.press('p');
+    const popup = await popupPromise;
+    await expect(counter(popup)).toHaveAttribute('placeholder', '01', { timeout: 30_000 });
+    const upNext = popup.locator('.presenter-next .eyebrow');
+    await expect(upNext).toHaveText('Up next');
+
+    await popup.keyboard.press('ArrowRight');
+    await expect(upNext).toHaveText('Up next · 2 builds left');
+    await popup.keyboard.press('ArrowRight');
+    await expect(upNext).toHaveText('Up next · 1 build left');
+    await popup.keyboard.press('ArrowRight');
+    await expect(upNext).toHaveText('Up next');
+    await expect(popup.locator('.presenter-next .folio')).toHaveText('03');
+  });
+
   test('progress segments jump, and Space activates a tabbed-to control', async ({ page }) => {
     await page.goto('/s/alpha/presenter');
     await expect(counter(page)).toBeVisible({ timeout: 30_000 });

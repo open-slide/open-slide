@@ -149,6 +149,7 @@ export const zhCN: Locale = {
     upNext: '下一张',
     lastSlide: '最后一张',
     endOfDeck: '演示结束',
+    buildsLeft: { one: '还剩 1 步', other: '还剩 {count} 步' },
     speakerNotes: '演讲备注',
     notesTextSmaller: '缩小备注文字',
     notesTextLarger: '放大备注文字',

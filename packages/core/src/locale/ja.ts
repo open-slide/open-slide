@@ -150,6 +150,7 @@ export const ja: Locale = {
     upNext: '次のスライド',
     lastSlide: '最後のスライド',
     endOfDeck: 'デッキの終わり',
+    buildsLeft: { one: '残り 1 ステップ', other: '残り {count} ステップ' },
     speakerNotes: '発表者ノート',
     notesTextSmaller: 'ノートの文字を小さく',
     notesTextLarger: 'ノートの文字を大きく',

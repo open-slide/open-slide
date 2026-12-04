@@ -155,6 +155,7 @@ export type Locale = {
     upNext: string;
     lastSlide: string;
     endOfDeck: string;
+    buildsLeft: Plural;
     speakerNotes: string;
     notesTextSmaller: string;
     notesTextLarger: string;
