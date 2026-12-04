@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   pageLayoutOfSource,
   reorderDefaultExportPagesInSource,
-  reorderPageAlignedArrayInSource,
+  reorderNotesArrayInSource,
 } from '../editing/slide-ops.ts';
 import { withFileLock } from './file-lock.ts';
 import { applyNotesEdit, readPageLayout, renderNoteLiteral, saveNotes } from './notes-plugin.ts';
@@ -29,8 +29,127 @@ describe('renderNoteLiteral', () => {
   });
 });
 
-describe('applyNotesEdit / no existing export', () => {
-  it('inserts a new notes export padded to the target index', () => {
+describe('applyNotesEdit / page notes', () => {
+  const edit = (source: string, index: number, text: string) => {
+    const result = applyNotesEdit(source, index, text);
+    if (!result.ok) throw new Error(result.error);
+    return result.source;
+  };
+
+  const deck = [
+    "import type { Page } from '@open-slide/core';",
+    '',
+    'const Cover: Page = () => <div />;',
+    '',
+    'function Body() {',
+    '  return <div />;',
+    '}',
+    '',
+    'export default [Cover, Body] satisfies Page[];',
+    '',
+  ].join('\n');
+
+  it('assigns the notes under the page declaration', () => {
+    expect(edit(deck, 0, 'hello')).toContain(
+      'const Cover: Page = () => <div />;\nCover.notes = "hello";\n\nfunction Body() {',
+    );
+    expect(edit(deck, 1, 'a\nb')).toContain('}\nBody.notes = `a\nb`;\n\nexport default');
+  });
+
+  it('joins the static assignments the page already has', () => {
+    const source = deck.replace(
+      'export default',
+      'Cover.transition = fade;\nBody.transition = fade;\n\nexport default',
+    );
+    expect(edit(source, 0, 'hello')).toContain(
+      'Cover.transition = fade;\nCover.notes = "hello";\nBody.transition = fade;',
+    );
+  });
+
+  it('assigns above the default export for an imported page', () => {
+    const source = "import Cover from './cover';\n\nexport default [Cover];\n";
+    expect(edit(source, 0, 'hello')).toBe(
+      'import Cover from \'./cover\';\n\nCover.notes = "hello";\n\nexport default [Cover];\n',
+    );
+  });
+
+  it('rewrites existing notes in place', () => {
+    const source = deck.replace('export default', "Cover.notes = 'old';\n\nexport default");
+    const next = edit(source, 0, 'new');
+    expect(next).toContain('Cover.notes = "new";\n\nexport default');
+    expect(next).not.toContain('old');
+  });
+
+  it('removes the assignment when the notes are cleared', () => {
+    const source = deck.replace('export default', "Cover.notes = 'old';\n\nexport default");
+    expect(edit(source, 0, '')).toBe(deck);
+    expect(edit(deck, 0, '')).toBe(deck);
+  });
+
+  it('removes every assignment so an earlier one cannot resurface', () => {
+    const source = deck.replace(
+      'export default',
+      "Cover.notes = 'first';\nCover.notes = 'second';\n\nexport default",
+    );
+    expect(edit(source, 0, '')).toBe(deck);
+  });
+
+  it('falls back to the array when a spread hides which page an entry is', () => {
+    const source = 'const End = () => null;\n\nexport default [...intro, End];\n';
+    const next = edit(source, 1, 'second intro page');
+    expect(next).not.toContain('End.notes');
+    expect(next).toContain(
+      'export const notes: (string | undefined)[] = [\n  undefined,\n  "second intro page",\n];',
+    );
+  });
+
+  it('still edits the notes of a page listed before a spread', () => {
+    const source = "const A = () => null;\nA.notes = 'old';\n\nexport default [A, ...tail];\n";
+    expect(edit(source, 0, 'new')).toContain('A.notes = "new";');
+    expect(edit(source, 0, '')).toBe('const A = () => null;\n\nexport default [A, ...tail];\n');
+
+    const bare = 'const A = () => null;\n\nexport default [A, ...tail];\n';
+    const next = edit(bare, 0, 'first');
+    expect(next).not.toContain('A.notes');
+    expect(next).toContain('export const notes: (string | undefined)[] = [\n  "first",\n];');
+  });
+
+  it('treats a quoted `notes` key as the page notes', () => {
+    const source = deck.replace('export default', "Cover['notes'] = 'old';\n\nexport default");
+    expect(edit(source, 0, 'new')).toContain('Cover[\'notes\'] = "new";');
+    expect(edit(source, 0, '')).toBe(deck);
+  });
+
+  it('keeps writing the deprecated array in a deck that has one', () => {
+    const source = `${deck}\nexport const notes = ["cover"];\n`;
+    const next = edit(source, 1, 'body');
+    expect(next).toContain('export const notes = [\n  "cover",\n  "body",\n];');
+    expect(next).not.toContain('Body.notes');
+  });
+
+  it('edits the page notes over the array and clears the array slot', () => {
+    const source = `${deck}\nCover.notes = 'own';\n\nexport const notes = ["stale", "body"];\n`;
+    const next = edit(source, 0, 'new');
+    expect(next).toContain('Cover.notes = "new";');
+    expect(next).toContain('export const notes = [\n  undefined,\n  "body",\n];');
+
+    const cleared = edit(source, 0, '');
+    expect(cleared).not.toContain('Cover.notes');
+    expect(cleared).toContain('export const notes = [\n  undefined,\n  "body",\n];');
+  });
+
+  it('falls back to the array for a page listed more than once', () => {
+    const source = 'const A = () => null;\n\nexport default [A, A];\n';
+    const next = edit(source, 1, 'second');
+    expect(next).not.toContain('A.notes');
+    expect(next).toContain(
+      'export const notes: (string | undefined)[] = [\n  undefined,\n  "second",\n];',
+    );
+  });
+});
+
+describe('applyNotesEdit / array fallback', () => {
+  it('inserts a notes export padded to the target index when the page has no name', () => {
     const source = `import type { Page } from '@open-slide/core';\n\nexport default [];\n`;
     const result = applyNotesEdit(source, 2, 'hello');
     expect(result.ok).toBe(true);
@@ -64,7 +183,7 @@ describe('applyNotesEdit / no existing export', () => {
   });
 });
 
-describe('applyNotesEdit / existing export', () => {
+describe('applyNotesEdit / deprecated notes array', () => {
   it('updates an existing slot in place', () => {
     const source = [
       "import type { Page } from '@open-slide/core';",
@@ -190,7 +309,9 @@ describe('saveNotes', () => {
     ]);
     expect(results.every((r) => r.ok)).toBe(true);
     const source = await fs.readFile(file, 'utf8');
-    expect(source).toContain('"zero",\n  "one",\n  "two",');
+    for (const assignment of ['A.notes = "zero";', 'B.notes = "one";', 'C.notes = "two";']) {
+      expect(source).toContain(assignment);
+    }
   });
 
   it('applies a save queued behind a page reorder to the reordered file', async () => {
@@ -204,7 +325,7 @@ describe('saveNotes', () => {
       read();
       await released;
       const pages = reorderDefaultExportPagesInSource(source, [1, 0]);
-      const next = pages && reorderPageAlignedArrayInSource(pages, 'notes', [1, 0]);
+      const next = pages && reorderNotesArrayInSource(pages, [1, 0]);
       if (next) await fs.writeFile(file, next, 'utf8');
     });
     const save = saveNotes(file, 0, 'b2');
@@ -221,7 +342,7 @@ describe('saveNotes', () => {
     const before = await readPageLayout(file);
     const source = await fs.readFile(file, 'utf8');
     const pages = reorderDefaultExportPagesInSource(source, [1, 0]);
-    const reordered = pages && reorderPageAlignedArrayInSource(pages, 'notes', [1, 0]);
+    const reordered = pages && reorderNotesArrayInSource(pages, [1, 0]);
     if (!reordered || !before) throw new Error('setup failed');
     await fs.writeFile(file, reordered, 'utf8');
 

@@ -116,7 +116,7 @@ import {
   type PptxExportProgress,
 } from '../lib/export-pptx';
 import { changeNotesPages } from '../lib/inspector/use-notes';
-import type { SlideModule } from '../lib/sdk';
+import { pageNotes, type SlideModule } from '../lib/sdk';
 import { embedCode, embedUrl } from '../lib/share-links';
 import { getPageError, usePageErrorsVersion } from '../lib/slide-errors';
 import { usePrefersReducedMotion } from '../lib/use-prefers-reduced-motion';
@@ -1098,7 +1098,7 @@ export function Slide() {
                     slideId={slideId}
                     index={index}
                     total={pageCount}
-                    initial={slide.notes?.[index]}
+                    initial={pageNotes(slide, index)}
                   />
                 )}
                 <OverviewGrid

@@ -474,6 +474,9 @@ const TitlePage: Page = () => {
     </Sheet>
   );
 };
+TitlePage.notes = `Thank the chair. Introduce yourself and say which group you are from.
+One sentence on the premise: we want to know whether a restored reef is working, and we think we can hear it.
+Fifteen minutes, four parts: why, how, what we found, what it does not show.`;
 
 const Item = ({ children }: { children: ReactNode }) => (
   <div style={{ display: 'flex', gap: 22, fontSize: 32, lineHeight: 1.45 }}>
@@ -635,6 +638,11 @@ const Motivation: Page = () => (
     </Footnote>
   </Sheet>
 );
+Motivation.notes = `Start with scale: 332 projects started in the region since 2010, and the curve is still climbing.
+Then the catch: only 70 of them — about one in five — report anything after the first year.
+Most evaluations stop at "did the coral fragments survive hand-over?" That is not the same as "is this a reef again?"
+Diver surveys answer the better question, but they are expensive and weather-bound.
+Land the last line slowly: healthy reefs are loud. Can we listen instead?`;
 
 const Tally = ({ kind, label, note }: { kind: Grp; label: string; note: string }) => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -696,6 +704,10 @@ const Question: Page = () => (
     </div>
   </Sheet>
 );
+Question.notes = `Read the research question out loud, once, and let it sit.
+Two hypotheses. H1 is about timing — distinct from rubble within six months, then moving toward healthy.
+H2 is about validity — if the sound does not track what divers see, nobody should trust it. We set r above 0.5 in advance.
+Design: four sites in each of three conditions, 18 months of recordings.`;
 
 const MAP_MAIN: [number, number][] = [
   [520, 330],
@@ -1071,6 +1083,9 @@ const Sites: Page = () => (
     </Caption>
   </Sheet>
 );
+Sites.notes = `Orient the room: north is up, the village of Kalea is on the south shore of the main island.
+Black circles are healthy reference reefs, mostly on outer shoals. Blue squares are the restored sites. Open triangles are the degraded rubble fields, closer to the village — that is the blast-fishing legacy.
+Point out that conditions are interleaved around the island, so one coastline is not driving the result.`;
 
 const RUBBLE = (() => {
   const rand = mulberry32(31);
@@ -1286,6 +1301,10 @@ const Deployment: Page = () => (
     </Footnote>
   </Sheet>
 );
+Deployment.notes = `Walk the diagram left to right. The recorder sits on a steel stake half a metre above the bottom, next to the reef-star frames.
+Mention the duty cycle — two minutes in every ten — which is how a battery lasts three months.
+The arcs are a nominal listening range for fish calls, about a hundred metres, from playback trials.
+6,480 recorder-days in total before any screening.`;
 
 const Glyph = ({ children }: { children: ReactNode }) => (
   <svg
@@ -1485,6 +1504,9 @@ const Pipeline: Page = () => (
     </Footnote>
   </Sheet>
 );
+Pipeline.notes = `This is the whole processing chain, so take it one stage at a time but keep moving.
+The stage worth pausing on is stage 2: vessel noise. A passing boat will make any reef look "complex", so we cut those clips — 8.8 percent.
+Then STFT, split into a fish band and a shrimp band, three indices per clip, and a mixed model on daily site means.`;
 
 const Var = ({ children }: { children: ReactNode }) => (
   <span style={{ fontStyle: 'italic' }}>{children}</span>
@@ -1768,6 +1790,9 @@ const Equation: Page = () => (
     </div>
   </Sheet>
 );
+Equation.notes = `Do not read the equation symbol by symbol. Say what it measures: how much the intensity in each frequency bin changes from one moment to the next, normalised by how loud that bin is.
+Steady noise like an engine scores low; lots of short calls score high.
+Then the two quantities we report: rho, the fraction of the healthy-minus-degraded gap a restored site has closed; and a saturating model with time constant tau.`;
 
 const SPEC_COLS = 240;
 const SPEC_ROWS = 80;
@@ -2043,6 +2068,9 @@ const Spectrogram: Page = () => (
     </Caption>
   </Sheet>
 );
+Spectrogram.notes = `Let the room listen with their eyes for a moment before you speak.
+Point to (a), a grunt train; (b), the shrimp snaps that make the top half look like static; (c), a boat — note those harmonics, this clip would be excluded; and (d), the dusk chorus building at the right edge.
+This is fourteen months after the frames went in. Eighteen months earlier, this site sounded like the degraded ones.`;
 
 const RX = (t: number) => r1(100 + t * (1030 / 19));
 const RY = (v: number) => r1(520 - (v - 120) * (500 / 70));
@@ -2280,6 +2308,10 @@ const Result: Page = () => (
     </Caption>
   </Sheet>
 );
+Result.notes = `Build this in three clicks.
+First: the restored sites over time. Separate from degraded by month 4.
+Second: the fitted curve. Time constant about six months.
+Third: by month 18 they have closed about three-quarters of the gap — but not all of it. Say that clearly; we are not claiming full recovery.`;
 
 const TH: CSSProperties = {
   fontWeight: 400,
@@ -2520,6 +2552,8 @@ const ResultsTable: Page = () => (
     </div>
   </Sheet>
 );
+ResultsTable.notes = `This is the table for people who want the numbers. Don't read it.
+Highlight two things: all three indices agree in direction; and the healthy-minus-restored contrast is still significant. Restored reefs are much closer, but not there yet.`;
 
 type Obs = { g: Grp; x: number; y: number };
 
@@ -2811,6 +2845,8 @@ const Surveys: Page = () => (
     </div>
   </Sheet>
 );
+Surveys.notes = `This is H2. Panel (a): fish-band ACI against fish density counted by divers. Panel (b): snap rate against coral cover — weaker, as expected.
+Then the effort comparison underneath: 11.5 person-hours of diving per site per month against 0.4 for swapping batteries and cards. That is the practical argument.`;
 
 const Limit = ({ n, title, children }: { n: string; title: string; children: ReactNode }) => (
   <div style={{ display: 'flex', gap: 28 }}>
@@ -2874,6 +2910,9 @@ const Limitations: Page = () => (
     </Footnote>
   </Sheet>
 );
+Limitations.notes = `Be honest and brisk. The biggest one is (i): we did not choose where to restore.
+Indices are not species lists. Vessel noise is uneven across sites. And this is one region, one method, eighteen months.
+Then the remark: the result that would have hurt us — a site that sounds healthy but looks degraded — never showed up.`;
 
 const Claim = ({ n, title, children }: { n: string; title: ReactNode; children: ReactNode }) => (
   <div style={{ display: 'flex', gap: 36, alignItems: 'baseline' }}>
@@ -2919,6 +2958,9 @@ const Conclusions: Page = () => (
     </div>
   </Sheet>
 );
+Conclusions.notes = `Three sentences, one per point. Slow down.
+Restored reefs regain their voice within months. Listening agrees with looking. So put a recorder at every restoration site, from day one.
+Mention the next step briefly, then go to questions.`;
 
 const Ref = ({ n, children }: { n: string; children: ReactNode }) => (
   <div style={{ display: 'flex', gap: 20, fontSize: 28, lineHeight: 1.38 }}>
@@ -2988,6 +3030,7 @@ const References: Page = () => (
     </div>
   </Sheet>
 );
+References.notes = `Leave this up only if someone asks for a citation. The key methods references are Pieretti for ACI and Lamont et al. for the closest prior study.`;
 
 const Colophon = ({ head, children }: { head: string; children: ReactNode }) => (
   <div style={{ width: 500 }}>
@@ -3045,6 +3088,8 @@ const Thanks: Page = () => (
     </svg>
   </Sheet>
 );
+Thanks.notes = `Thank the dive cooperative by name.
+Take questions. Likely ones: site selection bias (refer back to limitation i), species identification, and cost per recorder — about 2,400 dollars each including housing.`;
 
 export const meta: SlideMeta = {
   title: 'Listening for Recovery',
@@ -3068,51 +3113,3 @@ export default [
   References,
   Thanks,
 ] satisfies Page[];
-
-export const notes: (string | undefined)[] = [
-  `Thank the chair. Introduce yourself and say which group you are from.
-One sentence on the premise: we want to know whether a restored reef is working, and we think we can hear it.
-Fifteen minutes, four parts: why, how, what we found, what it does not show.`,
-  `Start with scale: 332 projects started in the region since 2010, and the curve is still climbing.
-Then the catch: only 70 of them — about one in five — report anything after the first year.
-Most evaluations stop at "did the coral fragments survive hand-over?" That is not the same as "is this a reef again?"
-Diver surveys answer the better question, but they are expensive and weather-bound.
-Land the last line slowly: healthy reefs are loud. Can we listen instead?`,
-  `Read the research question out loud, once, and let it sit.
-Two hypotheses. H1 is about timing — distinct from rubble within six months, then moving toward healthy.
-H2 is about validity — if the sound does not track what divers see, nobody should trust it. We set r above 0.5 in advance.
-Design: four sites in each of three conditions, 18 months of recordings.`,
-  `Orient the room: north is up, the village of Kalea is on the south shore of the main island.
-Black circles are healthy reference reefs, mostly on outer shoals. Blue squares are the restored sites. Open triangles are the degraded rubble fields, closer to the village — that is the blast-fishing legacy.
-Point out that conditions are interleaved around the island, so one coastline is not driving the result.`,
-  `Walk the diagram left to right. The recorder sits on a steel stake half a metre above the bottom, next to the reef-star frames.
-Mention the duty cycle — two minutes in every ten — which is how a battery lasts three months.
-The arcs are a nominal listening range for fish calls, about a hundred metres, from playback trials.
-6,480 recorder-days in total before any screening.`,
-  `This is the whole processing chain, so take it one stage at a time but keep moving.
-The stage worth pausing on is stage 2: vessel noise. A passing boat will make any reef look "complex", so we cut those clips — 8.8 percent.
-Then STFT, split into a fish band and a shrimp band, three indices per clip, and a mixed model on daily site means.`,
-  `Do not read the equation symbol by symbol. Say what it measures: how much the intensity in each frequency bin changes from one moment to the next, normalised by how loud that bin is.
-Steady noise like an engine scores low; lots of short calls score high.
-Then the two quantities we report: rho, the fraction of the healthy-minus-degraded gap a restored site has closed; and a saturating model with time constant tau.`,
-  `Let the room listen with their eyes for a moment before you speak.
-Point to (a), a grunt train; (b), the shrimp snaps that make the top half look like static; (c), a boat — note those harmonics, this clip would be excluded; and (d), the dusk chorus building at the right edge.
-This is fourteen months after the frames went in. Eighteen months earlier, this site sounded like the degraded ones.`,
-  `Build this in three clicks.
-First: the restored sites over time. Separate from degraded by month 4.
-Second: the fitted curve. Time constant about six months.
-Third: by month 18 they have closed about three-quarters of the gap — but not all of it. Say that clearly; we are not claiming full recovery.`,
-  `This is the table for people who want the numbers. Don't read it.
-Highlight two things: all three indices agree in direction; and the healthy-minus-restored contrast is still significant. Restored reefs are much closer, but not there yet.`,
-  `This is H2. Panel (a): fish-band ACI against fish density counted by divers. Panel (b): snap rate against coral cover — weaker, as expected.
-Then the effort comparison underneath: 11.5 person-hours of diving per site per month against 0.4 for swapping batteries and cards. That is the practical argument.`,
-  `Be honest and brisk. The biggest one is (i): we did not choose where to restore.
-Indices are not species lists. Vessel noise is uneven across sites. And this is one region, one method, eighteen months.
-Then the remark: the result that would have hurt us — a site that sounds healthy but looks degraded — never showed up.`,
-  `Three sentences, one per point. Slow down.
-Restored reefs regain their voice within months. Listening agrees with looking. So put a recorder at every restoration site, from day one.
-Mention the next step briefly, then go to questions.`,
-  `Leave this up only if someone asks for a citation. The key methods references are Pieretti for ACI and Lamont et al. for the closest prior study.`,
-  `Thank the dive cooperative by name.
-Take questions. Likely ones: site selection bias (refer back to limitation i), species identification, and cost per recorder — about 2,400 dollars each including housing.`,
-];

@@ -750,6 +750,9 @@ const Cover: Page = () => (
     <CutLine top={990} color={PINK} />
   </Sheet>
 );
+Cover.notes = `Hold on the cover for a second. "Thank you for having us. I'm Jo Marchetti, and I run Papercut."
+"Next June is our seventh festival: two days, the Old Tram Depot, free to walk in."
+"In the next ten minutes I'll show you who comes, what it costs, and the one big ask."`;
 
 const TagChip = ({
   rot,
@@ -879,6 +882,9 @@ const WhatItIs: Page = () => (
     />
   </Sheet>
 );
+WhatItIs.notes = `"If you've never been: picture a tram shed full of folding tables, and on every one, something a person made at their kitchen table."
+"Zines, comics, risograph prints, poetry pamphlets. One hundred and forty tables next year."
+"And it has been free to enter since the very first one in 2021. That's the bit we want to protect."`;
 
 const NumScrap = ({
   left,
@@ -999,6 +1005,10 @@ const Numbers: Page = () => (
     <Tape left={1170} top={612} w={150} rot={8} tone="blue" />
   </Sheet>
 );
+Numbers.notes = `"This is last June, issue six." Point at the numbers in order.
+"Sixty-eight hundred people through the door. Tables sold out in nine days."
+"Exhibitors took ninety-six thousand pounds, and kept all of it, because we take no commission."
+"And nearly three thousand people made a print in the lab. For most of them it was their first."`;
 
 const BAR_BASE = 900;
 const BAR_SCALE = 0.0635;
@@ -1118,6 +1128,9 @@ const Growth: Page = () => (
     </div>
   </Sheet>
 );
+Growth.notes = `"The line has gone one way." Trace the arrow with your hand.
+"Eleven hundred in our first year, sixty-eight hundred last year. Six times over."
+"Our goal for 2027 is eighty-five hundred, and the depot holds that comfortably across two days."`;
 
 const PctStat = ({
   top,
@@ -1242,6 +1255,10 @@ const WhoComes: Page = () => (
     </RectStamp>
   </Sheet>
 );
+WhoComes.notes = `"Who's actually in the room? Two groups."
+"At the tables: four in ten are selling their work for the first time ever. Most live within thirty miles."
+"In the aisles: it skews young, twenty-five to thirty-four is the biggest group, but look at the under-eighteens."
+"And one in three visitors had never been to a zine fair before. That's new audience, not the usual crowd."`;
 
 const Voices: Page = () => (
   <Sheet>
@@ -1290,6 +1307,9 @@ const Voices: Page = () => (
     <Tape left={1430} top={744} w={120} rot={-4} tone="blue" />
   </Sheet>
 );
+Voices.notes = `Read the main quote slowly, then stop. Let it land.
+"Amara had never sold anything before. She made the zine on Friday night and printed it in our lab on Saturday."
+Optional laugh line: the caretaker's quote. "Glen has worked at the depot for twenty-two years."`;
 
 const PLAN_X = 120;
 const PLAN_Y = 250;
@@ -1491,6 +1511,10 @@ const FloorPlan: Page = () => (
     </RectStamp>
   </Sheet>
 );
+FloorPlan.notes = `"Here's the building." Start at the entrance, bottom left.
+"Five long aisles of tables run along the old tram rails in the main shed."
+"Off to the right: the print lab, two workshop rooms, the café, and a quiet room."
+"The pink line is our step-free route. Every room is on it, and that's a design rule, not an afterthought."`;
 
 const Ticket = ({
   left,
@@ -1613,6 +1637,9 @@ const Workshops: Page = () => (
     </div>
   </Sheet>
 );
+Workshops.notes = `"Twenty workshops over two days. All free, all hands-on, nothing where you sit and listen."
+Pick two to describe: "Make a zine in sixty minutes is the one that always has a queue. Pricing your work is the one exhibitors thank us for."
+"Every tutor is paid. Eight sessions have BSL interpretation."`;
 
 const Pin = ({ left, top, n }: { left: number; top: number; n: string }) => (
   <div
@@ -1870,6 +1897,10 @@ const PrintLab: Page = () => (
     </div>
   </Sheet>
 );
+PrintLab.notes = `"The thing people remember most is the print lab." Click through the four steps.
+"You bring a drawing." Click. "We burn two masters, one per colour." Click.
+"The paper goes through pink, then blue. Where they overlap, you get this purple." Click.
+"And you leave with fifty copies. It costs us four pence a sheet. Last year, twenty-nine hundred and fifty people did it."`;
 
 const Check = ({ top, children }: { top: number; children: ReactNode }) => (
   <>
@@ -1953,6 +1984,10 @@ const Access: Page = () => (
     />
   </Sheet>
 );
+Access.notes = `"For a city fund, this is probably the page that matters most."
+"Thirty bursary tables, with a hundred and fifty pounds for travel and materials."
+"BSL at eight workshops, step-free everywhere, a quiet room, and a kids' table with the library service."
+"No ticket, ever. That's the promise on the stamp."`;
 
 const Slice = ({ from, to, fill }: { from: number; to: number; fill: string }) => {
   const mask = `conic-gradient(transparent 0deg ${from}deg, #000 ${from}deg ${to - 0.8}deg, transparent ${to - 0.8}deg)`;
@@ -2081,6 +2116,10 @@ const Budget: Page = () => (
     <Legend top={838} fill={FILL_SPARE} label="Contingency" amount="£7.7k" pct="5%" />
   </Sheet>
 );
+Budget.notes = `"Here's the whole budget: a hundred and sixty-eight thousand four hundred pounds."
+"The biggest piece is the venue and production, about a quarter."
+"Then people: tutors, artists, and our three part-time coordinators."
+"Bursaries and access are sixteen percent of everything we spend. We'd like to keep that number."`;
 
 const Income = ({
   x,
@@ -2197,6 +2236,10 @@ const Ask: Page = () => (
     </div>
   </Sheet>
 );
+Ask.notes = `"So, the ask. Sixty thousand pounds from the Arts Fund."
+"That's thirty-six percent of the budget. The rest we raise ourselves, from tables, the bar, partners and trusts."
+Click: "It keeps entry free for eighty-five hundred people, about seven pounds a head."
+Click: "It funds all thirty bursary tables." Click: "And it pays every tutor properly."`;
 
 const TierIcon = ({ kind }: { kind: 'staple' | 'fold' | 'spread' | 'centre' }) => (
   <svg
@@ -2372,6 +2415,9 @@ const Tiers: Page = () => (
     </RectStamp>
   </Sheet>
 );
+Tiers.notes = `"For venue and business partners, we've sized the tiers like the things we print."
+"Staple, Fold, Spread and Centrefold, from fifteen hundred pounds to fifteen thousand."
+"There's only one Centrefold. And if you'd rather give space, power or storage, we count it at face value."`;
 
 const Badge = ({
   left,
@@ -2487,6 +2533,9 @@ const Crew: Page = () => (
     />
   </Sheet>
 );
+Crew.notes = `"None of this works without the crew. Ninety volunteers, six crews, three hundred and sixty shifts."
+"Lab techs are the hardest to find. We train them in April."
+"Every volunteer gets lunch, a crew zine, and first pick of next year's tables, which is why many of them come back as exhibitors."`;
 
 const TL_Y = 620;
 
@@ -2582,6 +2631,9 @@ const Timeline: Page = () => (
     />
   </Sheet>
 );
+Timeline.notes = `"Here's how we get from a yes to the doors opening."
+"A decision in December lets us open the exhibitor call in January and pick bursary makers in February."
+"Doors open at ten on the twelfth of June. In July you get a full report, and a zine of the festival."`;
 
 const Close: Page = () => (
   <Sheet folio={false}>
@@ -2633,64 +2685,9 @@ const Close: Page = () => (
     <CutLine top={1000} color={PINK} />
   </Sheet>
 );
-
-export const notes: (string | undefined)[] = [
-  `Hold on the cover for a second. "Thank you for having us. I'm Jo Marchetti, and I run Papercut."
-"Next June is our seventh festival: two days, the Old Tram Depot, free to walk in."
-"In the next ten minutes I'll show you who comes, what it costs, and the one big ask."`,
-  `"If you've never been: picture a tram shed full of folding tables, and on every one, something a person made at their kitchen table."
-"Zines, comics, risograph prints, poetry pamphlets. One hundred and forty tables next year."
-"And it has been free to enter since the very first one in 2021. That's the bit we want to protect."`,
-  `"This is last June, issue six." Point at the numbers in order.
-"Sixty-eight hundred people through the door. Tables sold out in nine days."
-"Exhibitors took ninety-six thousand pounds, and kept all of it, because we take no commission."
-"And nearly three thousand people made a print in the lab. For most of them it was their first."`,
-  `"The line has gone one way." Trace the arrow with your hand.
-"Eleven hundred in our first year, sixty-eight hundred last year. Six times over."
-"Our goal for 2027 is eighty-five hundred, and the depot holds that comfortably across two days."`,
-  `"Who's actually in the room? Two groups."
-"At the tables: four in ten are selling their work for the first time ever. Most live within thirty miles."
-"In the aisles: it skews young, twenty-five to thirty-four is the biggest group, but look at the under-eighteens."
-"And one in three visitors had never been to a zine fair before. That's new audience, not the usual crowd."`,
-  `Read the main quote slowly, then stop. Let it land.
-"Amara had never sold anything before. She made the zine on Friday night and printed it in our lab on Saturday."
-Optional laugh line: the caretaker's quote. "Glen has worked at the depot for twenty-two years."`,
-  `"Here's the building." Start at the entrance, bottom left.
-"Five long aisles of tables run along the old tram rails in the main shed."
-"Off to the right: the print lab, two workshop rooms, the café, and a quiet room."
-"The pink line is our step-free route. Every room is on it, and that's a design rule, not an afterthought."`,
-  `"Twenty workshops over two days. All free, all hands-on, nothing where you sit and listen."
-Pick two to describe: "Make a zine in sixty minutes is the one that always has a queue. Pricing your work is the one exhibitors thank us for."
-"Every tutor is paid. Eight sessions have BSL interpretation."`,
-  `"The thing people remember most is the print lab." Click through the four steps.
-"You bring a drawing." Click. "We burn two masters, one per colour." Click.
-"The paper goes through pink, then blue. Where they overlap, you get this purple." Click.
-"And you leave with fifty copies. It costs us four pence a sheet. Last year, twenty-nine hundred and fifty people did it."`,
-  `"For a city fund, this is probably the page that matters most."
-"Thirty bursary tables, with a hundred and fifty pounds for travel and materials."
-"BSL at eight workshops, step-free everywhere, a quiet room, and a kids' table with the library service."
-"No ticket, ever. That's the promise on the stamp."`,
-  `"Here's the whole budget: a hundred and sixty-eight thousand four hundred pounds."
-"The biggest piece is the venue and production, about a quarter."
-"Then people: tutors, artists, and our three part-time coordinators."
-"Bursaries and access are sixteen percent of everything we spend. We'd like to keep that number."`,
-  `"So, the ask. Sixty thousand pounds from the Arts Fund."
-"That's thirty-six percent of the budget. The rest we raise ourselves, from tables, the bar, partners and trusts."
-Click: "It keeps entry free for eighty-five hundred people, about seven pounds a head."
-Click: "It funds all thirty bursary tables." Click: "And it pays every tutor properly."`,
-  `"For venue and business partners, we've sized the tiers like the things we print."
-"Staple, Fold, Spread and Centrefold, from fifteen hundred pounds to fifteen thousand."
-"There's only one Centrefold. And if you'd rather give space, power or storage, we count it at face value."`,
-  `"None of this works without the crew. Ninety volunteers, six crews, three hundred and sixty shifts."
-"Lab techs are the hardest to find. We train them in April."
-"Every volunteer gets lunch, a crew zine, and first pick of next year's tables, which is why many of them come back as exhibitors."`,
-  `"Here's how we get from a yes to the doors opening."
-"A decision in December lets us open the exhibitor call in January and pick bursary makers in February."
-"Doors open at ten on the twelfth of June. In July you get a full report, and a zine of the festival."`,
-  `"Papercut works because it's free. We'd like your help to keep it that way."
+Close.notes = `"Papercut works because it's free. We'd like your help to keep it that way."
 "Thank you. I'm happy to take questions, and you're all invited to print something in June."
-Leave this page up during questions.`,
-];
+Leave this page up during questions.`;
 
 export const meta: SlideMeta = {
   title: 'Papercut Zine Fest 2027',

@@ -1336,6 +1336,10 @@ const CoverPage: Page = () => {
     </Sheet>
   );
 };
+CoverPage.notes = `Good morning, panel. I'm Ruth Okafor, project engineer; Magnus Lindqvist leads the design.
+This is the 60% review of the Arden Street Footbridge — revision C of the drawing set.
+Everything you'll see is laid out as drawing sheets, so you can refer to any sheet number when you comment.
+Point at the pylon: the headline is one pylon, on the flood embankment, and nothing standing in the river.`;
 
 const PlanStayPair = ({ x }: { x: number }) => (
   <g>
@@ -1618,6 +1622,11 @@ const SitePage: Page = () => {
     </Sheet>
   );
 };
+SitePage.notes = `Start with why this bridge exists.
+Today, someone walking from Kell Meadows to Arden Street goes 1.1 kilometres round by the Carrow Road bridge.
+The bridge cuts that to 64 metres. We forecast about 2,400 trips a day by 2030, roughly sixty-forty walking to cycling.
+For a walker that's thirteen minutes saved each way.
+Show the three fixed points: A1 on the greenway, P1 on the embankment between the river and the railway, A2 on Arden Street.`;
 
 const ConstraintRow = ({
   top,
@@ -1908,6 +1917,12 @@ const ConstraintsPage: Page = () => {
     </Sheet>
   );
 };
+ConstraintsPage.notes = `This long section is drawn with vertical exaggeration, so the levels are easy to read.
+Four things fix the profile. Flood: 600 mm freeboard over the 1% plus climate change level. We have 1,160 at the west bank.
+Rail: 5.80 metres above the rail for the overhead line. We have 6.07. That margin is the tightest, and it sets the whole profile.
+Gradient: 1:25, so we don't need landings.
+Pylon: 5.48 metres from the nearest rail, which keeps it out of the derailment zone without extra protection.
+Mention the revision cloud: since 30% we raised the deck 250 mm to protect the OLE clearance.`;
 
 const Metric = ({ k, v, good }: { k: string; v: string; good?: boolean }) => (
   <div
@@ -2112,6 +2127,11 @@ const ConceptPage: Page = () => (
     </Steps>
   </Sheet>
 );
+ConceptPage.notes = `We looked at three structural forms.
+Click: the truss is cheapest, but it needs a pier in the channel, which the Environment Agency has already told us it will object to.
+Click: the tied arch clears the river entirely, but lifting 64 metres in one go needs a 1,200-tonne crane and a 72-hour possession.
+Click: cable-stayed. £8.9 million, no river pier, one 54-hour possession, and the shallowest deck.
+Click: that's why it's our preferred option.`;
 
 const KeyFig = ({ top, k, v }: { top: number; k: string; v: string }) => (
   <div style={abs(120, top, { width: 400 })}>
@@ -2197,6 +2217,11 @@ const ElevationPage: Page = () => {
     </Sheet>
   );
 };
+ElevationPage.notes = `This is the general arrangement.
+Two spans: 46 metres over the river, 18 over the railway. The pylon stands 30 metres above the deck.
+Six main stays carry the river span; three heavier backstays tie the pylon back to the east abutment.
+Note the 6,066 dimension in amber. That's the rail clearance at the tightest point.
+Section A–A, cut through the main span, is the next sheet.`;
 
 const Trough = ({
   xc,
@@ -2539,6 +2564,11 @@ const SectionPage: Page = () => {
     </Sheet>
   );
 };
+SectionPage.notes = `Section A–A.
+Two steel edge boxes, 600 by 750, with an orthotropic deck plate between them. That's what gets us a 750 mm deck.
+The stays pin onto brackets outside the boxes, so they don't take any of the walking width.
+Clear width is 4 metres between handrails. In practice that's two cyclists passing a pushchair.
+The parapet is 1.4 metres with stainless mesh, rising to 1.8-metre solid screens over the railway, which the rail operator requires.`;
 
 const HeadStay = ({
   cx,
@@ -2843,6 +2873,11 @@ const PylonPage: Page = () => {
     </Sheet>
   );
 };
+PylonPage.notes = `The pylon is an A-frame, seen here along the bridge.
+The legs are steel boxes, 1,200 by 900, in S460, 40 mm plate. Section B–B shows the stiffeners.
+All 18 stays anchor in the head, in Detail 1, at 1.2-metre spacing.
+Foundations are eight 900 mm CFA piles to the mudstone.
+96 tonnes of steel, erected in two lifts.`;
 
 const UdlIcon = ({ n, big }: { n: number; big?: boolean }) => {
   let p = '';
@@ -3075,6 +3110,10 @@ const LoadsPage: Page = () => (
     </div>
   </Sheet>
 );
+LoadsPage.notes = `Design basis: Eurocodes with the UK National Annex.
+Six load cases. The two to point out: crowd loading at 5 kN per square metre, and losing any single stay with a dynamic factor of 2.
+On the right are the governing checks. Nothing is above 0.78 at this stage, so there's headroom for design development.
+Deflection under crowd load is L over 622, against a limit of L over 400.`;
 
 const SteelSwatch = () => {
   const uid = uidOf(useId());
@@ -3375,6 +3414,10 @@ const MaterialsPage: Page = () => (
     </div>
   </Sheet>
 );
+MaterialsPage.notes = `Six materials, each with its drawing hatch, so you'll recognise them on every sheet.
+412 tonnes of steel, 18 locked-coil stays, 640 cubic metres of concrete.
+The paint system is rated for 25 years to first major maintenance.
+Embodied carbon is 1,140 tonnes, 31% below our 2019 baseline, mainly because there's no river pier.`;
 
 const fx = (f: number) => 236 + f * 166;
 
@@ -3679,6 +3722,11 @@ const VibrationPage: Page = () => {
     </Sheet>
   );
 };
+VibrationPage.notes = `This is the sheet the panel asked about at 30%.
+The first vertical mode is 2.31 hertz, just outside the worst range for footfall. The first lateral mode, 1.12, sits right at the edge of the lock-in range.
+Without damping, a dense crowd gives 0.71 metres per second squared vertically, above the 0.5 comfort limit.
+With three tuned mass dampers we get 0.32 vertical and 0.06 lateral.
+We've carried £180k as a provisional sum, which we'll confirm by testing after erection.`;
 
 const StageCol = ({
   x,
@@ -3818,6 +3866,11 @@ const ConstructionPage: Page = () => {
     </Sheet>
   );
 };
+ConstructionPage.notes = `Four stages.
+Click: substructure, from August to December 2027.
+Click: the back span goes over the railway in one lift, during the Easter 2028 possession: 54 hours.
+Click: the upper pylon in May, with the backstays holding the back span.
+Click: the main span in the June-to-September river window, on two temporary trestles that come out once the stays are stressed.`;
 
 const CostSeg = ({
   x0,
@@ -4049,6 +4102,10 @@ const CostPage: Page = () => {
     </Sheet>
   );
 };
+CostPage.notes = `The 60% estimate is £8.90 million at P50, inside the £9.40 million envelope, with P90 at £9.62 million.
+The bar is a dimension chain. Each segment is one cost element, and the hatched one is quantified risk.
+The biggest items are deck steelwork and substructure.
+Headroom to the envelope is about half a million.`;
 
 const mx = (m: number) => 560 + m * 45;
 const rowY = (r: number) => 330 + r * 46;
@@ -4266,6 +4323,10 @@ const ProgrammePage: Page = () => {
     </Sheet>
   );
 };
+ProgrammePage.notes = `Twenty-seven months from today to opening.
+The critical path runs through the possession. The request has to be lodged by 29 January 2027.
+The hatched bands are the river windows. The main span has to land in the 2028 one.
+If everything holds, we open to the public in December 2028.`;
 
 const RiskDot = ({
   l,
@@ -4476,6 +4537,10 @@ const RisksPage: Page = () => {
     </Sheet>
   );
 };
+RisksPage.notes = `Five residual risks.
+R1 is the one that matters: if the Easter possession isn't granted, the next suitable block is Christmas 2028, which costs about eight months.
+That's why the request goes in early and the fallback is agreed now.
+The other four are medium or low, and each has a named mitigation.`;
 
 const Decision = ({
   top,
@@ -4590,6 +4655,11 @@ const DecisionsPage: Page = () => (
     </Steps>
   </Sheet>
 );
+DecisionsPage.notes = `Four decisions today.
+Click: D1, endorse the cable-stayed A-frame.
+Click: D2, confirm the 4-metre width and the 1:25 profile.
+Click: D3, the one with a deadline: authorise the possession request.
+Click: D4, note the estimate and the damper provision.`;
 
 const NextStep = ({ top, date, text }: { top: number; date: string; text: string }) => (
   <div style={abs(120, top, { display: 'flex', gap: 30, alignItems: 'baseline', width: 1000 })}>
@@ -4669,82 +4739,9 @@ const ClosePage: Page = () => {
     </Sheet>
   );
 };
-
-export const notes: (string | undefined)[] = [
-  `Good morning, panel. I'm Ruth Okafor, project engineer; Magnus Lindqvist leads the design.
-This is the 60% review of the Arden Street Footbridge — revision C of the drawing set.
-Everything you'll see is laid out as drawing sheets, so you can refer to any sheet number when you comment.
-Point at the pylon: the headline is one pylon, on the flood embankment, and nothing standing in the river.`,
-  `Start with why this bridge exists.
-Today, someone walking from Kell Meadows to Arden Street goes 1.1 kilometres round by the Carrow Road bridge.
-The bridge cuts that to 64 metres. We forecast about 2,400 trips a day by 2030, roughly sixty-forty walking to cycling.
-For a walker that's thirteen minutes saved each way.
-Show the three fixed points: A1 on the greenway, P1 on the embankment between the river and the railway, A2 on Arden Street.`,
-  `This long section is drawn with vertical exaggeration, so the levels are easy to read.
-Four things fix the profile. Flood: 600 mm freeboard over the 1% plus climate change level. We have 1,160 at the west bank.
-Rail: 5.80 metres above the rail for the overhead line. We have 6.07. That margin is the tightest, and it sets the whole profile.
-Gradient: 1:25, so we don't need landings.
-Pylon: 5.48 metres from the nearest rail, which keeps it out of the derailment zone without extra protection.
-Mention the revision cloud: since 30% we raised the deck 250 mm to protect the OLE clearance.`,
-  `We looked at three structural forms.
-Click: the truss is cheapest, but it needs a pier in the channel, which the Environment Agency has already told us it will object to.
-Click: the tied arch clears the river entirely, but lifting 64 metres in one go needs a 1,200-tonne crane and a 72-hour possession.
-Click: cable-stayed. £8.9 million, no river pier, one 54-hour possession, and the shallowest deck.
-Click: that's why it's our preferred option.`,
-  `This is the general arrangement.
-Two spans: 46 metres over the river, 18 over the railway. The pylon stands 30 metres above the deck.
-Six main stays carry the river span; three heavier backstays tie the pylon back to the east abutment.
-Note the 6,066 dimension in amber. That's the rail clearance at the tightest point.
-Section A–A, cut through the main span, is the next sheet.`,
-  `Section A–A.
-Two steel edge boxes, 600 by 750, with an orthotropic deck plate between them. That's what gets us a 750 mm deck.
-The stays pin onto brackets outside the boxes, so they don't take any of the walking width.
-Clear width is 4 metres between handrails. In practice that's two cyclists passing a pushchair.
-The parapet is 1.4 metres with stainless mesh, rising to 1.8-metre solid screens over the railway, which the rail operator requires.`,
-  `The pylon is an A-frame, seen here along the bridge.
-The legs are steel boxes, 1,200 by 900, in S460, 40 mm plate. Section B–B shows the stiffeners.
-All 18 stays anchor in the head, in Detail 1, at 1.2-metre spacing.
-Foundations are eight 900 mm CFA piles to the mudstone.
-96 tonnes of steel, erected in two lifts.`,
-  `Design basis: Eurocodes with the UK National Annex.
-Six load cases. The two to point out: crowd loading at 5 kN per square metre, and losing any single stay with a dynamic factor of 2.
-On the right are the governing checks. Nothing is above 0.78 at this stage, so there's headroom for design development.
-Deflection under crowd load is L over 622, against a limit of L over 400.`,
-  `Six materials, each with its drawing hatch, so you'll recognise them on every sheet.
-412 tonnes of steel, 18 locked-coil stays, 640 cubic metres of concrete.
-The paint system is rated for 25 years to first major maintenance.
-Embodied carbon is 1,140 tonnes, 31% below our 2019 baseline, mainly because there's no river pier.`,
-  `This is the sheet the panel asked about at 30%.
-The first vertical mode is 2.31 hertz, just outside the worst range for footfall. The first lateral mode, 1.12, sits right at the edge of the lock-in range.
-Without damping, a dense crowd gives 0.71 metres per second squared vertically, above the 0.5 comfort limit.
-With three tuned mass dampers we get 0.32 vertical and 0.06 lateral.
-We've carried £180k as a provisional sum, which we'll confirm by testing after erection.`,
-  `Four stages.
-Click: substructure, from August to December 2027.
-Click: the back span goes over the railway in one lift, during the Easter 2028 possession: 54 hours.
-Click: the upper pylon in May, with the backstays holding the back span.
-Click: the main span in the June-to-September river window, on two temporary trestles that come out once the stays are stressed.`,
-  `The 60% estimate is £8.90 million at P50, inside the £9.40 million envelope, with P90 at £9.62 million.
-The bar is a dimension chain. Each segment is one cost element, and the hatched one is quantified risk.
-The biggest items are deck steelwork and substructure.
-Headroom to the envelope is about half a million.`,
-  `Twenty-seven months from today to opening.
-The critical path runs through the possession. The request has to be lodged by 29 January 2027.
-The hatched bands are the river windows. The main span has to land in the 2028 one.
-If everything holds, we open to the public in December 2028.`,
-  `Five residual risks.
-R1 is the one that matters: if the Easter possession isn't granted, the next suitable block is Christmas 2028, which costs about eight months.
-That's why the request goes in early and the fallback is agreed now.
-The other four are medium or low, and each has a named mitigation.`,
-  `Four decisions today.
-Click: D1, endorse the cable-stayed A-frame.
-Click: D2, confirm the 4-metre width and the 1:25 profile.
-Click: D3, the one with a deadline: authorise the possession request.
-Click: D4, note the estimate and the damper provision.`,
-  `Thank you. We'll take questions now.
+ClosePage.notes = `Thank you. We'll take questions now.
 We'd like written comments by 28 October so they feed into 90% design.
-We'll be back with you on 9 February.`,
-];
+We'll be back with you on 9 February.`;
 
 export const meta: SlideMeta = {
   title: 'Arden Street Footbridge — 60% Design Review',

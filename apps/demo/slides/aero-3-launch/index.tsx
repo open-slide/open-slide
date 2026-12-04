@@ -547,6 +547,9 @@ const Cover: Page = () => {
     </Stage>
   );
 };
+Cover.notes = `Let the speed lines run for a beat before you speak.
+"This is AERO 3, our third carbon racer, and the most important shoe Ostra will ship in 2027."
+"Next forty minutes: the market, the shoe, the proof, and exactly what we need from you." Click.`;
 
 const ShareBar = ({ y, w, color }: { y: number; w: number; color: string }) => (
   <div
@@ -632,6 +635,9 @@ const Race: Page = () => {
     </Stage>
   );
 };
+Race.notes = `Watch the volt band drop into the bar. That's the whole plan in one move.
+"The super-shoe category has grown three point four times since 2022. It's now two point nine billion euros."
+"We hold six percent of it. AERO 3 takes us to eleven by the end of 2027." Click.`;
 
 const HIST = { slot: 80, w: 56, base: 380, k: 44 };
 
@@ -796,6 +802,9 @@ const Runner: Page = () => (
     </svg>
   </Stage>
 );
+Runner.notes = `"We're not building for everyone. We're building for the sub-3:30 runner."
+Point at the volt bars: "About eleven percent of marathon finishers. Two point one million people worldwide."
+"They buy early, they buy every season, and they set the shoe the rest of the start corral wants." Click.`;
 
 const SHOE = {
   midsole:
@@ -1116,6 +1125,9 @@ const Product: Page = () => (
     </div>
   </Stage>
 );
+Product.notes = `"Here's what's under the foot."
+Walk the layers bottom up: outsole, carrier foam, a full-length carbon plate, and a top layer of PEBA we call Lift.
+"Thirty-nine millimetres at the heel, thirty-one at the forefoot, eight millimetre drop. One hundred sixty-eight grams in a men's nine." Click.`;
 
 const LabBar = ({
   name,
@@ -1264,6 +1276,9 @@ const Lab: Page = () => (
     </div>
   </Stage>
 );
+Lab.notes = `"We took it to our lab in Porto. Twenty-four runners, sixteen kilometres an hour, randomised."
+"Four point one percent better running economy than AERO 2. Eighty-seven percent energy return. Thirty-one grams lighter."
+"Note the category bar. AERO 2 had fallen behind the field. AERO 3 is ahead of it." Click.`;
 
 const SplitCell = ({
   label,
@@ -1415,6 +1430,9 @@ const Proof: Page = () => (
     </div>
   </Stage>
 );
+Proof.notes = `"Lab numbers are nice. Race results sell shoes."
+"Valencia, December: Elias Kimani wins in two oh four seventeen, negative split, in AERO 3."
+"Berlin podium in September. And six national records in prototypes this year." Click.`;
 
 const TRACK = { cx: 1420, cy: 560, r0: 300, lane: 44 };
 const lanePath = (r: number) =>
@@ -1512,6 +1530,9 @@ const Divider: Page = () => {
     </Stage>
   );
 };
+Divider.notes = `Pause on the track. Let the pace lights circle once.
+"So how do we tell the world? We don't buy the course. We draw on it."
+"Run the Line." Click.`;
 
 const ROUTE: Pt[] = [
   [24, 270],
@@ -1671,6 +1692,9 @@ const Idea: Page = () => (
     </div>
   </Stage>
 );
+Idea.notes = `"In six marathons this year, the night before the race, we paint one volt line along the full 42.195 kilometres."
+"Every runner follows it. Every broadcast camera picks it up. Every photo from the day has our colour in it."
+Read the six cities and dates, Tokyo to New York. Click.`;
 
 const RAMP = { x0: 120, y0: 908, x1: 1800 };
 const rampY = (x: number) => RAMP.y0 - (x - RAMP.x0) * T;
@@ -1776,6 +1800,9 @@ const Launch: Page = () => (
     </Steps>
   </Stage>
 );
+Launch.notes = `Four clicks, one per drop.
+"February third, athletes only. March seventh, three hundred run clubs, nine thousand pairs, the same day Tokyo gets its line."
+"March fifteenth, members. April ninth, wide release, fourteen hundred partner doors in thirty-eight markets." Click.`;
 
 const ChannelSeg = ({
   x,
@@ -1875,6 +1902,9 @@ const Price: Page = () => (
     <ChannelNote x={1471} title="300 sport-chain doors" body="MAP held for 90 days" />
   </Stage>
 );
+Price.notes = `"Two hundred sixty euros. One price everywhere, and no markdowns before September."
+"Mix: forty-five percent direct, thirty-five run specialty, twenty wholesale."
+"For specialty partners that's forty-five percent margin at full price, and MAP held for ninety days." Click.`;
 
 const QBar = ({
   x,
@@ -1942,6 +1972,9 @@ const Forecast: Page = () => (
     <QBar x={1510} k={112} q="Q4" months="Oct–Dec" note="New York + holiday" hot />
   </Stage>
 );
+Forecast.notes = `"Year one: three hundred twenty thousand pairs, about fifty-two million euros net."
+"Q2 is the wide release. Q4 is the peak, Berlin, New York and holiday."
+"This assumes all fourteen hundred doors are live on April ninth, which brings me to what we need." Click.`;
 
 const AskRow = ({
   y,
@@ -2035,6 +2068,10 @@ const Asks: Page = () => (
     </Steps>
   </Stage>
 );
+Asks.notes = `Three clicks, one per ask.
+"One: the line in your store. A four metre fixture, floor to wall. We ship it and install it by April first."
+"Two: host one launch-night run. We bring pacers and test pairs."
+"Three: your front window for ten days of launch week. Creative and install are on us." Click.`;
 
 const StartLane = ({ i }: { i: number }) => (
   <div
@@ -2116,6 +2153,9 @@ const Close: Page = () => {
     </Stage>
   );
 };
+Close.notes = `"Thank you. See you at the start line."
+"I'm Tomás Vieira, I run Global Running. My team will follow up this week with fixture specs and your allocation."
+Open for questions.`;
 
 Cover.transition = morphTransition;
 Race.transition = morphTransition;
@@ -2124,49 +2164,6 @@ export const meta: SlideMeta = {
   title: 'Ostra AERO 3 — Go-to-market, Spring 2027',
   createdAt: '2026-10-11T11:45:09.631Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `Let the speed lines run for a beat before you speak.
-"This is AERO 3, our third carbon racer, and the most important shoe Ostra will ship in 2027."
-"Next forty minutes: the market, the shoe, the proof, and exactly what we need from you." Click.`,
-  `Watch the volt band drop into the bar. That's the whole plan in one move.
-"The super-shoe category has grown three point four times since 2022. It's now two point nine billion euros."
-"We hold six percent of it. AERO 3 takes us to eleven by the end of 2027." Click.`,
-  `"We're not building for everyone. We're building for the sub-3:30 runner."
-Point at the volt bars: "About eleven percent of marathon finishers. Two point one million people worldwide."
-"They buy early, they buy every season, and they set the shoe the rest of the start corral wants." Click.`,
-  `"Here's what's under the foot."
-Walk the layers bottom up: outsole, carrier foam, a full-length carbon plate, and a top layer of PEBA we call Lift.
-"Thirty-nine millimetres at the heel, thirty-one at the forefoot, eight millimetre drop. One hundred sixty-eight grams in a men's nine." Click.`,
-  `"We took it to our lab in Porto. Twenty-four runners, sixteen kilometres an hour, randomised."
-"Four point one percent better running economy than AERO 2. Eighty-seven percent energy return. Thirty-one grams lighter."
-"Note the category bar. AERO 2 had fallen behind the field. AERO 3 is ahead of it." Click.`,
-  `"Lab numbers are nice. Race results sell shoes."
-"Valencia, December: Elias Kimani wins in two oh four seventeen, negative split, in AERO 3."
-"Berlin podium in September. And six national records in prototypes this year." Click.`,
-  `Pause on the track. Let the pace lights circle once.
-"So how do we tell the world? We don't buy the course. We draw on it."
-"Run the Line." Click.`,
-  `"In six marathons this year, the night before the race, we paint one volt line along the full 42.195 kilometres."
-"Every runner follows it. Every broadcast camera picks it up. Every photo from the day has our colour in it."
-Read the six cities and dates, Tokyo to New York. Click.`,
-  `Four clicks, one per drop.
-"February third, athletes only. March seventh, three hundred run clubs, nine thousand pairs, the same day Tokyo gets its line."
-"March fifteenth, members. April ninth, wide release, fourteen hundred partner doors in thirty-eight markets." Click.`,
-  `"Two hundred sixty euros. One price everywhere, and no markdowns before September."
-"Mix: forty-five percent direct, thirty-five run specialty, twenty wholesale."
-"For specialty partners that's forty-five percent margin at full price, and MAP held for ninety days." Click.`,
-  `"Year one: three hundred twenty thousand pairs, about fifty-two million euros net."
-"Q2 is the wide release. Q4 is the peak, Berlin, New York and holiday."
-"This assumes all fourteen hundred doors are live on April ninth, which brings me to what we need." Click.`,
-  `Three clicks, one per ask.
-"One: the line in your store. A four metre fixture, floor to wall. We ship it and install it by April first."
-"Two: host one launch-night run. We bring pacers and test pairs."
-"Three: your front window for ten days of launch week. Creative and install are on us." Click.`,
-  `"Thank you. See you at the start line."
-"I'm Tomás Vieira, I run Global Running. My team will follow up this week with fixture specs and your allocation."
-Open for questions.`,
-];
 
 export default [
   Cover,

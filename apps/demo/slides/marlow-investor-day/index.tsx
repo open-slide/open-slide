@@ -1022,6 +1022,10 @@ const Cover: Page = () => (
     </Panel>
   </Stage>
 );
+Cover.notes = `Let the command line type and the tape start moving before you speak.
+"Good morning, and welcome to Marlow's first investor day since 2022. I'm Helen Achterberg."
+"The quote on the right is yesterday's close: one eighty-four sixty-two, up one and a quarter percent."
+"If you remember one line today, make it the one under the title: fewer microseconds, more recurring revenue." Click.`;
 
 const ADV_Q = [30.1, 31.4, 32.0, 33.2, 34.5, 35.1, 35.9, 36.8, 38.9, 40.6, 41.8, 43.5];
 
@@ -1215,6 +1219,10 @@ const Snapshot: Page = () => (
     />
   </Stage>
 );
+Snapshot.notes = `"Here's 2026 on one screen."
+Point at the hero: "Average daily volume of forty-one point two billion dollars, up eighteen percent."
+Walk the four tiles left to right, top to bottom: "Net revenue two eighty-four, up fourteen. Sixty-one percent adjusted EBITDA margin. Fifty-four percent recurring. And thirteen hundred and twelve listed companies."
+"The tile that matters most is bottom left. More than half of what we earn no longer depends on how busy the market is." Click.`;
 
 const GP = (() => {
   const n = 60;
@@ -1556,6 +1564,10 @@ const Graph: Page = () => (
     </Panel>
   </Stage>
 );
+Graph.notes = `Wait for the cursor to finish the sweep.
+"Five years, sixty candles. The stock is up three point one times, volume two point four."
+Use the flags: "A, Kestrel Clearing in June 2022. B, the London engine. C, Data Cloud. D, crypto ETPs. E, thirty-eight microseconds."
+"Total shareholder return, two hundred thirty-one percent, against seventy-one for the financials index." Click.`;
 
 const Seg = ({
   from,
@@ -1915,6 +1927,10 @@ const Mix: Page = () => (
     </Panel>
   </Stage>
 );
+Mix.notes = `"This is the slide I'd frame."
+Let the bar repartition before speaking. "In 2021, thirty-eight cents of every dollar recurred. Today it's fifty-four."
+"Market data compounded at twenty-one percent a year, connectivity at twenty-two. Trading still grew, but at four."
+"Same revenue line, very different quality of earnings." Click.`;
 
 const HIST = (() => {
   const raw = Array.from({ length: 35 }, (_, i) => {
@@ -2232,6 +2248,10 @@ const Latency: Page = () => (
     </Panel>
   </Stage>
 );
+Latency.notes = `Hand to Kenji Arakawa, CTO, or deliver yourself.
+"Thirty-eight microseconds, median, from an order hitting our gateway to the acknowledgement leaving."
+Trace the wire: "Six in the gateway, nine in risk, eleven to match, twelve to publish market data."
+"P99 is sixty-one. The nearest of the large US venues is at fifty-two median. Speed is why the volume comes, and volume is why the data sells." Click.`;
 
 const MID = 62.14;
 
@@ -2510,6 +2530,10 @@ const OrderBook: Page = () => {
     </Stage>
   );
 };
+OrderBook.notes = `Mira Castell presents.
+"This is a live depth view, the product our clients pay for. Every order, every level, every venue."
+"Three thousand one hundred forty firms subscribe. Net revenue retention is one sixteen. ARR six hundred twelve million, up thirty-one."
+"The heat map underneath is usage by region and asset class. Options in the Americas is the hottest square, and APAC is where it's growing fastest." Click.`;
 
 const BoardRow = ({
   y,
@@ -2673,6 +2697,9 @@ const Divider: Page = () => (
     </Panel>
   </Stage>
 );
+Divider.notes = `Let the board finish flipping. Pause.
+"That was the franchise. Section two: where the next billion comes from."
+"We'll be done with this section by eleven twenty-five." Click.`;
 
 const SubscriberLine = () => {
   const vals = [1900, 2450, 2800, 3140, 4000, 4950, 6000];
@@ -3000,6 +3027,11 @@ const Growth: Page = () => (
     </Steps>
   </Stage>
 );
+Growth.notes = `Three clicks, one per vector.
+Click one: "Data and analytics, five hundred twenty million of incremental revenue. Subscribers from three thousand to six thousand."
+Click two: "Clearing. The Treasury clearing mandate starts in 2027, and crypto futures run through our own DCO. Three hundred thirty million."
+Click three: "Listings and indices, two hundred fifty. ETPs from four hundred twelve to six fifty, and index licensing."
+"One point one billion in total. None of it requires an acquisition." Click.`;
 
 type LL = [number, number];
 
@@ -3999,6 +4031,9 @@ const Footprint: Page = () => (
     </Panel>
   </Stage>
 );
+Footprint.notes = `"Fourteen data centres, sixty-one countries with direct access, three matching engines: New York, London, Singapore."
+Let the packets run. "Every route you see is ours or leased dark fibre. New York to London, fifty-nine point six milliseconds round trip."
+"This footprint is why a London fund and a Singapore bank can buy one Data Cloud contract instead of three." Click.`;
 
 const T_CELL_W = 38;
 const T_CELL_H = 60;
@@ -4210,6 +4245,11 @@ const Targets: Page = () => (
     </Panel>
   </Stage>
 );
+Targets.notes = `Daniel Okafor presents. Six clicks, one per row.
+"Net revenue to four point one billion, thirteen percent CAGR."
+"Recurring to sixty-two percent. Margin to sixty-four. Adjusted EPS to nine forty, seventeen percent a year."
+"ADV to fifty-eight billion. And latency from thirty-eight microseconds to twenty-five with the new engine in 2028."
+Point at the assumptions: "No M&A, constant currency, modest market growth." Click.`;
 
 const WF_BASE = 540;
 const WF_K = 76;
@@ -4421,6 +4461,9 @@ const Capital: Page = () => (
     </Panel>
   </Stage>
 );
+Capital.notes = `"Five point four billion of free cash flow over three years."
+Let each bar drop before you name it. "One point six in dividends, growing ten percent a year. Two billion in buybacks under the new authorisation. Half a billion to get leverage to one times."
+"That leaves one point three for bolt-ons. Three point six billion goes straight back to you." Click.`;
 
 const Contact = ({ x, label, lines }: { x: number; label: string; lines: [string, string] }) => (
   <div className="mx-pop" style={tm(1900 + (x - M) * 0.5, undefined, abs(x, 760, { width: 520 }))}>
@@ -4472,61 +4515,15 @@ const Close: Page = () => (
     <Contact x={M + 1200} label="Next" lines={['Q3 FY26 results', '29 Oct 2026 · 08:00 ET']} />
   </Stage>
 );
+Close.notes = `Back to Helen.
+"Same exchange. A different business: faster, more recurring, and returning more cash."
+"Priya and the IR team have the model and the replay on the site this afternoon."
+Open the floor for questions.`;
 
 export const meta: SlideMeta = {
   title: 'Marlow Exchange — Investor Day 2026',
   createdAt: '2026-10-11T12:56:58.354Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `Let the command line type and the tape start moving before you speak.
-"Good morning, and welcome to Marlow's first investor day since 2022. I'm Helen Achterberg."
-"The quote on the right is yesterday's close: one eighty-four sixty-two, up one and a quarter percent."
-"If you remember one line today, make it the one under the title: fewer microseconds, more recurring revenue." Click.`,
-  `"Here's 2026 on one screen."
-Point at the hero: "Average daily volume of forty-one point two billion dollars, up eighteen percent."
-Walk the four tiles left to right, top to bottom: "Net revenue two eighty-four, up fourteen. Sixty-one percent adjusted EBITDA margin. Fifty-four percent recurring. And thirteen hundred and twelve listed companies."
-"The tile that matters most is bottom left. More than half of what we earn no longer depends on how busy the market is." Click.`,
-  `Wait for the cursor to finish the sweep.
-"Five years, sixty candles. The stock is up three point one times, volume two point four."
-Use the flags: "A, Kestrel Clearing in June 2022. B, the London engine. C, Data Cloud. D, crypto ETPs. E, thirty-eight microseconds."
-"Total shareholder return, two hundred thirty-one percent, against seventy-one for the financials index." Click.`,
-  `"This is the slide I'd frame."
-Let the bar repartition before speaking. "In 2021, thirty-eight cents of every dollar recurred. Today it's fifty-four."
-"Market data compounded at twenty-one percent a year, connectivity at twenty-two. Trading still grew, but at four."
-"Same revenue line, very different quality of earnings." Click.`,
-  `Hand to Kenji Arakawa, CTO, or deliver yourself.
-"Thirty-eight microseconds, median, from an order hitting our gateway to the acknowledgement leaving."
-Trace the wire: "Six in the gateway, nine in risk, eleven to match, twelve to publish market data."
-"P99 is sixty-one. The nearest of the large US venues is at fifty-two median. Speed is why the volume comes, and volume is why the data sells." Click.`,
-  `Mira Castell presents.
-"This is a live depth view, the product our clients pay for. Every order, every level, every venue."
-"Three thousand one hundred forty firms subscribe. Net revenue retention is one sixteen. ARR six hundred twelve million, up thirty-one."
-"The heat map underneath is usage by region and asset class. Options in the Americas is the hottest square, and APAC is where it's growing fastest." Click.`,
-  `Let the board finish flipping. Pause.
-"That was the franchise. Section two: where the next billion comes from."
-"We'll be done with this section by eleven twenty-five." Click.`,
-  `Three clicks, one per vector.
-Click one: "Data and analytics, five hundred twenty million of incremental revenue. Subscribers from three thousand to six thousand."
-Click two: "Clearing. The Treasury clearing mandate starts in 2027, and crypto futures run through our own DCO. Three hundred thirty million."
-Click three: "Listings and indices, two hundred fifty. ETPs from four hundred twelve to six fifty, and index licensing."
-"One point one billion in total. None of it requires an acquisition." Click.`,
-  `"Fourteen data centres, sixty-one countries with direct access, three matching engines: New York, London, Singapore."
-Let the packets run. "Every route you see is ours or leased dark fibre. New York to London, fifty-nine point six milliseconds round trip."
-"This footprint is why a London fund and a Singapore bank can buy one Data Cloud contract instead of three." Click.`,
-  `Daniel Okafor presents. Six clicks, one per row.
-"Net revenue to four point one billion, thirteen percent CAGR."
-"Recurring to sixty-two percent. Margin to sixty-four. Adjusted EPS to nine forty, seventeen percent a year."
-"ADV to fifty-eight billion. And latency from thirty-eight microseconds to twenty-five with the new engine in 2028."
-Point at the assumptions: "No M&A, constant currency, modest market growth." Click.`,
-  `"Five point four billion of free cash flow over three years."
-Let each bar drop before you name it. "One point six in dividends, growing ten percent a year. Two billion in buybacks under the new authorisation. Half a billion to get leverage to one times."
-"That leaves one point three for bolt-ons. Three point six billion goes straight back to you." Click.`,
-  `Back to Helen.
-"Same exchange. A different business: faster, more recurring, and returning more cash."
-"Priya and the IR team have the model and the replay on the site this afternoon."
-Open the floor for questions.`,
-];
 
 export default [
   Cover,

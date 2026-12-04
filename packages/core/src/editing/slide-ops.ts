@@ -451,30 +451,26 @@ export function reorderDefaultExportPagesInSource(source: string, order: number[
   return source.slice(0, arrayStart) + rebuilt + source.slice(arrayEnd);
 }
 
-// Module exports that hold one entry per page, index-aligned with
-// `export default [...]`, and must follow every page reorder/delete/duplicate.
-export const PAGE_ALIGNED_EXPORTS = ['notes', 'durations'] as const;
-export type PageAlignedExport = (typeof PAGE_ALIGNED_EXPORTS)[number];
-
+// The deprecated `export const notes = [...]` holds one entry per page,
+// index-aligned with `export default [...]`, so it must follow every page
+// reorder/delete/duplicate. Notes set on the page itself need none of this.
+//
 // Every comment in the array belongs to an entry so a rebuild never drops
 // one: own-line comments lead the entry below them, a same-line comment
-// trails the entry it labels (`30, // Cover`), and comments after the last
-// entry stay at the end of the array.
-type PageAlignedEntry = { leading: string[]; text: string; trailing: string | null };
+// trails the entry it labels (`'Welcome.', // Cover`), and comments after the
+// last entry stay at the end of the array.
+type NotesEntry = { leading: string[]; text: string; trailing: string | null };
 
-type PageAlignedArrayInfo = {
+type NotesArrayInfo = {
   arrayStart: number;
   arrayEnd: number;
-  entries: PageAlignedEntry[];
+  entries: NotesEntry[];
   tail: string[];
 };
 
-const EMPTY_ENTRY: PageAlignedEntry = { leading: [], text: 'undefined', trailing: null };
+const EMPTY_ENTRY: NotesEntry = { leading: [], text: 'undefined', trailing: null };
 
-function findPageAlignedArray(
-  source: string,
-  exportName: PageAlignedExport,
-): PageAlignedArrayInfo | null | 'invalid' {
+function findNotesArray(source: string): NotesArrayInfo | null | 'invalid' {
   let ast: unknown;
   try {
     ast = babelParse(source, {
@@ -494,7 +490,7 @@ function findPageAlignedArray(
     const declarations = (decl.declarations as Array<Record<string, unknown>> | undefined) ?? [];
     for (const d of declarations) {
       const id = d.id as Record<string, unknown> | undefined;
-      if (id?.type !== 'Identifier' || id.name !== exportName) continue;
+      if (id?.type !== 'Identifier' || id.name !== 'notes') continue;
       let init = d.init as Record<string, unknown> | undefined;
       while (init && (init.type === 'TSAsExpression' || init.type === 'TSSatisfiesExpression')) {
         init = init.expression as Record<string, unknown> | undefined;
@@ -514,7 +510,7 @@ function findPageAlignedArray(
       const commentText = (i: number) => source.slice(inside[i].start, inside[i].end);
 
       const rawElements = (init.elements as Array<Record<string, unknown> | null>) ?? [];
-      const entries: PageAlignedEntry[] = [];
+      const entries: NotesEntry[] = [];
       let k = 0;
       for (let i = 0; i < rawElements.length; i++) {
         const el = rawElements[i];
@@ -556,8 +552,7 @@ function findPageAlignedArray(
 }
 
 /**
- * Reorder a page-aligned export (`export const notes = [...]`,
- * `export const durations = [...]`) to follow the page-array reorder.
+ * Reorder `export const notes = [...]` to follow the page-array reorder.
  *
  * `order[i]` is the original page index that should land at new position `i`.
  * The array is index-aligned with the pages array but may be shorter
@@ -570,26 +565,21 @@ function findPageAlignedArray(
  * exist or the reorder is a no-op, or `null` if the export's shape is too
  * surprising to touch safely.
  */
-export function reorderPageAlignedArrayInSource(
-  source: string,
-  exportName: PageAlignedExport,
-  order: number[],
-): string | null {
+export function reorderNotesArrayInSource(source: string, order: number[]): string | null {
   for (const idx of order) {
     if (!Number.isInteger(idx) || idx < 0) return null;
   }
-  const found = findPageAlignedArray(source, exportName);
+  const found = findNotesArray(source);
   if (found === 'invalid') return null;
   if (found === null) return source;
 
   const { entries } = found;
-  const pick = (i: number): PageAlignedEntry =>
-    i >= 0 && i < entries.length ? entries[i] : EMPTY_ENTRY;
-  return rebuildPageAlignedArray(source, found, order.map(pick), found.tail);
+  const pick = (i: number): NotesEntry => (i >= 0 && i < entries.length ? entries[i] : EMPTY_ENTRY);
+  return rebuildNotesArray(source, found, order.map(pick), found.tail);
 }
 
 /**
- * Remove the entry aligned with the page at `index` so a page-aligned export
+ * Remove the entry aligned with the page at `index` so the `notes` array
  * stays index-aligned with `export default [...]` after a page deletion.
  * Mirrors {@link removePageFromDefaultExportInSource}. The entry's same-line
  * comment goes with it; own-line comments above it pass to the next entry so
@@ -599,13 +589,9 @@ export function reorderPageAlignedArrayInSource(
  * exist or the index falls past the recorded entries, or `null` if the
  * export's shape is too surprising to touch safely.
  */
-export function removePageAlignedElementInSource(
-  source: string,
-  exportName: PageAlignedExport,
-  index: number,
-): string | null {
+export function removeNotesElementInSource(source: string, index: number): string | null {
   if (!Number.isInteger(index) || index < 0) return null;
-  const found = findPageAlignedArray(source, exportName);
+  const found = findNotesArray(source);
   if (found === 'invalid') return null;
   if (found === null) return source;
 
@@ -619,12 +605,12 @@ export function removePageAlignedElementInSource(
   } else {
     tail = [...removed.leading, ...tail];
   }
-  return rebuildPageAlignedArray(source, found, next, tail);
+  return rebuildNotesArray(source, found, next, tail);
 }
 
 /**
  * Duplicate the entry aligned with the page at `index`, inserting the copy
- * right after it so a page-aligned export stays index-aligned with
+ * right after it so the `notes` array stays index-aligned with
  * `export default [...]` after a page duplication. Mirrors
  * {@link duplicatePageInDefaultExportInSource}. The copy keeps the entry's
  * same-line comment but not the own-line comments above it.
@@ -634,13 +620,9 @@ export function removePageAlignedElementInSource(
  * everything after it are absent, so nothing shifts), or `null` if the shape
  * is too surprising.
  */
-export function duplicatePageAlignedElementInSource(
-  source: string,
-  exportName: PageAlignedExport,
-  index: number,
-): string | null {
+export function duplicateNotesElementInSource(source: string, index: number): string | null {
   if (!Number.isInteger(index) || index < 0) return null;
-  const found = findPageAlignedArray(source, exportName);
+  const found = findNotesArray(source);
   if (found === 'invalid') return null;
   if (found === null) return source;
 
@@ -648,23 +630,19 @@ export function duplicatePageAlignedElementInSource(
   if (index >= entries.length) return source;
   const next = entries.slice();
   next.splice(index + 1, 0, { ...next[index], leading: [] });
-  return rebuildPageAlignedArray(source, found, next, found.tail);
+  return rebuildNotesArray(source, found, next, found.tail);
 }
 
 /**
- * Open an empty slot at `index` so a page-aligned export stays index-aligned
+ * Open an empty slot at `index` so the `notes` array stays index-aligned
  * with `export default [...]` after a page is inserted there. Own-line
  * comments above the entry at `index` move with it. Returns the original
  * source when the export doesn't exist or the slot falls past the recorded
  * entries, or `null` if the shape is too surprising.
  */
-export function insertPageAlignedElementInSource(
-  source: string,
-  exportName: PageAlignedExport,
-  index: number,
-): string | null {
+export function insertNotesElementInSource(source: string, index: number): string | null {
   if (!Number.isInteger(index) || index < 0) return null;
-  const found = findPageAlignedArray(source, exportName);
+  const found = findNotesArray(source);
   if (found === 'invalid') return null;
   if (found === null) return source;
 
@@ -672,13 +650,13 @@ export function insertPageAlignedElementInSource(
   if (index >= entries.length) return source;
   const next = entries.slice();
   next.splice(index, 0, EMPTY_ENTRY);
-  return rebuildPageAlignedArray(source, found, next, found.tail);
+  return rebuildNotesArray(source, found, next, found.tail);
 }
 
-function rebuildPageAlignedArray(
+function rebuildNotesArray(
   source: string,
-  { arrayStart, arrayEnd }: PageAlignedArrayInfo,
-  entries: PageAlignedEntry[],
+  { arrayStart, arrayEnd }: NotesArrayInfo,
+  entries: NotesEntry[],
   tail: string[],
 ): string {
   const trimmed = entries.slice();

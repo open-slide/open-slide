@@ -81,11 +81,6 @@ describe('scheduleDeltaMs', () => {
     expect(scheduleDeltaMs(times, budgets, 3, 31_000)).toBe(-1000);
   });
 
-  it('ignores invalid budgets', () => {
-    const times = foldPageTime(createPageTimes(0), 0, 10_000);
-    expect(scheduleDeltaMs(times, [Number.NaN, -5, 0], 2, 10_000)).toBe(0);
-  });
-
   it('leaves the delta alone on a detour back to an earlier page', () => {
     let times = foldPageTime(createPageTimes(0), 0, 10_000);
     times = foldPageTime(times, 2, 30_000);
@@ -99,18 +94,16 @@ describe('scheduleDeltaMs', () => {
 
 describe('pageBudget', () => {
   it('returns positive finite seconds', () => {
-    expect(pageBudget([30, 0.5], 0)).toBe(30);
-    expect(pageBudget([30, 0.5], 1)).toBe(0.5);
+    expect(pageBudget({ timeBudget: 30 })).toBe(30);
+    expect(pageBudget({ timeBudget: 0.5 })).toBe(0.5);
   });
 
-  it('treats missing, non-finite, zero and negative entries as no budget', () => {
-    expect(pageBudget(undefined, 0)).toBeUndefined();
-    expect(pageBudget([undefined], 0)).toBeUndefined();
-    expect(pageBudget([30], 5)).toBeUndefined();
-    expect(pageBudget([Number.NaN, Number.POSITIVE_INFINITY, 0, -5], 0)).toBeUndefined();
-    expect(pageBudget([Number.NaN, Number.POSITIVE_INFINITY, 0, -5], 1)).toBeUndefined();
-    expect(pageBudget([Number.NaN, Number.POSITIVE_INFINITY, 0, -5], 2)).toBeUndefined();
-    expect(pageBudget([Number.NaN, Number.POSITIVE_INFINITY, 0, -5], 3)).toBeUndefined();
-    expect(pageBudget(['30' as unknown as number], 0)).toBeUndefined();
+  it('treats missing, non-finite, zero and negative values as no budget', () => {
+    expect(pageBudget(undefined)).toBeUndefined();
+    expect(pageBudget({})).toBeUndefined();
+    for (const timeBudget of [Number.NaN, Number.POSITIVE_INFINITY, 0, -5]) {
+      expect(pageBudget({ timeBudget })).toBeUndefined();
+    }
+    expect(pageBudget({ timeBudget: '30' as unknown as number })).toBeUndefined();
   });
 });
