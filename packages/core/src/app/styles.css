@@ -419,7 +419,8 @@ html[data-translucent] body {
  * 30%-wide next-slide preview with its 22px label, and never shorter than
  * the console's own ~160px. Spare height enlarges the next-slide preview
  * until the console is down to the 288px its readouts need; spare width
- * goes to the notes.
+ * goes to the notes. Dragging a divider sets --stage-w or --now-w, which
+ * replace the automatic split until the divider is double-clicked.
  */
 @media (min-width: 1024px) {
   .presenter-main,
@@ -431,8 +432,14 @@ html[data-translucent] body {
     --fit-preview: calc((100cqh - 38px) * var(--slide-ar) / 1.3);
     --fit-console: calc((100cqh - 176px) * var(--slide-ar));
     grid-template-columns:
-      min(calc(100cqw - 20px - var(--notes-min)), var(--fit-preview), var(--fit-console))
+      var(
+        --stage-w,
+        min(calc(100cqw - 20px - var(--notes-min)), var(--fit-preview), var(--fit-console))
+      )
       minmax(0, 1fr);
+  }
+  .presenter-now {
+    width: min(100%, var(--now-w, 100%));
   }
   .presenter-row {
     flex: 1 1 0;

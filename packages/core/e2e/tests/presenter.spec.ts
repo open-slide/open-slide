@@ -47,6 +47,47 @@ test.describe('presenter view', () => {
     await expect(counter(popup)).toHaveAttribute('placeholder', '01');
   });
 
+  test('panes resize by dragging, persist, and reset on double-click', async ({ page }) => {
+    await page.goto('/s/alpha/presenter');
+    await expect(page.getByText('Alpha speaker note')).toBeVisible({ timeout: 30_000 });
+    const notes = page.locator('section', { hasText: 'Speaker notes' }).last();
+    const slide = page.locator('.presenter-now');
+    const width = async () => (await notes.boundingBox())?.width ?? 0;
+    const height = async () => (await slide.boundingBox())?.height ?? 0;
+    const drag = async (name: string, dx: number, dy: number) => {
+      const box = await page.getByRole('separator', { name }).boundingBox();
+      if (!box) throw new Error(`no ${name} divider`);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy, { steps: 5 });
+      await page.mouse.up();
+    };
+
+    const autoWidth = await width();
+    const autoHeight = await height();
+    await drag('Resize speaker notes', -150, 0);
+    await drag('Resize current slide', 0, -80);
+    const dragged = { width: await width(), height: await height() };
+    expect(dragged.width).toBeGreaterThan(autoWidth + 100);
+    expect(dragged.height).toBeLessThan(autoHeight - 50);
+
+    await page.reload();
+    await expect(page.getByText('Alpha speaker note')).toBeVisible({ timeout: 30_000 });
+    expect(Math.abs((await width()) - dragged.width)).toBeLessThan(2);
+    expect(Math.abs((await height()) - dragged.height)).toBeLessThan(2);
+
+    const divider = page.getByRole('separator', { name: 'Resize speaker notes' });
+    await divider.focus();
+    await page.keyboard.press('ArrowLeft');
+    expect(await width()).toBeGreaterThan(dragged.width);
+    await expect(counter(page)).toHaveAttribute('placeholder', '01');
+
+    await divider.dblclick();
+    await page.getByRole('separator', { name: 'Resize current slide' }).dblclick();
+    await expect.poll(width).toBeCloseTo(autoWidth, 0);
+    await expect.poll(height).toBeCloseTo(autoHeight, 0);
+  });
+
   test('progress segments jump, and Space activates a tabbed-to control', async ({ page }) => {
     await page.goto('/s/alpha/presenter');
     await expect(counter(page)).toBeVisible({ timeout: 30_000 });

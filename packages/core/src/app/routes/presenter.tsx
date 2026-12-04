@@ -38,6 +38,8 @@ import {
   pageElapsedMs,
   scheduleDeltaMs,
 } from '../components/present/page-timer';
+import { PaneDivider } from '../components/present/pane-divider';
+import { useStoredPane } from '../components/present/pane-split';
 import {
   type PresenterState,
   usePresenterChannel,
@@ -72,6 +74,10 @@ export function Presenter() {
   const [hasProjection, setHasProjection] = useState(false);
   const requestedRef = useRef(false);
   const t = useLocale();
+  const [stageFrac, setStageFrac] = useStoredPane('open-slide:presenter-stage-width');
+  const [nowFrac, setNowFrac] = useStoredPane('open-slide:presenter-slide-height');
+  const columnsRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const [, setWarmedTick] = useState(0);
   const handleAssetsWarmed = useCallback(() => {
     markDeckWarmed(slideId);
@@ -272,8 +278,34 @@ export function Presenter() {
         className="presenter-main min-h-0 flex-1 overflow-y-auto px-4 pb-4 lg:overflow-hidden lg:px-5 lg:pb-5"
         style={{ '--slide-ar': CANVAS_WIDTH / CANVAS_HEIGHT } as CSSProperties}
       >
-        <div className="presenter-columns flex min-h-full flex-col gap-4 lg:grid lg:h-full lg:grid-rows-[minmax(0,1fr)] lg:gap-5">
-          <div className="flex min-h-0 flex-col gap-4">
+        <div
+          ref={columnsRef}
+          className="presenter-columns flex min-h-full flex-col gap-4 lg:grid lg:h-full lg:grid-rows-[minmax(0,1fr)] lg:gap-5"
+          style={
+            {
+              '--stage-w':
+                stageFrac === null
+                  ? undefined
+                  : `clamp(320px, calc(${stageFrac} * (100cqw - 20px)), calc(100cqw - 260px))`,
+              '--now-w':
+                nowFrac === null
+                  ? undefined
+                  : `min(calc(${nowFrac} * 100cqh * var(--slide-ar)), calc((100cqh - 176px) * var(--slide-ar)))`,
+            } as CSSProperties
+          }
+        >
+          <div ref={stageRef} className="relative flex min-h-0 flex-col gap-4">
+            <PaneDivider
+              orientation="vertical"
+              label={t.presenter.resizeNotes}
+              value={stageFrac}
+              onChange={setStageFrac}
+              measure={() => ({
+                size: stageRef.current?.offsetWidth ?? 0,
+                total: (columnsRef.current?.clientWidth ?? 0) - 20,
+              })}
+              className="-right-5 hidden lg:block"
+            />
             <NowShowing
               pageTimes={pageTimes}
               index={index}
@@ -300,6 +332,22 @@ export function Presenter() {
                 </div>
               )}
             </NowShowing>
+
+            <div className="relative -my-2 hidden h-0 lg:block">
+              <PaneDivider
+                orientation="horizontal"
+                label={t.presenter.resizeCurrentSlide}
+                value={nowFrac}
+                onChange={setNowFrac}
+                measure={() => ({
+                  size:
+                    stageRef.current?.querySelector<HTMLElement>('.presenter-now')?.offsetHeight ??
+                    0,
+                  total: columnsRef.current?.clientHeight ?? 0,
+                })}
+                className="-top-2"
+              />
+            </div>
 
             <div className="presenter-row grid shrink-0 gap-4 sm:grid-cols-[minmax(0,1fr)_30%]">
               <PresenterConsole
@@ -385,7 +433,7 @@ function NowShowing({
       <section
         aria-label={t.presenter.nowShowing}
         className={cn(
-          'relative w-full shrink-0 overflow-hidden rounded-[8px] bg-black shadow-[0_20px_50px_-24px_oklch(0_0_0/0.9)]',
+          'presenter-now relative w-full shrink-0 overflow-hidden rounded-[8px] bg-black shadow-[0_20px_50px_-24px_oklch(0_0_0/0.9)]',
           over ? 'ring-2 ring-destructive' : 'ring-1 ring-white/10',
         )}
         style={{ aspectRatio: `${CANVAS_WIDTH}/${CANVAS_HEIGHT}` }}

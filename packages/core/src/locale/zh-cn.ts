@@ -152,6 +152,8 @@ export const zhCN: Locale = {
     speakerNotes: '演讲备注',
     notesTextSmaller: '缩小备注文字',
     notesTextLarger: '放大备注文字',
+    resizeNotes: '调整演讲者备注大小',
+    resizeCurrentSlide: '调整当前幻灯片大小',
     noNotesPrefix: '该幻灯片没有演讲备注。在你的幻灯片模块中添加 ',
     noNotesSuffix: ' 即可在此查看备注。',
     blackScreen: '黑屏',
