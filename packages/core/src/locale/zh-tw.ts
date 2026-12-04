@@ -152,6 +152,8 @@ export const zhTW: Locale = {
     speakerNotes: '演講備忘',
     notesTextSmaller: '縮小備忘文字',
     notesTextLarger: '放大備忘文字',
+    editNotes: '編輯備忘稿',
+    doneEditingNotes: '完成編輯備忘稿',
     noNotesPrefix: '此投影片沒有演講備忘。在你的投影片模組中加入 ',
     noNotesSuffix: ' 即可在此查看備忘。',
     blackScreen: '黑屏',

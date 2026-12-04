@@ -154,6 +154,8 @@ export const es: Locale = {
     speakerNotes: 'Notas del ponente',
     notesTextSmaller: 'Reducir texto de las notas',
     notesTextLarger: 'Ampliar texto de las notas',
+    editNotes: 'Editar notas',
+    doneEditingNotes: 'Terminar de editar las notas',
     noNotesPrefix: 'Esta diapositiva no tiene notas. Añade ',
     noNotesSuffix: ' al módulo de la presentación para verlas aquí.',
     blackScreen: 'Pantalla negra',

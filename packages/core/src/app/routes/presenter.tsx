@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Pause,
+  Pencil,
   Play,
   RotateCcw,
   Square,
@@ -25,12 +26,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cachedNotes, useNotes } from '@/lib/inspector/use-notes';
 import { hasModifier, isBackwardKey, isForwardKey, isTypingTarget } from '@/lib/keys';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { format, useLocale } from '@/lib/use-locale';
 import { useNow } from '@/lib/use-now';
 import { cn, formatClock, pad2 } from '@/lib/utils';
 import { NoteMarkdown } from '../components/note-markdown';
+import { noteStatusLabel } from '../components/notes-drawer';
 import {
   createPageTimes,
   type PageTimes,
@@ -353,7 +356,7 @@ export function Presenter() {
             </div>
           </div>
 
-          <SpeakerNotes index={index} note={note} />
+          <SpeakerNotes slideId={slideId} index={index} note={note} />
         </div>
       </main>
     </div>
@@ -950,8 +953,18 @@ const NOTES_FONT_SIZES = [11, 12, 13.5, 15, 17, 20, 24, 28];
 const NOTES_FONT_SIZE_DEFAULT_INDEX = 3;
 const NOTES_FONT_SIZE_STORAGE_KEY = 'open-slide:presenter-notes-font-size';
 
-function SpeakerNotes({ index, note }: { index: number; note: string | undefined }) {
+function SpeakerNotes({
+  slideId,
+  index,
+  note,
+}: {
+  slideId: string;
+  index: number;
+  note: string | undefined;
+}) {
   const t = useLocale();
+  const [editing, setEditing] = useState(false);
+  const shown = cachedNotes(slideId, index) ?? note;
   const [sizeIndex, setSizeIndex] = useState(() => {
     if (typeof window === 'undefined') return NOTES_FONT_SIZE_DEFAULT_INDEX;
     const stored = Number(window.localStorage.getItem(NOTES_FONT_SIZE_STORAGE_KEY));
@@ -987,26 +1000,99 @@ function SpeakerNotes({ index, note }: { index: number; note: string | undefined
           >
             <AArrowUp className="size-4" />
           </ConsoleButton>
+          {import.meta.env.DEV && (
+            <ConsoleButton
+              label={editing ? t.presenter.doneEditingNotes : t.presenter.editNotes}
+              variant="ghost"
+              size="icon-sm"
+              aria-pressed={editing}
+              onClick={() => setEditing((e) => !e)}
+              className={cn(editing && 'bg-brand-soft text-brand hover:bg-brand-soft')}
+            >
+              {editing ? <Check className="size-4" /> : <Pencil className="size-3.5" />}
+            </ConsoleButton>
+          )}
         </div>
       </div>
-      <div
-        key={index}
-        className="scroll-fade min-h-0 flex-1 overflow-y-auto px-4 pb-4 leading-[1.65] text-foreground/90"
-        style={{ fontSize: NOTES_FONT_SIZES[sizeIndex] }}
-      >
-        {note?.trim() ? (
-          <NoteMarkdown text={note} />
-        ) : (
-          <span className="text-muted-foreground">
-            {t.presenter.noNotesPrefix}
-            <code className="rounded-[3px] bg-muted px-1 py-0.5 font-mono text-[0.9em]">
-              export const notes = […]
-            </code>
-            {t.presenter.noNotesSuffix}
-          </span>
-        )}
-      </div>
+      {editing ? (
+        <NotesEditor
+          slideId={slideId}
+          index={index}
+          initial={note}
+          fontSize={NOTES_FONT_SIZES[sizeIndex]}
+          onDone={() => setEditing(false)}
+        />
+      ) : (
+        // biome-ignore lint/a11y/noStaticElementInteractions: pointer-only shortcut; the pencil button is the keyboard path
+        <div
+          key={index}
+          className="scroll-fade min-h-0 flex-1 overflow-y-auto px-4 pb-4 leading-[1.65] text-foreground/90"
+          style={{ fontSize: NOTES_FONT_SIZES[sizeIndex] }}
+          onDoubleClick={import.meta.env.DEV ? () => setEditing(true) : undefined}
+        >
+          {shown?.trim() ? (
+            <NoteMarkdown text={shown} />
+          ) : (
+            <span className="text-muted-foreground">
+              {t.presenter.noNotesPrefix}
+              <code className="rounded-[3px] bg-muted px-1 py-0.5 font-mono text-[0.9em]">
+                export const notes = […]
+              </code>
+              {t.presenter.noNotesSuffix}
+            </span>
+          )}
+        </div>
+      )}
     </section>
+  );
+}
+
+// Saves as you type, like the editor's notes drawer. Leaving edit mode
+// unmounts this, and useNotes hands any unsaved text to a retried write.
+function NotesEditor({
+  slideId,
+  index,
+  initial,
+  fontSize,
+  onDone,
+}: {
+  slideId: string;
+  index: number;
+  initial: string | undefined;
+  fontSize: number;
+  onDone: () => void;
+}) {
+  const t = useLocale();
+  const { value, setValue, status, flush } = useNotes(slideId, index, initial);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-1.5 px-4 pb-3">
+      <textarea
+        // biome-ignore lint/a11y/noAutofocus: entering edit mode is an explicit request to type
+        autoFocus
+        aria-label={t.presenter.speakerNotes}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={() => void flush()}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          onDone();
+        }}
+        placeholder={t.notesDrawer.placeholder}
+        spellCheck
+        className="min-h-0 flex-1 resize-none rounded-[6px] bg-card px-3 py-2 leading-[1.65] text-card-foreground outline-none ring-1 ring-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/30"
+        style={{ fontSize }}
+      />
+      <span
+        aria-live="polite"
+        className={cn(
+          'h-4 truncate text-[11px]',
+          status.kind === 'error' ? 'text-destructive' : 'text-muted-foreground',
+        )}
+      >
+        {noteStatusLabel(t, status)}
+      </span>
+    </div>
   );
 }
 

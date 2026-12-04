@@ -153,6 +153,8 @@ export const en: Locale = {
     speakerNotes: 'Speaker notes',
     notesTextSmaller: 'Make notes text smaller',
     notesTextLarger: 'Make notes text larger',
+    editNotes: 'Edit notes',
+    doneEditingNotes: 'Done editing notes',
     noNotesPrefix: 'No speaker notes for this slide. Add ',
     noNotesSuffix: ' to your slide module to see notes here.',
     blackScreen: 'Black screen',

@@ -1,5 +1,11 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enterPlayMode, openSlide } from './helpers.ts';
+import {
+  deleteSlide,
+  duplicateSlide,
+  enterPlayMode,
+  openSlide,
+  readSlideSource,
+} from './helpers.ts';
 
 const counter = (page: Page) => page.getByRole('textbox', { name: 'Jump' });
 
@@ -189,5 +195,50 @@ test.describe('presenter view', () => {
       'aria-pressed',
       'true',
     );
+  });
+});
+
+test.describe('presenter notes editing', () => {
+  test.afterEach(async ({ request }) => {
+    await deleteSlide(request, 'presenter-notes');
+  });
+
+  test('edits notes in place and saves them to the slide module', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await duplicateSlide(request, 'alpha', 'presenter-notes');
+    await openSlide(page, 'presenter-notes');
+    await enterPlayMode(page);
+    const popupPromise = context.waitForEvent('page');
+    await page.keyboard.press('p');
+    const popup = await popupPromise;
+    await expect(popup.getByText('Alpha speaker note')).toBeVisible({ timeout: 30_000 });
+
+    await popup.getByRole('button', { name: 'Edit notes', exact: true }).click();
+    const box = popup.getByRole('textbox', { name: 'Speaker notes' });
+    await expect(box).toBeFocused();
+    await box.fill('Edited in the presenter');
+    await box.press('ArrowRight');
+    await expect
+      .poll(() => readSlideSource('presenter-notes'))
+      .toContain('Edited in the presenter');
+    await expect(counter(popup)).toHaveAttribute('placeholder', '01');
+
+    await box.press('Escape');
+    await expect(box).toBeHidden();
+    await expect(popup.getByText('Edited in the presenter')).toBeVisible();
+
+    await popup.keyboard.press('ArrowRight');
+    await expect(page).toHaveURL(/[?&]p=2/);
+    await popup.keyboard.press('ArrowLeft');
+    await expect(counter(popup)).toHaveAttribute('placeholder', '01');
+    await expect(popup.getByText('Edited in the presenter')).toBeVisible();
+
+    const shown = await popup.getByText('Edited in the presenter').boundingBox();
+    if (!shown) throw new Error('notes not shown');
+    await popup.mouse.dblclick(shown.x + 5, shown.y + 5);
+    await expect(box).toBeFocused();
   });
 });
