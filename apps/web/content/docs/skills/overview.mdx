@@ -9,7 +9,7 @@ ships with agent rules and a set of skills the agent invokes by name.
 ## What ships in the workspace
 
 `npx @open-slide/cli init` generates an `AGENTS.md` (and `CLAUDE.md`) at the
-root with the framework's hard rules, plus five skills under
+root with the project's ground rules, plus five skills under
 `.agents/skills/` (with `.claude/skills/` symlinks for Claude Code):
 
 - [`/create-slide`](/docs/skills/create-slide)
@@ -22,16 +22,18 @@ The skills are kept inside the workspace (not the agent's global config) so
 they version with the project. `open-slide sync:skills` re-syncs them from
 the package if you upgrade.
 
-## The hard rules (`AGENTS.md`)
+## The ground rules (`AGENTS.md`)
 
-- Slides go under `slides/<kebab-case-id>/`.
-- Entry is `slides/<id>/index.tsx`.
-- Assets sit in `slides/<id>/assets/`.
-- Don't touch `package.json`, `open-slide.config.ts`, or other slides.
-- Don't add dependencies. Use only React and standard web APIs.
+`AGENTS.md` is three lines:
 
-These constraints keep an agent from accidentally installing a UI library,
-rewriting global config, or stomping on another deck.
+- Don't edit `package.json`, `open-slide.config.ts`, or decks you weren't
+  asked about.
+- Run the `check` script before finishing and fix what it reports.
+- Update skills with `sync:skills` rather than editing them in place.
+
+Everything else an agent could get wrong mechanically — where a deck lives,
+what it may import, how `notes` line up with pages — is reported by
+[`open-slide check`](/docs/cli/check) instead of being written out as prose.
 
 ## Bring your own agent
 
@@ -40,7 +42,7 @@ workspace can author slides — Claude Code, Codex, Cursor, Gemini CLI,
 OpenCode, Windsurf, and Zed all work. To author cleanly, the agent needs to:
 
 1. **Read the rules.** `AGENTS.md` (and `CLAUDE.md`) at the workspace root
-   define the file contract and constraints.
+   point it at the `check` script, which enforces the file contract.
 2. **Find the skills.** The five skills above live under `.agents/skills/`
    (or wherever that agent looks for skills).
 3. **Edit files.** That's it. There is no per-agent SDK.
