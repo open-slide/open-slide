@@ -230,5 +230,10 @@ test.describe('presenter notes editing', () => {
     if (!shown) throw new Error('notes not shown');
     await popup.mouse.dblclick(shown.x + 5, shown.y + 5);
     await expect(box).toBeFocused();
+
+    await box.fill('Closed before the save');
+    await box.press('Escape');
+    await expect(popup.getByText('Closed before the save')).toBeVisible();
+    await expect.poll(() => readSlideSource('alpha')).toContain('Closed before the save');
   });
 });

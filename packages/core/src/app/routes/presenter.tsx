@@ -19,6 +19,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useReducer,
   useRef,
   useState,
 } from 'react';
@@ -964,6 +965,7 @@ function SpeakerNotes({
 }) {
   const t = useLocale();
   const [editing, setEditing] = useState(false);
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
   const shown = cachedNotes(slideId, index) ?? note;
   const [sizeIndex, setSizeIndex] = useState(() => {
     if (typeof window === 'undefined') return NOTES_FONT_SIZE_DEFAULT_INDEX;
@@ -1021,6 +1023,7 @@ function SpeakerNotes({
           initial={note}
           fontSize={NOTES_FONT_SIZES[sizeIndex]}
           onDone={() => setEditing(false)}
+          onClosed={refresh}
         />
       ) : (
         // biome-ignore lint/a11y/noStaticElementInteractions: pointer-only shortcut; the pencil button is the keyboard path
@@ -1055,15 +1058,20 @@ function NotesEditor({
   initial,
   fontSize,
   onDone,
+  onClosed,
 }: {
   slideId: string;
   index: number;
   initial: string | undefined;
   fontSize: number;
   onDone: () => void;
+  onClosed: () => void;
 }) {
   const t = useLocale();
   const { value, setValue, status, flush } = useNotes(slideId, index, initial);
+  // Declared after useNotes so its cleanup has already handed unsaved text to
+  // cachedNotes when the read view re-renders.
+  useEffect(() => onClosed, [onClosed]);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5 px-4 pb-3">
       <textarea
