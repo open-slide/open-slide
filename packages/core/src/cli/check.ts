@@ -1,7 +1,13 @@
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { Node } from '@babel/types';
+import {
+  type File,
+  type JSXElement,
+  type JSXFragment,
+  type Node,
+  VISITOR_KEYS,
+} from '@babel/types';
 import chalk from 'chalk';
 import { tryParse } from '../editing/babel-walk.ts';
 import { SLIDE_ID_RE } from '../editing/slide-ops.ts';
@@ -22,6 +28,34 @@ function unwrap(node: Node | null | undefined): Node | null {
     inner = inner.expression;
   }
   return inner;
+}
+
+function findStepsOutsideSteps(ast: File): JSXElement[] {
+  const found: JSXElement[] = [];
+  const visit = (node: Node, parent: JSXElement | JSXFragment | null) => {
+    let enclosing = parent;
+    if (node.type === 'JSXElement') {
+      const name = node.openingElement.name;
+      const parentName = parent?.type === 'JSXElement' ? parent.openingElement.name : null;
+      const insideSteps = parentName?.type === 'JSXIdentifier' && parentName.name === 'Steps';
+      if (name.type === 'JSXIdentifier' && name.name === 'Step' && parent && !insideSteps) {
+        found.push(node);
+      }
+      enclosing = node;
+    } else if (node.type === 'JSXFragment') {
+      enclosing = node;
+    }
+    for (const key of VISITOR_KEYS[node.type] ?? []) {
+      const child = (node as unknown as Record<string, Node | Node[] | null>)[key];
+      if (Array.isArray(child)) {
+        for (const item of child) if (item) visit(item, enclosing);
+      } else if (child) {
+        visit(child, enclosing);
+      }
+    }
+  };
+  visit(ast.program, null);
+  return found;
 }
 
 function isAllowedImport(spec: string): boolean {
@@ -70,6 +104,21 @@ export function checkSlideSource(
       for (const decl of node.declaration.declarations) {
         if (decl.id.type === 'Identifier') exported.set(decl.id.name, unwrap(decl.init));
       }
+    }
+  }
+
+  const importsStep = ast.program.body.some(
+    (node) =>
+      node.type === 'ImportDeclaration' &&
+      node.source.value === '@open-slide/core' &&
+      node.specifiers.some((spec) => spec.local.name === 'Step'),
+  );
+  if (importsStep) {
+    for (const step of findStepsOutsideSteps(ast)) {
+      add(
+        step,
+        '`<Step>` is not a direct child of `<Steps>`, so it renders already revealed and never waits for a click. Move the wrapper element inside the `<Step>`.',
+      );
     }
   }
 

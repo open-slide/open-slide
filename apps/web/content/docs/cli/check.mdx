@@ -23,5 +23,6 @@ last thing an agent runs before handing a deck back.
 | `notes` or `durations` with more entries than pages | Entries pair with pages by index, so the extras are never shown. |
 | `meta.theme` that names no file in `themes/`, an empty `meta.title`, or a `meta.createdAt` that isn't an ISO date string | These are read without running the file. |
 | `rem`, `vw`, `vh`, `vmin` or `vmax` | Pages are a fixed 1920×1080 canvas scaled as a whole, so sizes are in px. |
+| A `<Step>` that isn't a direct child of `<Steps>` | It renders already revealed and never waits for a click. |
 | A `.md` or `.txt` file inside a deck folder | Speaker notes belong in `export const notes`, where the presenter view shows them. |
 | A folder name that isn't a valid slide id, or has no `index.tsx` | The deck is never listed. |

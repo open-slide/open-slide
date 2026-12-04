@@ -71,6 +71,20 @@ describe('checkSlideSource', () => {
     expect(messages(page(`fontFamily: 'var(--osd-font-display)'`))).toEqual([]);
   });
 
+  it('reports a Step that Steps cannot see', () => {
+    const page = (body: string) =>
+      `import { Step, Steps } from '@open-slide/core';\nconst A = () => <div>${body}</div>;\nexport default [A];`;
+    expect(messages(page('<Steps><Step>a</Step><p>b</p><Step>c</Step></Steps>'))).toEqual([]);
+    expect(messages(page('<Steps>{items.map((i) => <Step key={i}>{i}</Step>)}</Steps>'))).toEqual(
+      [],
+    );
+    expect(messages(page('<Steps><ul><Step>a</Step></ul></Steps>'))[0]).toContain(
+      'not a direct child of `<Steps>`',
+    );
+    expect(messages(page('<Steps><><Step>a</Step></></Steps>'))).toHaveLength(1);
+    expect(messages(page('<Step>a</Step>'))).toHaveLength(1);
+  });
+
   it('reports a file that does not parse', () => {
     expect(messages(`export default [`)[0]).toMatch(/does not parse|no default export/);
   });
