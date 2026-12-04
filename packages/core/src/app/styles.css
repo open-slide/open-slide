@@ -439,7 +439,12 @@ html[data-translucent] body {
       minmax(0, 1fr);
   }
   .presenter-now {
-    width: min(100%, var(--now-w, 100%));
+    /* --now-extra is the Slide time row, shown when the deck has durations. */
+    width: min(
+      100%,
+      var(--now-w, 100%),
+      calc((100cqh - 176px - var(--now-extra, 0px)) * var(--slide-ar))
+    );
   }
   .presenter-row {
     flex: 1 1 0;

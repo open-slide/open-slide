@@ -23,8 +23,20 @@ export function PaneDivider({
   className?: string;
 }) {
   const [dragging, setDragging] = useState(false);
+  const [rendered, setRendered] = useState<number | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ start: number; size: number; total: number } | null>(null);
   const vertical = orientation === 'vertical';
+
+  // CSS clamps the stored fraction, so report and step from the size on screen.
+  const renderedFraction = () => {
+    const { size, total } = measure();
+    return total > 0 ? clampPane(size / total) : (value ?? 0.5);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure after each resize lands
+  useEffect(() => {
+    if (document.activeElement === ref.current) setRendered(renderedFraction());
+  }, [value]);
   const pos = (e: React.PointerEvent) => (vertical ? e.clientX : e.clientY);
 
   useEffect(() => {
@@ -71,8 +83,7 @@ export function PaneDivider({
     if (e.key !== grow && e.key !== shrink) return;
     e.preventDefault();
     e.stopPropagation();
-    const { size, total } = measure();
-    const current = value ?? (total > 0 ? size / total : 0.5);
+    const current = renderedFraction();
     const step = e.shiftKey ? 0.05 : 0.01;
     onChange(current + (e.key === grow ? step : -step));
   };
@@ -83,7 +94,8 @@ export function PaneDivider({
       role="separator"
       aria-orientation={vertical ? 'vertical' : 'horizontal'}
       aria-label={label}
-      aria-valuenow={value === null ? undefined : Math.round(clampPane(value) * 100)}
+      ref={ref}
+      aria-valuenow={Math.round((rendered ?? value ?? 0.5) * 100)}
       aria-valuemin={PANE_MIN * 100}
       aria-valuemax={PANE_MAX * 100}
       tabIndex={0}
@@ -92,6 +104,7 @@ export function PaneDivider({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onKeyDown={onKeyDown}
+      onFocus={() => setRendered(renderedFraction())}
       onDoubleClick={() => onChange(null)}
       className={cn(
         'group/divider absolute z-20 touch-none rounded-full outline-none',

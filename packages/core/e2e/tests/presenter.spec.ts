@@ -88,6 +88,28 @@ test.describe('presenter view', () => {
     await expect.poll(height).toBeCloseTo(autoHeight, 0);
   });
 
+  test('a wide stage on a short window keeps the console on screen', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 640 });
+    await page.goto('/s/alpha/presenter');
+    await expect(page.getByText('Alpha speaker note')).toBeVisible({ timeout: 30_000 });
+    const divider = page.getByRole('separator', { name: 'Resize speaker notes' });
+    await divider.focus();
+    await expect(divider).toHaveAttribute('aria-valuenow', /^\d+$/);
+
+    const box = await divider.boundingBox();
+    if (!box) throw new Error('no divider');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 500, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+
+    const next = await page
+      .getByRole('button', { name: 'Next slide (→)', exact: true })
+      .boundingBox();
+    expect(next).not.toBeNull();
+    expect((next?.y ?? 0) + (next?.height ?? 0)).toBeLessThanOrEqual(620);
+  });
+
   test('progress segments jump, and Space activates a tabbed-to control', async ({ page }) => {
     await page.goto('/s/alpha/presenter');
     await expect(counter(page)).toBeVisible({ timeout: 30_000 });

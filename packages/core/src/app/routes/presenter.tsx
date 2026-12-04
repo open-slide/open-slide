@@ -283,14 +283,13 @@ export function Presenter() {
           className="presenter-columns flex min-h-full flex-col gap-4 lg:grid lg:h-full lg:grid-rows-[minmax(0,1fr)] lg:gap-5"
           style={
             {
+              '--now-extra': slide.durations === undefined ? undefined : '36px',
               '--stage-w':
                 stageFrac === null
                   ? undefined
                   : `clamp(320px, calc(${stageFrac} * (100cqw - 20px)), calc(100cqw - 260px))`,
               '--now-w':
-                nowFrac === null
-                  ? undefined
-                  : `min(calc(${nowFrac} * 100cqh * var(--slide-ar)), calc((100cqh - 176px) * var(--slide-ar)))`,
+                nowFrac === null ? undefined : `calc(${nowFrac} * 100cqh * var(--slide-ar))`,
             } as CSSProperties
           }
         >
