@@ -1,11 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import {
-  deleteSlide,
-  duplicateSlide,
-  enterPlayMode,
-  openSlide,
-  readSlideSource,
-} from './helpers.ts';
+import { enterPlayMode, openSlide, readSlideSource } from './helpers.ts';
 
 const counter = (page: Page) => page.getByRole('textbox', { name: 'Jump' });
 
@@ -200,16 +194,14 @@ test.describe('presenter view', () => {
 
 test.describe('presenter notes editing', () => {
   test.afterEach(async ({ request }) => {
-    await deleteSlide(request, 'presenter-notes');
+    const res = await request.put('/__notes', {
+      data: { slideId: 'alpha', index: 0, text: 'Alpha speaker note' },
+    });
+    expect(res.ok()).toBe(true);
   });
 
-  test('edits notes in place and saves them to the slide module', async ({
-    page,
-    context,
-    request,
-  }) => {
-    await duplicateSlide(request, 'alpha', 'presenter-notes');
-    await openSlide(page, 'presenter-notes');
+  test('edits notes in place and saves them to the slide module', async ({ page, context }) => {
+    await openSlide(page, 'alpha');
     await enterPlayMode(page);
     const popupPromise = context.waitForEvent('page');
     await page.keyboard.press('p');
@@ -221,9 +213,7 @@ test.describe('presenter notes editing', () => {
     await expect(box).toBeFocused();
     await box.fill('Edited in the presenter');
     await box.press('ArrowRight');
-    await expect
-      .poll(() => readSlideSource('presenter-notes'))
-      .toContain('Edited in the presenter');
+    await expect.poll(() => readSlideSource('alpha')).toContain('Edited in the presenter');
     await expect(counter(popup)).toHaveAttribute('placeholder', '01');
 
     await box.press('Escape');
