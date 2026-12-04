@@ -132,6 +132,48 @@ describe('injectLocTags', () => {
   });
 });
 
+describe('injectLocTags / component call sites', () => {
+  const src = [
+    "import { Icon } from 'icons';",
+    'const Card = ({ title, ...rest }) => <h3 {...rest}>{title}</h3>;',
+    'export function Row<T>(props: { item: T }) {',
+    '  return <Card title="row" {...props} />;',
+    '}',
+    'export default [() => (',
+    '  <>',
+    '    <Card title="one" />',
+    '    <Row<string> item="x" />',
+    '    <Icon />',
+    '  </>',
+    ')];',
+    '',
+  ].join('\n');
+
+  it('tags call sites of components the file declares', () => {
+    const out = injectLocTags(src);
+    if (out === null) throw new Error('expected transform');
+    expect(out).toContain('<Card title="one" data-slide-site="8:4" />');
+    expect(out).toContain('<Row<string> item="x" data-slide-site="9:4" />');
+  });
+
+  it('puts the tag after spreads so a forwarded outer site cannot replace it', () => {
+    const out = injectLocTags(src);
+    if (out === null) throw new Error('expected transform');
+    expect(out).toContain('<Card title="row" {...props} data-slide-site="4:9" />');
+  });
+
+  it('leaves imported components alone', () => {
+    const out = injectLocTags(src);
+    if (out === null) throw new Error('expected transform');
+    expect(out).toContain('<Icon />');
+  });
+
+  it('keeps an existing site tag', () => {
+    const tagged = ['const A = () => null;', 'export default [() => <A data-slide-site="1:0" />];'];
+    expect(injectLocTags(tagged.join('\n'))).toBeNull();
+  });
+});
+
 describe('locTagsPlugin', () => {
   it('tags slide index files', () => {
     expectTaggedTransform('/repo/slides/cover/index.tsx');

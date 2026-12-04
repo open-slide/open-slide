@@ -938,6 +938,45 @@ describe('applyEdit / set-text', () => {
     if (r.ok) throw new Error('expected failure');
     expect(r.error).toMatch(/no editable text/);
   });
+
+  it('refuses to overwrite shared wording beside a value it cannot read', () => {
+    const src = [
+      'const Stat = ({ value }: { value: number }) => (',
+      '  <strong>{value}%</strong>',
+      ');',
+      'export default [() => (',
+      '  <Stat value={n} />',
+      ')];',
+      '',
+    ].join('\n');
+    const r = applyEdit(src, 2, 2, [{ kind: 'set-text', value: '57%', prevText: '42%' }]);
+    expect(r.ok).toBe(false);
+  });
+
+  it('does not hand a defaulted instance edit to the only literal call site', () => {
+    const src = [
+      "const Card = ({ title = 'Untitled' }: { title?: string }) => (",
+      '  <h3>{title}</h3>',
+      ');',
+      'export default [() => (',
+      '  <>',
+      '    <Card />',
+      '    <Card title="Named" />',
+      '  </>',
+      ')];',
+      '',
+    ].join('\n');
+    const r = applyEdit(src, 2, 2, [{ kind: 'set-text', value: 'Mine', prevText: 'Untitled' }]);
+    expect(r.ok).toBe(false);
+  });
+
+  it('edits the wording around a value it cannot read', () => {
+    const src = ['export default [() => (', '<p>Total: {count}</p>', ')];', ''].join('\n');
+    const r = applyEdit(src, 2, 0, [{ kind: 'set-text', value: 'Sum: 5', prevText: 'Total: 5' }]);
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error('expected success');
+    expect(r.source).toContain('<p>Sum: {count}</p>');
+  });
 });
 
 describe('applyEdit / combined ops', () => {
@@ -967,6 +1006,11 @@ describe('safeAssetIdentifier', () => {
 
   it('prefixes identifiers that would start with a digit', () => {
     expect(safeAssetIdentifier('2026-photo.jpg', new Set())).toBe('asset2026Photo');
+  });
+
+  it('prefixes a name that is a reserved word', () => {
+    expect(safeAssetIdentifier('new.png', new Set())).toBe('assetNew');
+    expect(safeAssetIdentifier('default.svg', new Set())).toBe('assetDefault');
   });
 
   it('falls back to "asset" for names with no usable characters', () => {

@@ -312,6 +312,8 @@ export const es: Locale = {
       'Mayús+clic para seleccionar más. ⌘A selecciona todo. Las flechas mueven 1 px; con Mayús, 10 px. ⌘ ignora las guías. Mayús restringe el arrastre o mantiene las proporciones. ⌥+arrastrar o ⌘D duplica.',
     sharedLayoutHint:
       'Este elemento comparte su definición JSX con otras instancias. Selecciona un contenedor padre único para organizarlo de forma independiente.',
+    sharedStyleHint:
+      'Este elemento es una de varias copias del mismo JSX. Los cambios de estilo se aplican a todas; selecciona un contenedor padre único para organizar solo una.',
     inlineLayoutHint:
       'Selecciona el contenedor padre para mover o redimensionar contenido en línea.',
     layerLayoutHint:
@@ -379,6 +381,10 @@ export const es: Locale = {
     commentAddFailed: 'No se pudo añadir el comentario:',
     commentRegionNoTarget: 'No se encontró un elemento al que asociar esta zona.',
     saveFailed: 'No se pudo guardar:',
+    sharedTextSaved:
+      'Ese texto está escrito dentro de un elemento reutilizado, así que cambió en todas sus copias.',
+    sharedImageSaved:
+      'Esa imagen está definida dentro de un elemento reutilizado, así que cambió en todas sus copias.',
     decreaseFontSize: 'Reducir tamaño de fuente',
     increaseFontSize: 'Aumentar tamaño de fuente',
   },
