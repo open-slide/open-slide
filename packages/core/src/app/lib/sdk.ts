@@ -20,6 +20,10 @@ export type SlideModule = {
   // Seconds budgeted per page, index-aligned with `default`.
   durations?: (number | undefined)[];
   transition?: SlideTransition;
+  htmlExport?: {
+    /** Opt in to active-page CSS snapshots. React effects may be captured mid-animation. */
+    activePage?: boolean;
+  };
 };
 
 export type FolderIcon = { type: 'emoji'; value: string } | { type: 'color'; value: string };
