@@ -7,6 +7,7 @@ import {
   planEdit,
   type Splice,
 } from './edit-ops.ts';
+import type { TrailStep } from './instance-scope.ts';
 import { isStructureOp, pageRootOffset, planStructure, type StructureOp } from './structure-ops.ts';
 
 export type BatchEdit = {
@@ -16,10 +17,12 @@ export type BatchEdit = {
   page?: number;
   ops?: Array<EditOp | StructureOp>;
   dependsOn?: number;
+  trail?: Array<{ line: number; column: number; index: number }>;
 };
 export type BatchEditResult = {
   ok: boolean;
   error?: string;
+  shared?: boolean;
   created?: { line: number; column: number };
   jsx?: string;
 };
@@ -29,7 +32,33 @@ type TrackedEdit = {
   ops: Array<EditOp | StructureOp>;
   dependsOn?: number;
   error?: string;
+  trail?: { index: number; ancestors: Array<{ offset: number | null; index: number }> };
 };
+
+const MAX_TRAIL = 64;
+
+function trailOffsets(source: string, trail: BatchEdit['trail']): TrailStep[] {
+  if (!Array.isArray(trail) || trail.length > MAX_TRAIL) return [];
+  const lineStarts = [0];
+  for (let i = source.indexOf('\n'); i !== -1; i = source.indexOf('\n', i + 1)) {
+    lineStarts.push(i + 1);
+  }
+  const steps: TrailStep[] = [];
+  for (const step of trail) {
+    const start = Number.isInteger(step?.line) ? lineStarts[step.line - 1] : undefined;
+    if (
+      start === undefined ||
+      !Number.isInteger(step.column) ||
+      step.column < 0 ||
+      !Number.isInteger(step.index) ||
+      step.index < 0
+    ) {
+      return [];
+    }
+    steps.push({ offset: start + step.column, index: step.index });
+  }
+  return steps;
+}
 
 function rebaseOffset(offset: number, splices: Splice[], target: number): number | null {
   let shift = 0;
@@ -121,11 +150,18 @@ export function applyEditBatch(
     const location = `${edit.line}:${edit.column ?? 0}:`;
     const textOp = ops.find((op) => 'prevText' in op && op.prevText !== undefined);
     const prevText = textOp && 'prevText' in textOp ? textOp.prevText : undefined;
+    const steps = trailOffsets(source, edit.trail);
     const offset =
       (edit.dependsOn === undefined ? undefined : targets.get(edit.dependsOn)) ??
       (prevText === undefined ? undefined : textTargets.get(`${location}${prevText}`)) ??
-      findElementForEdit(ast, edit.line ?? 0, edit.column ?? 0, ops)?.start ??
+      findElementForEdit(ast, edit.line ?? 0, edit.column ?? 0, ops, steps)?.start ??
       null;
+    const located = findJsxByStart(ast, edit.line ?? 0, edit.column ?? 0)?.start;
+    const trailDescribesTarget =
+      steps.length > 0 && steps[0].offset === located && located === offset;
+    const trail = trailDescribesTarget
+      ? { index: steps[0].index, ancestors: steps.slice(1) }
+      : undefined;
     if (offset !== null) {
       targets.set(index, offset);
       for (const op of ops) {
@@ -136,6 +172,7 @@ export function applyEditBatch(
       offset,
       ops,
       dependsOn: edit.dependsOn,
+      trail,
       ...(offset === null ? { error: 'no JSX element at location' } : {}),
     };
   });
@@ -162,11 +199,22 @@ export function applyEditBatch(
     }
     const structure = edit.ops.find(isStructureOp);
     let plan: ReturnType<typeof planStructure>;
+    let shared = false;
     if (structure) {
       plan = planStructure(next, edit.offset, structure);
     } else {
       const { line, column } = locationOf(next, edit.offset);
-      plan = planEdit(next, line, column, edit.ops as EditOp[], true);
+      const trail: TrailStep[] = edit.trail
+        ? [
+            { offset: edit.offset, index: edit.trail.index },
+            ...edit.trail.ancestors.flatMap((step) =>
+              step.offset === null ? [] : [{ offset: step.offset, index: step.index }],
+            ),
+          ]
+        : [];
+      const planned = planEdit(next, line, column, edit.ops as EditOp[], true, trail);
+      shared = planned.ok && planned.shared === true;
+      plan = planned;
     }
     if (!plan.ok) {
       results.push({ ok: false, error: plan.error });
@@ -183,6 +231,9 @@ export function applyEditBatch(
     const splices = [...plan.splices].sort((a, b) => a.from - b.from || a.to - b.to);
     for (const pending of tracked) {
       if (pending.offset !== null) pending.offset = rebaseOffset(pending.offset, splices, target);
+      for (const step of pending.trail?.ancestors ?? []) {
+        if (step.offset !== null) step.offset = rebaseOffset(step.offset, splices, -1);
+      }
     }
     for (const [index, offset] of created) {
       if (offset !== null) created.set(index, rebaseOffset(offset, splices, -1));
@@ -190,7 +241,11 @@ export function applyEditBatch(
     if (structure && plan.splices.length) structureBase ??= next;
     next = result.source;
     if (plan.created !== undefined) created.set(results.length, plan.created);
-    results.push({ ok: true, ...(plan.jsx === undefined ? {} : { jsx: plan.jsx }) });
+    results.push({
+      ok: true,
+      ...(plan.jsx === undefined ? {} : { jsx: plan.jsx }),
+      ...(shared ? { shared } : {}),
+    });
   }
   for (const [index, offset] of created) {
     if (offset !== null) results[index].created = locationOf(next, offset);
