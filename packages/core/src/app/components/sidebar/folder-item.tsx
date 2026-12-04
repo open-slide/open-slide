@@ -24,6 +24,14 @@ import { IconPicker } from './icon-picker';
 
 export const SLIDE_DND_MIME = 'application/x-slide-id';
 
+export function encodeSlideDrag(slideIds: string[]): string {
+  return slideIds.join('\n');
+}
+
+function decodeSlideDrag(data: string): string[] {
+  return data.split('\n').filter(Boolean);
+}
+
 function useSlideDragActive() {
   const [active, setActive] = useState(false);
   useEffect(() => {
@@ -117,7 +125,7 @@ export function FolderItem({
   count: number;
   selected: boolean;
   onSelect: () => void;
-  onDropSlide: (slideId: string) => void;
+  onDropSlide: (slideIds: string[]) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -148,12 +156,12 @@ export function FolderItem({
   };
   const handleDrop = (e: React.DragEvent) => {
     if (!acceptsSlideDrop) return;
-    const slideId = e.dataTransfer.getData(SLIDE_DND_MIME);
+    const slideIds = decodeSlideDrag(e.dataTransfer.getData(SLIDE_DND_MIME));
     dragDepth.current = 0;
     setDragOver(false);
-    if (!slideId) return;
+    if (slideIds.length === 0) return;
     e.preventDefault();
-    onDropSlide(slideId);
+    onDropSlide(slideIds);
   };
 
   const chip =

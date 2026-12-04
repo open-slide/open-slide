@@ -112,9 +112,11 @@ export type UseFoldersResult = {
   remove: (id: string) => Promise<void>;
   reorder: (ids: string[]) => Promise<void>;
   assign: (slideId: string, folderId: string | null) => Promise<void>;
+  assignMany: (slideIds: string[], folderId: string | null) => Promise<void>;
   renameSlide: (slideId: string, name: string) => Promise<void>;
   duplicateSlide: (slideId: string, newId?: string) => Promise<string>;
   deleteSlide: (slideId: string) => Promise<void>;
+  deleteSlides: (slideIds: string[]) => Promise<void>;
 };
 
 export function useFolders(): UseFoldersResult {
@@ -204,6 +206,19 @@ export function useFolders(): UseFoldersResult {
     [refresh],
   );
 
+  // Sequential on purpose: each request rewrites the manifest file, so
+  // concurrent writes would clobber each other.
+  const assignMany = useCallback(
+    async (slideIds: string[], folderId: string | null) => {
+      try {
+        for (const id of slideIds) await putAssign(id, folderId);
+      } finally {
+        await refresh();
+      }
+    },
+    [refresh],
+  );
+
   const renameSlide = useCallback(
     async (slideId: string, name: string) => {
       await patchSlideName(slideId, name);
@@ -229,6 +244,17 @@ export function useFolders(): UseFoldersResult {
     [refresh],
   );
 
+  const deleteSlides = useCallback(
+    async (slideIds: string[]) => {
+      try {
+        for (const id of slideIds) await deleteSlideReq(id);
+      } finally {
+        await refresh();
+      }
+    },
+    [refresh],
+  );
+
   return {
     manifest,
     loading,
@@ -237,8 +263,10 @@ export function useFolders(): UseFoldersResult {
     remove,
     reorder,
     assign,
+    assignMany,
     renameSlide,
     duplicateSlide,
     deleteSlide,
+    deleteSlides,
   };
 }

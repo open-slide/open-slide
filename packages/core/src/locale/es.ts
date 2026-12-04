@@ -102,6 +102,35 @@ export const es: Locale = {
     toastFolderDeleteFailed: 'No se pudo eliminar la carpeta',
     toastFolderReorderFailed: 'No se pudieron reordenar las carpetas',
     pickIcon: 'Elegir icono',
+    selectedCount: {
+      one: '{count} seleccionada',
+      other: '{count} seleccionadas',
+    },
+    selectAll: 'Seleccionar todo',
+    clearSelection: 'Borrar selección',
+    selectionActions: 'Acciones de selección',
+    slidesCount: {
+      one: '{count} presentación',
+      other: '{count} presentaciones',
+    },
+    deleteSlidesDialogTitle: {
+      one: '¿Eliminar {count} presentación?',
+      other: '¿Eliminar {count} presentaciones?',
+    },
+    deleteSlidesDialogDescription: {
+      one: 'Esto elimina permanentemente {count} presentación y sus archivos del disco. Esta acción no se puede deshacer.',
+      other:
+        'Esto elimina permanentemente {count} presentaciones y sus archivos del disco. Esta acción no se puede deshacer.',
+    },
+    toastSlidesMoved: {
+      one: '{count} presentación movida a {folder}',
+      other: '{count} presentaciones movidas a {folder}',
+    },
+    toastSlidesDeleted: {
+      one: '{count} presentación eliminada',
+      other: '{count} presentaciones eliminadas',
+    },
+    toastSlidesDeleteFailed: 'No se pudieron eliminar las presentaciones',
   },
 
   slide: {

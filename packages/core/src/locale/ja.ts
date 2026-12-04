@@ -101,6 +101,35 @@ export const ja: Locale = {
     toastFolderDeleteFailed: 'フォルダの削除に失敗しました',
     toastFolderReorderFailed: 'フォルダの並び替えに失敗しました',
     pickIcon: 'アイコンを選択',
+    selectedCount: {
+      one: '{count} 件選択中',
+      other: '{count} 件選択中',
+    },
+    selectAll: 'すべて選択',
+    clearSelection: '選択を解除',
+    selectionActions: '選択項目の操作',
+    slidesCount: {
+      one: '{count} 件のスライド',
+      other: '{count} 件のスライド',
+    },
+    deleteSlidesDialogTitle: {
+      one: '{count} 件のスライドを削除しますか?',
+      other: '{count} 件のスライドを削除しますか?',
+    },
+    deleteSlidesDialogDescription: {
+      one: '{count} 件のスライドとそのファイルをディスクから完全に削除します。この操作は元に戻せません。',
+      other:
+        '{count} 件のスライドとそのファイルをディスクから完全に削除します。この操作は元に戻せません。',
+    },
+    toastSlidesMoved: {
+      one: '{count} 件のスライドを {folder} に移動しました',
+      other: '{count} 件のスライドを {folder} に移動しました',
+    },
+    toastSlidesDeleted: {
+      one: '{count} 件のスライドを削除しました',
+      other: '{count} 件のスライドを削除しました',
+    },
+    toastSlidesDeleteFailed: 'スライドの削除に失敗しました',
   },
 
   slide: {
