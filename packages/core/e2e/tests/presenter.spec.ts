@@ -231,7 +231,7 @@ test.describe('presenter notes editing', () => {
     await expect(popup.getByText('Edited in the presenter')).toBeVisible();
 
     await popup.keyboard.press('ArrowRight');
-    await expect(page).toHaveURL(/[?&]p=2/);
+    await expect(counter(popup)).toHaveAttribute('placeholder', '02');
     await popup.keyboard.press('ArrowLeft');
     await expect(counter(popup)).toHaveAttribute('placeholder', '01');
     await expect(popup.getByText('Edited in the presenter')).toBeVisible();
