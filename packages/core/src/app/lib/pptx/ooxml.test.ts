@@ -163,6 +163,43 @@ describe('buildPptxFiles', () => {
     expect(text('ppt/notesSlides/notesSlide1.xml')).toContain('<a:t>Open with the quote.</a:t>');
   });
 
+  it('widens measured pricing text lines around their horizontal anchors', () => {
+    const nodes = (['ctr', 'r', 'l'] as const).map((align) => ({
+      kind: 'text' as const,
+      name: align,
+      box: { x: 100, y: 10, w: 100, h: 80 },
+      rotationDeg: 0,
+      flipV: false,
+      paragraphs: [
+        {
+          align,
+          lineSpacingPx: 40,
+          endSizePx: 40,
+          bullet: null,
+          marginLeftPx: 0,
+          indentPx: 0,
+          lines: (align === 'l' ? ['2 GB', 'storage'] : ['Lite']).map((text) => ({
+            runs: [{ text, style }],
+            sizePx: 40,
+          })),
+        },
+      ],
+    }));
+    const files = buildPptxFiles({
+      images: [],
+      slides: [{ background: null, notes: null, nodes }],
+    });
+    const shapes = strFromU8(files['ppt/slides/slide1.xml']).match(/<p:sp>.*?<\/p:sp>/g) ?? [];
+    expect(shapes).toHaveLength(3);
+    shapes.forEach((shape, i) => {
+      const x = [622300, 609600, 635000][i];
+      expect(shape).toContain(`<a:off x="${x}" y="63500"/><a:ext cx="660400" cy="508000"/>`);
+      expect(shape).toContain('<a:bodyPr wrap="square"');
+      expect(shape).toContain('sz="2000"');
+      expect(shape.match(/<a:br>/g) ?? []).toHaveLength(i === 2 ? 1 : 0);
+    });
+  });
+
   it('builds a custom rounded path for uneven corners', () => {
     const xml = geometryXml(
       {
