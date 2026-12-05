@@ -159,6 +159,10 @@ test.describe('inspector editing', () => {
 
     const panel = page.locator('aside[data-inspector-ui]');
     await expect(panel).toBeVisible();
+    // The host tag is drawn inside the Source <details>, which is closed
+    // until that row is opened. The click already selected the span; the
+    // label is in the DOM but not visible until the row opens.
+    await panel.locator('summary').filter({ hasText: 'Source' }).click();
     await expect(panel.getByText('<span>')).toBeVisible();
     await expect(panel.getByPlaceholder('Element text')).toHaveValue('What changed?');
   });
