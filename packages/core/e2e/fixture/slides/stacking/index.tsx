@@ -72,4 +72,31 @@ const ContentsWrapper: Page = () => (
   </div>
 );
 
-export default [StaticWrapper, AutoParent, FlexItem, ContentsWrapper] satisfies Page[];
+// will-change starts a stacking context, so the red box's z-index only counts inside it.
+const WillChangeWrapper: Page = () => (
+  <div style={canvas}>
+    <div style={{ willChange: 'transform' }}>
+      <div style={{ ...red, zIndex: 5 }} />
+    </div>
+    <div style={{ ...blue, zIndex: 1 }} />
+  </div>
+);
+
+// z-index does not apply to a static block, so this opacity context paints at level 0, after the red box.
+const StaticOpacity: Page = () => (
+  <div style={canvas}>
+    <div style={red} />
+    <div style={{ opacity: 0.99, zIndex: -1 }}>
+      <div style={blue} />
+    </div>
+  </div>
+);
+
+export default [
+  StaticWrapper,
+  AutoParent,
+  FlexItem,
+  ContentsWrapper,
+  WillChangeWrapper,
+  StaticOpacity,
+] satisfies Page[];

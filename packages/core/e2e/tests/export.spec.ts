@@ -57,7 +57,7 @@ test.describe('pptx export', () => {
   });
 
   test('paints positioned elements in CSS stacking order', async ({ page }) => {
-    for (const n of [1, 2, 3, 4]) {
+    for (const n of [1, 2, 3, 4, 5, 6]) {
       await openSlide(page, 'stacking', `?p=${n}`);
       const top = await page.evaluate(() => {
         const box = [...document.querySelectorAll<HTMLElement>('main div')]
@@ -71,7 +71,7 @@ test.describe('pptx export', () => {
     }
     await openSlide(page, 'stacking');
     const parts = await exportDeck(page, 'Export as PPTX', 'stacking');
-    for (const n of [1, 2, 3, 4]) {
+    for (const n of [1, 2, 3, 4, 5, 6]) {
       const slide = strFromU8(parts[`ppt/slides/slide${n}.xml`]);
       const red = slide.indexOf('<a:srgbClr val="FF0000">');
       const blue = slide.indexOf('<a:srgbClr val="0000FF">');

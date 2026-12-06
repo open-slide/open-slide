@@ -510,18 +510,37 @@ function stackLevel(ctx: Ctx, el: Element): number | null {
   const cs = getComputedStyle(el);
   if (cs.display === 'contents') return null;
   if (startsStackingContext(ctx, el, cs))
-    return cs.zIndex === 'auto' ? 0 : Number.parseInt(cs.zIndex, 10);
+    return zIndexApplies(el, cs) && cs.zIndex !== 'auto' ? Number.parseInt(cs.zIndex, 10) : 0;
   return cs.position === 'static' ? null : 0;
 }
 
+function zIndexApplies(el: Element, cs: CSSStyleDeclaration): boolean {
+  return cs.position !== 'static' || isFlexOrGridItem(el);
+}
+
+// The properties that create a stacking context (CSS Positioned Layout, Compositing, Masking,
+// Containment, Will Change). transform is read from the snapshot: it is suppressed while measuring.
 function startsStackingContext(ctx: Ctx, el: Element, cs: CSSStyleDeclaration): boolean {
-  if (cs.zIndex !== 'auto' && (cs.position !== 'static' || isFlexOrGridItem(el))) return true;
+  if (cs.zIndex !== 'auto' && zIndexApplies(el, cs)) return true;
+  if (cs.position === 'fixed' || cs.position === 'sticky') return true;
+  const style = cs as unknown as Record<string, string | undefined>;
+  const mask = cs.maskImage || style.webkitMaskImage;
+  const backdrop = cs.backdropFilter || style.webkitBackdropFilter;
   return (
     !isIdentity(ctx.transforms.get(el) ?? IDENTITY) ||
     Number.parseFloat(cs.opacity) < 1 ||
     cs.filter !== 'none' ||
+    (backdrop !== undefined && backdrop !== '' && backdrop !== 'none') ||
     cs.mixBlendMode !== 'normal' ||
-    cs.isolation === 'isolate'
+    cs.isolation === 'isolate' ||
+    cs.perspective !== 'none' ||
+    cs.clipPath !== 'none' ||
+    (mask !== undefined && mask !== '' && mask !== 'none') ||
+    /\b(layout|paint|strict|content)\b/.test(cs.contain) ||
+    /size/.test(style.containerType ?? '') ||
+    /\b(transform|translate|rotate|scale|perspective|opacity|filter|backdrop-filter|clip-path|mask|isolation|mix-blend-mode|z-index|contain)\b/.test(
+      cs.willChange,
+    )
   );
 }
 
