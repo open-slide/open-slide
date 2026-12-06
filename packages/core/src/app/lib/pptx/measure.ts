@@ -70,7 +70,12 @@ type Inherited = {
   opacity: number;
   clip: Rect | null;
   decoration: Decoration;
+  // The stacking context being filled: positioned descendants and descendants that start their own
+  // stacking context are collected here and painted in CSS 2.1 Appendix E order. Null at a context's root.
+  layer: Layered[] | null;
 };
+
+type Layered = { el: Element; z: number; inherited: Inherited };
 
 type Slot = { node: SceneNode | null };
 
@@ -87,6 +92,8 @@ type Ctx = {
   frame: HTMLElement;
   frameRect: DOMRect;
   transforms: Map<Element, Mat>;
+  // Elements with any transform, identity or not: a transform starts a stacking context either way.
+  transformed: Set<Element>;
   slots: Slot[];
   rasters: { slot: Slot; request: RasterRequest; svg: Uint8Array | null }[];
   pending: Promise<void>[];
@@ -109,7 +116,7 @@ export async function measurePage(options: MeasurePageOptions): Promise<SlideSce
   const ctx: Ctx = {
     frame,
     frameRect: frame.getBoundingClientRect(),
-    transforms: snapshotTransforms(frame),
+    ...snapshotTransforms(frame),
     slots: [],
     rasters: [],
     pending: [],
@@ -128,14 +135,13 @@ export async function measurePage(options: MeasurePageOptions): Promise<SlideSce
     const hostBg = ctx.color(getComputedStyle(frame).backgroundColor);
     background = isVisibleColor(hostBg) ? { kind: 'solid', color: hostBg } : null;
     const slideClip: Rect = { x: 0, y: 0, w: CANVAS_WIDTH, h: CANVAS_HEIGHT };
-    for (const child of Array.from(frame.children)) {
-      paintBlock(ctx, child, {
-        world: IDENTITY,
-        opacity: 1,
-        clip: slideClip,
-        decoration: { underline: false, strike: false },
-      });
-    }
+    paintChildren(ctx, Array.from(frame.children), {
+      world: IDENTITY,
+      opacity: 1,
+      clip: slideClip,
+      decoration: { underline: false, strike: false },
+      layer: null,
+    });
   } finally {
     frame.classList.remove(MEASURE_CLASS);
     style.remove();
@@ -190,15 +196,21 @@ function coversSlide(node: SceneNode): boolean {
   );
 }
 
-function snapshotTransforms(frame: HTMLElement): Map<Element, Mat> {
-  const out = new Map<Element, Mat>();
+function snapshotTransforms(frame: HTMLElement): {
+  transforms: Map<Element, Mat>;
+  transformed: Set<Element>;
+} {
+  const transforms = new Map<Element, Mat>();
+  const transformed = new Set<Element>();
   const all = [frame, ...Array.from(frame.querySelectorAll('*'))];
   for (const el of all) {
     const cs = getComputedStyle(el);
+    if ([cs.transform, cs.translate, cs.rotate, cs.scale].some((v) => v && v !== 'none'))
+      transformed.add(el);
     const local = composeLocalTransform(cs);
-    if (local) out.set(el, local);
+    if (local) transforms.set(el, local);
   }
-  return out;
+  return { transforms, transformed };
 }
 
 function composeLocalTransform(cs: CSSStyleDeclaration): Mat | null {
@@ -423,7 +435,7 @@ function paintBlock(ctx: Ctx, el: Element, inherited: Inherited): void {
   const cs = getComputedStyle(el);
   if (isHidden(cs)) return;
   if (cs.display === 'contents') {
-    for (const child of Array.from(el.children)) paintBlock(ctx, child, inherited);
+    paintChildren(ctx, Array.from(el.children), inherited);
     return;
   }
   const m = measureElement(ctx, el, cs, inherited);
@@ -445,6 +457,7 @@ function paintBlock(ctx: Ctx, el: Element, inherited: Inherited): void {
     opacity: m.opacity,
     clip: m.clip,
     decoration,
+    layer: startsStackingContext(ctx, el, cs) ? null : inherited.layer,
   };
 
   if (paintsBackgroundSeparately(cs, m.rect.w, m.rect.h, ctx.color)) {
@@ -472,27 +485,118 @@ function mergeDecoration(parent: Decoration, cs: CSSStyleDeclaration): Decoratio
 }
 
 function paintChildren(ctx: Ctx, children: Element[], inherited: Inherited): void {
-  type Entry = { el: Element; z: number; order: number; positioned: boolean };
-  const entries: Entry[] = children.map((child, order) => {
-    const cs = getComputedStyle(child);
-    const positioned =
-      cs.position !== 'static' ||
-      !isIdentity(ctx.transforms.get(child) ?? IDENTITY) ||
-      Number.parseFloat(cs.opacity) < 1 ||
-      cs.filter !== 'none' ||
-      cs.mixBlendMode !== 'normal' ||
-      cs.isolation === 'isolate';
-    const z = cs.zIndex === 'auto' ? 0 : Number.parseInt(cs.zIndex, 10) || 0;
-    return { el: child, z: positioned ? z : 0, order, positioned };
+  const { layer } = inherited;
+  if (layer) {
+    for (const child of children) {
+      const z = stackLevel(ctx, child);
+      if (z === null) paintBlock(ctx, child, inherited);
+      else layer.push({ el: child, z, inherited });
+    }
+    return;
+  }
+  // Root of a stacking context: paint the flow, then each collected entry (painting a positioned
+  // z-index:auto entry can collect more), and order the slots negative z, flow, then z >= 0.
+  const collected: Layered[] = [];
+  const flowStart = ctx.slots.length;
+  paintChildren(ctx, children, { ...inherited, layer: collected });
+  const flow = ctx.slots.splice(flowStart);
+  const painted: { entry: Layered; slots: Slot[] }[] = [];
+  for (let i = 0; i < collected.length; i++) {
+    const entry = collected[i];
+    const start = ctx.slots.length;
+    paintBlock(ctx, entry.el, entry.inherited);
+    painted.push({ entry, slots: ctx.slots.splice(start) });
+  }
+  painted.sort((a, b) => a.entry.z - b.entry.z || treeOrder(a.entry.el, b.entry.el));
+  for (const p of painted) if (p.entry.z < 0) ctx.slots.push(...p.slots);
+  ctx.slots.push(...flow);
+  for (const p of painted) if (p.entry.z >= 0) ctx.slots.push(...p.slots);
+}
+
+// The z-index an element is painted at within its stacking context, or null when it paints with the flow.
+function stackLevel(ctx: Ctx, el: Element): number | null {
+  const cs = getComputedStyle(el);
+  if (cs.display === 'contents') return null;
+  if (startsStackingContext(ctx, el, cs))
+    return zIndexApplies(el, cs) && cs.zIndex !== 'auto' ? Number.parseInt(cs.zIndex, 10) : 0;
+  return cs.position === 'static' ? null : 0;
+}
+
+function zIndexApplies(el: Element, cs: CSSStyleDeclaration): boolean {
+  return cs.position !== 'static' || isFlexOrGridItem(el);
+}
+
+// The properties that create a stacking context (CSS Positioned Layout, Compositing, Masking,
+// Containment, Will Change). transform is read from the snapshot: it is suppressed while measuring.
+function startsStackingContext(ctx: Ctx, el: Element, cs: CSSStyleDeclaration): boolean {
+  if (cs.zIndex !== 'auto' && zIndexApplies(el, cs)) return true;
+  if (cs.position === 'fixed' || cs.position === 'sticky') return true;
+  const style = cs as unknown as Record<string, string | undefined>;
+  const set = (value: string | undefined) =>
+    value !== undefined && value !== '' && value !== 'none';
+  return (
+    ctx.transformed.has(el) ||
+    cs.transformStyle === 'preserve-3d' ||
+    Number.parseFloat(cs.opacity) < 1 ||
+    set(cs.filter) ||
+    set(cs.backdropFilter || style.webkitBackdropFilter) ||
+    cs.mixBlendMode !== 'normal' ||
+    cs.isolation === 'isolate' ||
+    set(cs.perspective) ||
+    set(cs.clipPath) ||
+    set(cs.maskImage || style.webkitMaskImage) ||
+    set(style.maskBorderSource) ||
+    set(style.offsetPath) ||
+    set(style.viewTransitionName) ||
+    style.contentVisibility === 'auto' ||
+    style.contentVisibility === 'hidden' ||
+    /\b(layout|paint|strict|content)\b/.test(cs.contain) ||
+    /size/.test(style.containerType ?? '') ||
+    willChangeStartsContext(el, cs)
+  );
+}
+
+// will-change starts a stacking context when it names a property that would start one.
+const CONTEXT_PROPERTIES = new Set([
+  'transform',
+  'translate',
+  'rotate',
+  'scale',
+  'perspective',
+  'opacity',
+  'filter',
+  'backdrop-filter',
+  'clip-path',
+  'mask',
+  'mask-image',
+  'mask-border',
+  'mask-border-source',
+  'offset-path',
+  'view-transition-name',
+  'transform-style',
+  'isolation',
+  'mix-blend-mode',
+  'contain',
+]);
+
+function willChangeStartsContext(el: Element, cs: CSSStyleDeclaration): boolean {
+  return cs.willChange.split(',').some((name) => {
+    const prop = name.trim();
+    return CONTEXT_PROPERTIES.has(prop) || (prop === 'z-index' && zIndexApplies(el, cs));
   });
-  const negative = entries
-    .filter((e) => e.positioned && e.z < 0)
-    .sort((a, b) => a.z - b.z || a.order - b.order);
-  const flow = entries.filter((e) => !e.positioned);
-  const positive = entries
-    .filter((e) => e.positioned && e.z >= 0)
-    .sort((a, b) => a.z - b.z || a.order - b.order);
-  for (const e of [...negative, ...flow, ...positive]) paintBlock(ctx, e.el, inherited);
+}
+
+function isFlexOrGridItem(el: Element): boolean {
+  let parent = el.parentElement;
+  while (parent && getComputedStyle(parent).display === 'contents') parent = parent.parentElement;
+  return (
+    parent !== null && /flex|grid|-webkit-(inline-)?box/.test(getComputedStyle(parent).display)
+  );
+}
+
+function treeOrder(a: Element, b: Element): number {
+  if (a === b) return 0;
+  return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 }
 
 /**
