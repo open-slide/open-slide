@@ -1,5 +1,5 @@
 import { type PackageManager, runCommand } from '../vite/routes/update.ts';
-import { commandVersion, findOnPath, resolveAgentPackage } from './detect.ts';
+import { commandVersion, findOnPath, findSpawnableCli, resolveAgentPackage } from './detect.ts';
 import type { AgentProvider } from './provider.ts';
 import type { AgentProviderId, AgentProviderStatus, AgentStatus } from './types.ts';
 
@@ -9,8 +9,11 @@ async function providerStatus(
   userCwd: string,
   provider: AgentProvider,
 ): Promise<AgentProviderStatus> {
-  const sdk = resolveAgentPackage(userCwd, provider.sdkPackage);
-  const cliPath = findOnPath(provider.cliCommand);
+  const sdk = provider.sdkPackage ? resolveAgentPackage(userCwd, provider.sdkPackage) : null;
+  // Without an SDK the provider spawns the CLI itself, so a Windows .cmd shim doesn't count.
+  const cliPath = provider.sdkPackage
+    ? findOnPath(provider.cliCommand)
+    : findSpawnableCli(provider.cliCommand);
   const [cliVersion, models] = await Promise.all([
     cliPath ? commandVersion(cliPath) : null,
     provider.models(),
@@ -23,7 +26,7 @@ async function providerStatus(
     cliCommand: provider.cliCommand,
     cliFound: cliPath !== null,
     cliVersion,
-    ready: sdk !== null,
+    ready: provider.sdkPackage ? sdk !== null : cliPath !== null,
     models,
   };
 }
@@ -36,7 +39,7 @@ export async function agentStatus(
   const list = await Promise.all(
     Object.values(providers).map((provider) => providerStatus(userCwd, provider)),
   );
-  return { enabled: true, packageManager, providers: list };
+  return { enabled: true, packageManager, platform: process.platform, providers: list };
 }
 
 function installCommandFor(

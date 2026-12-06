@@ -204,7 +204,7 @@ describe('createCodexMapper item ids', () => {
       userCwd: '/ws',
       writableRoots: ['/ws/slides'],
       store,
-      providers: { claude: provider, codex: provider },
+      providers: { claude: provider, codex: provider, copilot: provider },
     });
     const session = store.create('codex', null);
     await runner.send(session.id, { text: 'first' });
