@@ -92,6 +92,36 @@ const StaticOpacity: Page = () => (
   </div>
 );
 
+// An identity transform still starts a stacking context.
+const IdentityTransform: Page = () => (
+  <div style={canvas}>
+    <div style={{ transform: 'scale(1)' }}>
+      <div style={{ ...red, zIndex: 10 }} />
+    </div>
+    <div style={{ ...blue, zIndex: 1 }} />
+  </div>
+);
+
+// will-change: transform-origin does not start a stacking context, so the blue box's z-index counts outside.
+const WillChangeOrigin: Page = () => (
+  <div style={canvas}>
+    <div style={{ willChange: 'transform-origin' }}>
+      <div style={{ ...blue, zIndex: 2 }} />
+    </div>
+    <div style={{ ...red, zIndex: 1 }} />
+  </div>
+);
+
+// will-change: z-index on a static block does not start one either: z-index does not apply there.
+const WillChangeZIndex: Page = () => (
+  <div style={canvas}>
+    <div style={{ willChange: 'z-index' }}>
+      <div style={{ ...blue, zIndex: 2 }} />
+    </div>
+    <div style={{ ...red, zIndex: 1 }} />
+  </div>
+);
+
 export default [
   StaticWrapper,
   AutoParent,
@@ -99,4 +129,7 @@ export default [
   ContentsWrapper,
   WillChangeWrapper,
   StaticOpacity,
+  IdentityTransform,
+  WillChangeOrigin,
+  WillChangeZIndex,
 ] satisfies Page[];
