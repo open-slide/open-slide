@@ -2,4 +2,4 @@
 "@open-slide/core": patch
 ---
 
-Paint positioned elements inside non-positioned wrappers in tree order in editable PPTX export, matching the preview.
+Paint editable PPTX exports in CSS stacking order, so positioned elements overlap as they do in the preview.

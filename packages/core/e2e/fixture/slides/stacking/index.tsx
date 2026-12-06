@@ -5,33 +5,71 @@ export const meta: SlideMeta = {
   createdAt: '2026-01-01T12:00:00.000Z',
 };
 
-// The blue box is positioned inside a non-positioned wrapper, so CSS paints it
-// in tree order with the red box: blue last, on top.
-const Overlap: Page = () => (
-  <div style={{ position: 'relative', width: '100%', height: '100%', background: '#ffffff' }}>
-    <div
-      style={{
-        position: 'absolute',
-        left: 200,
-        top: 200,
-        width: 800,
-        height: 600,
-        background: '#ff0000',
-      }}
-    />
+const canvas = {
+  position: 'relative',
+  width: '100%',
+  height: '100%',
+  background: '#ffffff',
+} as const;
+const red = {
+  position: 'absolute',
+  left: 200,
+  top: 200,
+  width: 800,
+  height: 600,
+  background: '#ff0000',
+} as const;
+const blue = {
+  position: 'absolute',
+  left: 400,
+  top: 400,
+  width: 200,
+  height: 200,
+  background: '#0000ff',
+} as const;
+
+// In every page the preview paints blue over red.
+
+// A positioned box inside a static wrapper paints in tree order with its positioned siblings.
+const StaticWrapper: Page = () => (
+  <div style={canvas}>
+    <div style={red} />
     <div>
-      <div
-        style={{
-          position: 'absolute',
-          left: 400,
-          top: 400,
-          width: 200,
-          height: 200,
-          background: '#0000ff',
-        }}
-      />
+      <div style={blue} />
     </div>
   </div>
 );
 
-export default [Overlap] satisfies Page[];
+// Positioned descendants of a z-index:auto positioned box join the enclosing stacking context.
+const AutoParent: Page = () => (
+  <div style={canvas}>
+    <div style={{ position: 'relative' }}>
+      <div style={{ ...blue, zIndex: 2 }} />
+    </div>
+    <div>
+      <div style={{ ...red, zIndex: 1 }} />
+    </div>
+  </div>
+);
+
+// A flex item with a z-index starts a stacking context, so its descendants stay inside it.
+const FlexItem: Page = () => (
+  <div style={{ ...canvas, display: 'flex' }}>
+    <div style={{ zIndex: 0 }}>
+      <div style={{ ...red, zIndex: 10 }} />
+    </div>
+    <div style={{ ...blue, zIndex: 1 }} />
+  </div>
+);
+
+// Children of a display:contents wrapper take part in the same ordering.
+const ContentsWrapper: Page = () => (
+  <div style={canvas}>
+    <div style={red} />
+    <div style={{ display: 'contents' }}>
+      <div style={blue} />
+    </div>
+  </div>
+);
+
+export default [StaticWrapper, AutoParent, FlexItem, ContentsWrapper] satisfies Page[];

@@ -56,14 +56,27 @@ test.describe('pptx export', () => {
     expect(Object.keys(parts).filter((n) => /^ppt\/media\/image\d+\.png$/.test(n))).toHaveLength(3);
   });
 
-  test('paints positioned descendants of static wrappers in tree order', async ({ page }) => {
+  test('paints positioned elements in CSS stacking order', async ({ page }) => {
+    for (const n of [1, 2, 3, 4]) {
+      await openSlide(page, 'stacking', `?p=${n}`);
+      const top = await page.evaluate(() => {
+        const box = [...document.querySelectorAll<HTMLElement>('main div')]
+          .find((el) => el.style.background === 'rgb(0, 0, 255)')
+          ?.getBoundingClientRect();
+        if (!box) return null;
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return hit instanceof HTMLElement ? hit.style.background : null;
+      });
+      expect.soft(top, `preview page ${n}`).toBe('rgb(0, 0, 255)');
+    }
     await openSlide(page, 'stacking');
-    const slide1 = strFromU8(
-      (await exportDeck(page, 'Export as PPTX', 'stacking'))['ppt/slides/slide1.xml'],
-    );
-    const red = slide1.indexOf('<a:srgbClr val="FF0000">');
-    const blue = slide1.indexOf('<a:srgbClr val="0000FF">');
-    expect(red).toBeGreaterThan(-1);
-    expect(blue).toBeGreaterThan(red);
+    const parts = await exportDeck(page, 'Export as PPTX', 'stacking');
+    for (const n of [1, 2, 3, 4]) {
+      const slide = strFromU8(parts[`ppt/slides/slide${n}.xml`]);
+      const red = slide.indexOf('<a:srgbClr val="FF0000">');
+      const blue = slide.indexOf('<a:srgbClr val="0000FF">');
+      expect.soft(red, `slide ${n}`).toBeGreaterThan(-1);
+      expect.soft(blue, `slide ${n}`).toBeGreaterThan(red);
+    }
   });
 });

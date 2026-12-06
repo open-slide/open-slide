@@ -70,12 +70,12 @@ type Inherited = {
   opacity: number;
   clip: Rect | null;
   decoration: Decoration;
-  // Set while painting non-positioned descendants: positioned elements found there belong to the
-  // enclosing stacking context and are collected here to paint in its positioned layer (CSS 2.1 E.2 step 8).
-  layer: Hoisted[] | null;
+  // The stacking context being filled: positioned descendants and descendants that start their own
+  // stacking context are collected here and painted in CSS 2.1 Appendix E order. Null at a context's root.
+  layer: Layered[] | null;
 };
 
-type Hoisted = { el: Element; z: number; inherited: Inherited };
+type Layered = { el: Element; z: number; inherited: Inherited };
 
 type Slot = { node: SceneNode | null };
 
@@ -427,7 +427,7 @@ function paintBlock(ctx: Ctx, el: Element, inherited: Inherited): void {
   const cs = getComputedStyle(el);
   if (isHidden(cs)) return;
   if (cs.display === 'contents') {
-    for (const child of Array.from(el.children)) paintBlock(ctx, child, inherited);
+    paintChildren(ctx, Array.from(el.children), inherited);
     return;
   }
   const m = measureElement(ctx, el, cs, inherited);
@@ -449,7 +449,7 @@ function paintBlock(ctx: Ctx, el: Element, inherited: Inherited): void {
     opacity: m.opacity,
     clip: m.clip,
     decoration,
-    layer: inherited.layer,
+    layer: startsStackingContext(ctx, el, cs) ? null : inherited.layer,
   };
 
   if (paintsBackgroundSeparately(cs, m.rect.w, m.rect.h, ctx.color)) {
@@ -477,41 +477,58 @@ function mergeDecoration(parent: Decoration, cs: CSSStyleDeclaration): Decoratio
 }
 
 function paintChildren(ctx: Ctx, children: Element[], inherited: Inherited): void {
-  type Entry = { el: Element; z: number; positioned: boolean };
-  const entries: Entry[] = children.map((child) => {
-    const cs = getComputedStyle(child);
-    const positioned =
-      cs.position !== 'static' ||
-      !isIdentity(ctx.transforms.get(child) ?? IDENTITY) ||
-      Number.parseFloat(cs.opacity) < 1 ||
-      cs.filter !== 'none' ||
-      cs.mixBlendMode !== 'normal' ||
-      cs.isolation === 'isolate';
-    const z = cs.zIndex === 'auto' ? 0 : Number.parseInt(cs.zIndex, 10) || 0;
-    return { el: child, z: positioned ? z : 0, positioned };
-  });
-  const own = { ...inherited, layer: null };
-  const flow = entries.filter((e) => !e.positioned);
-  if (inherited.layer) {
-    const layer = inherited.layer;
-    for (const e of entries) {
-      if (e.positioned) layer.push({ el: e.el, z: e.z, inherited: own });
-      else paintBlock(ctx, e.el, inherited);
+  const { layer } = inherited;
+  if (layer) {
+    for (const child of children) {
+      const z = stackLevel(ctx, child);
+      if (z === null) paintBlock(ctx, child, inherited);
+      else layer.push({ el: child, z, inherited });
     }
     return;
   }
-  const hoisted: Hoisted[] = [];
+  // Root of a stacking context: paint the flow, then each collected entry (painting a positioned
+  // z-index:auto entry can collect more), and order the slots negative z, flow, then z >= 0.
+  const collected: Layered[] = [];
   const flowStart = ctx.slots.length;
-  for (const e of flow) paintBlock(ctx, e.el, { ...inherited, layer: hoisted });
-  const layered: Hoisted[] = [
-    ...entries.filter((e) => e.positioned).map((e) => ({ el: e.el, z: e.z, inherited: own })),
-    ...hoisted,
-  ].sort((a, b) => a.z - b.z || treeOrder(a.el, b.el));
-  const negativeStart = ctx.slots.length;
-  for (const e of layered) if (e.z < 0) paintBlock(ctx, e.el, e.inherited);
-  // Negative layers are only known once the flow has been walked, but paint beneath it.
-  ctx.slots.splice(flowStart, 0, ...ctx.slots.splice(negativeStart));
-  for (const e of layered) if (e.z >= 0) paintBlock(ctx, e.el, e.inherited);
+  paintChildren(ctx, children, { ...inherited, layer: collected });
+  const flow = ctx.slots.splice(flowStart);
+  const painted: { entry: Layered; slots: Slot[] }[] = [];
+  for (let i = 0; i < collected.length; i++) {
+    const entry = collected[i];
+    const start = ctx.slots.length;
+    paintBlock(ctx, entry.el, entry.inherited);
+    painted.push({ entry, slots: ctx.slots.splice(start) });
+  }
+  painted.sort((a, b) => a.entry.z - b.entry.z || treeOrder(a.entry.el, b.entry.el));
+  for (const p of painted) if (p.entry.z < 0) ctx.slots.push(...p.slots);
+  ctx.slots.push(...flow);
+  for (const p of painted) if (p.entry.z >= 0) ctx.slots.push(...p.slots);
+}
+
+// The z-index an element is painted at within its stacking context, or null when it paints with the flow.
+function stackLevel(ctx: Ctx, el: Element): number | null {
+  const cs = getComputedStyle(el);
+  if (cs.display === 'contents') return null;
+  if (startsStackingContext(ctx, el, cs))
+    return cs.zIndex === 'auto' ? 0 : Number.parseInt(cs.zIndex, 10);
+  return cs.position === 'static' ? null : 0;
+}
+
+function startsStackingContext(ctx: Ctx, el: Element, cs: CSSStyleDeclaration): boolean {
+  if (cs.zIndex !== 'auto' && (cs.position !== 'static' || isFlexOrGridItem(el))) return true;
+  return (
+    !isIdentity(ctx.transforms.get(el) ?? IDENTITY) ||
+    Number.parseFloat(cs.opacity) < 1 ||
+    cs.filter !== 'none' ||
+    cs.mixBlendMode !== 'normal' ||
+    cs.isolation === 'isolate'
+  );
+}
+
+function isFlexOrGridItem(el: Element): boolean {
+  let parent = el.parentElement;
+  while (parent && getComputedStyle(parent).display === 'contents') parent = parent.parentElement;
+  return parent !== null && /flex|grid/.test(getComputedStyle(parent).display);
 }
 
 function treeOrder(a: Element, b: Element): number {
