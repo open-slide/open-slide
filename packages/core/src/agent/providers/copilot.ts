@@ -33,9 +33,13 @@ const MODELS_CACHE = path.join(os.homedir(), '.open-slide', 'copilot-models.json
 const INSTALL_HINT =
   process.platform === 'win32' ? 'winget install GitHub.Copilot' : 'npm install -g @github/copilot';
 
-export function createRpc(child: ChildProcessWithoutNullStreams) {
+export function createRpc(
+  child: ChildProcessWithoutNullStreams,
+  exitError: (code: number | null) => Error = (code) => new Error(`Copilot CLI exited (${code})`),
+) {
   let nextId = 1;
   const pending = new Map<number, { resolve: (r: Json) => void; reject: (e: Error) => void }>();
+  let closed: Error | null = null;
   let onNotification: (method: string, params: Json) => void = () => {};
   let onRequest: (method: string, params: Json) => Promise<Json> = async () => {
     throw new Error('unsupported');
@@ -45,9 +49,14 @@ export function createRpc(child: ChildProcessWithoutNullStreams) {
       child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...msg })}\n`);
   };
   const failAll = (err: Error) => {
+    closed ??= err;
     for (const p of pending.values()) p.reject(err);
     pending.clear();
   };
+  child.on('close', (code) => failAll(exitError(code)));
+  child.on('error', failAll);
+  // EPIPE when the CLI goes away mid-write; unhandled it would crash the dev server.
+  child.stdin.on('error', failAll);
   readline.createInterface({ input: child.stdout }).on('line', (line) => {
     let msg: RpcMessage;
     try {
@@ -72,6 +81,7 @@ export function createRpc(child: ChildProcessWithoutNullStreams) {
   });
   return {
     call(method: string, params: Json): Promise<Json> {
+      if (closed) return Promise.reject(closed);
       const id = nextId++;
       return new Promise((resolve, reject) => {
         pending.set(id, { resolve, reject });
@@ -100,8 +110,10 @@ export function copilotAutoAllow(
   writableRoots: string[],
 ): boolean {
   if (mode === 'fullAccess') return true;
-  if (kind === 'read' || kind === 'search' || kind === 'think') {
-    return paths.every((p) => isInsideRoots(cwd, p, [cwd]));
+  if (kind === 'think') return paths.every((p) => isInsideRoots(cwd, p, [cwd]));
+  // ACP makes locations optional, so a read without any can't be checked.
+  if (kind === 'read' || kind === 'search') {
+    return paths.length > 0 && paths.every((p) => isInsideRoots(cwd, p, [cwd]));
   }
   if (kind === 'edit' || kind === 'delete' || kind === 'move') {
     return (
@@ -159,7 +171,7 @@ async function loadModels(): Promise<AgentModelOption[]> {
   const probe = (async () => {
     const child = spawnCopilot([], os.tmpdir());
     const rpc = createRpc(child);
-    const timer = setTimeout(() => child.kill(), 30_000);
+    const timer = setTimeout(() => rpc.failAll(new Error('Copilot model probe timed out')), 30_000);
     try {
       await rpc.call('initialize', INIT_PARAMS);
       const models = parseCopilotModels(
@@ -190,7 +202,11 @@ export function createCopilotProvider(): AgentProvider {
     askInstruction: TEXT_QUESTIONS_INSTRUCTION,
     canRewind: false,
     models() {
-      modelsPromise ??= loadModels();
+      modelsPromise ??= loadModels().then((models) => {
+        // Only Default means discovery failed (no CLI yet, signed out): retry on the next status.
+        if (models.length <= 1) modelsPromise = null;
+        return models;
+      });
       return modelsPromise;
     },
     async run(opts: ProviderRunOptions): Promise<void> {
@@ -198,16 +214,15 @@ export function createCopilotProvider(): AgentProvider {
         ['--no-ask-user', ...(opts.model ? ['--model', opts.model] : [])],
         opts.cwd,
       );
-      const rpc = createRpc(child);
       let stderr = '';
       child.stderr.on('data', (c: Buffer) => {
         stderr = (stderr + c.toString('utf8')).slice(-2000);
       });
+      const rpc = createRpc(
+        child,
+        (code) => new Error(friendly(stderr.trim() || `Copilot CLI exited (${code})`)),
+      );
       const exited = new Promise<void>((resolve) => child.on('close', () => resolve()));
-      child.on('close', (code) => {
-        rpc.failAll(new Error(friendly(stderr.trim() || `Copilot CLI exited (${code})`)));
-      });
-      child.on('error', (err) => rpc.failAll(err));
 
       let sessionId: string | null = null;
       let replaying = true;
@@ -319,6 +334,7 @@ export function createCopilotProvider(): AgentProvider {
 
       try {
         await rpc.call('initialize', INIT_PARAMS);
+        let resumeFailed: string | null = null;
         if (opts.resume) {
           try {
             await rpc.call('session/load', {
@@ -327,8 +343,8 @@ export function createCopilotProvider(): AgentProvider {
               mcpServers: [],
             });
             sessionId = opts.resume;
-          } catch {
-            sessionId = null;
+          } catch (err) {
+            resumeFailed = err instanceof Error ? err.message : String(err);
           }
         }
         const fresh = !sessionId;
@@ -338,6 +354,13 @@ export function createCopilotProvider(): AgentProvider {
         }
         replaying = false;
         opts.emit({ type: 'session-id', id: sessionId });
+        if (resumeFailed) {
+          opts.emit({
+            type: 'error',
+            text: `Copilot couldn't resume this conversation (${resumeFailed}), so this reply starts a new one without the earlier messages.`,
+          });
+        }
+        if (opts.signal.aborted) return;
         const input = fresh ? `${opts.systemPromptAppend}\n\n${opts.prompt}` : opts.prompt;
         const started = Date.now();
         const result = await rpc.call('session/prompt', {

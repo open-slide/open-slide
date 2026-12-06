@@ -232,7 +232,14 @@ export function registerAgentRoutes(server: ViteDevServer, ctx: ApiContext): () 
     try {
       if (method === 'GET' && url.pathname === '/status') {
         res.setHeader('cache-control', 'no-store');
-        if (!enabled) return json(res, 200, { enabled: false, packageManager: '', providers: [] });
+        if (!enabled) {
+          return json(res, 200, {
+            enabled: false,
+            packageManager: '',
+            platform: process.platform,
+            providers: [],
+          });
+        }
         const pm = await detectPackageManager(ctx.userCwd);
         return json(res, 200, await agentStatus(ctx.userCwd, providers, pm));
       }

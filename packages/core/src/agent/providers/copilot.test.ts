@@ -29,6 +29,20 @@ vi.mock('../detect.ts', async (importOriginal) => ({
   findSpawnableCli: () => '/usr/local/bin/copilot',
 }));
 
+// No model cache on disk, so every discovery goes to the (fake) CLI.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  const fs = {
+    ...actual,
+    readFile: async () => {
+      throw new Error('no cache');
+    },
+    mkdir: async () => undefined,
+    writeFile: async () => undefined,
+  };
+  return { ...fs, default: fs };
+});
+
 type Rpc = {
   id?: number | string;
   method?: string;
@@ -41,6 +55,7 @@ type Peer = {
   send: (msg: Rpc) => void;
   // Sends a request to open-slide and resolves with its answer.
   ask: (method: string, params: Record<string, unknown>) => Promise<Rpc>;
+  exit: (code?: number) => void;
 };
 
 // A stand-in for `copilot --acp`: newline-delimited JSON-RPC over stdio.
@@ -70,8 +85,12 @@ function fakeCopilot(agent: (msg: Rpc, peer: Peer) => void | Promise<void>) {
         waiting.set(id, resolve);
         peer.send({ id, method, params });
       }),
+    exit: (code = 1) => close(code),
   };
-  readline.createInterface({ input: stdin }).on('line', (line) => {
+  const lines = readline.createInterface({ input: stdin });
+  // readline re-emits input errors; the fake CLI side has nothing to do with them.
+  lines.on('error', () => {});
+  lines.on('line', (line) => {
     const msg = JSON.parse(line) as Rpc;
     if (!msg.method && msg.id !== undefined && waiting.has(msg.id)) {
       waiting.get(msg.id)?.(msg);
@@ -130,6 +149,12 @@ describe('copilotAutoAllow', () => {
     expect(copilotAutoAllow('read', [config], 'supervised', cwd, [slides])).toBe(true);
     expect(copilotAutoAllow('search', [cwd], 'supervised', cwd, [slides])).toBe(true);
     expect(copilotAutoAllow('read', [outside], 'auto', cwd, [slides])).toBe(false);
+  });
+
+  it('asks about reads that name no file', () => {
+    expect(copilotAutoAllow('read', [], 'auto', cwd, [slides])).toBe(false);
+    expect(copilotAutoAllow('search', [], 'auto', cwd, [slides])).toBe(false);
+    expect(copilotAutoAllow('think', [], 'supervised', cwd, [slides])).toBe(true);
   });
 
   it('lets edits inside the writable roots through unless supervised', () => {
@@ -206,6 +231,21 @@ describe('createRpc', () => {
     const pending = rpc.call('session/prompt', {});
     rpc.failAll(new Error('Copilot CLI exited (1)'));
     await expect(pending).rejects.toThrow('Copilot CLI exited (1)');
+  });
+
+  it('rejects calls made after the process exited', async () => {
+    const child = fakeCopilot(() => {});
+    const rpc = createRpc(child as never);
+    child.kill();
+    await expect(rpc.call('session/new', {})).rejects.toThrow('Copilot CLI exited (null)');
+  });
+
+  it('turns a broken stdin pipe into a rejected call instead of a crash', async () => {
+    const child = fakeCopilot(() => {});
+    const rpc = createRpc(child as never);
+    const pending = rpc.call('session/prompt', {});
+    child.stdin.emit('error', new Error('write EPIPE'));
+    await expect(pending).rejects.toThrow('write EPIPE');
   });
 });
 
@@ -367,5 +407,69 @@ describe('createCopilotProvider run', () => {
     const { opts } = runOptions();
 
     await expect(createCopilotProvider().run(opts)).rejects.toThrow(/run `copilot login`/);
+  });
+
+  it('does not send the prompt when the turn was stopped during the handshake', async () => {
+    const controller = new AbortController();
+    const methods: string[] = [];
+    spawned.agent = async (msg, peer) => {
+      if (msg.method) methods.push(msg.method);
+      if (msg.method === 'initialize') {
+        controller.abort();
+        peer.send({ id: msg.id, result: {} });
+      }
+      if (msg.method === 'session/new') peer.send({ id: msg.id, result: { sessionId: 's1' } });
+    };
+    const { opts, events } = runOptions({ signal: controller.signal });
+
+    await createCopilotProvider().run(opts);
+
+    expect(methods).not.toContain('session/prompt');
+    expect(events.some((e) => e.type === 'result')).toBe(false);
+  });
+
+  it('says so when a resume fails and starts over with the system prompt', async () => {
+    const prompts: unknown[] = [];
+    spawned.agent = async (msg, peer) => {
+      if (msg.method === 'session/load') {
+        return peer.send({ id: msg.id, error: { message: 'Session s0 not found' } });
+      }
+      await agentWith((prompt, p) => {
+        prompts.push(prompt.params?.prompt);
+        p.send({ id: prompt.id, result: { stopReason: 'end_turn' } });
+      })(msg, peer);
+    };
+    const { opts, events } = runOptions({ resume: 's0' });
+
+    await createCopilotProvider().run(opts);
+
+    expect(events[0]).toEqual({ type: 'session-id', id: 's1' });
+    expect(events[1]).toMatchObject({
+      type: 'error',
+      text: expect.stringContaining("couldn't resume this conversation (Session s0 not found)"),
+    });
+    expect(prompts).toEqual([[{ type: 'text', text: 'SYSTEM\n\nMake the title bigger' }]]);
+  });
+});
+
+describe('createCopilotProvider models', () => {
+  it('tries model discovery again after a probe that ended early', async () => {
+    const provider = createCopilotProvider();
+    spawned.agent = (msg, peer) => {
+      if (msg.method === 'initialize') peer.exit();
+    };
+    expect(await provider.models()).toEqual([{ id: '', label: 'Default', efforts: [] }]);
+
+    spawned.agent = (msg, peer) => {
+      if (msg.method === 'initialize') peer.send({ id: msg.id, result: {} });
+      if (msg.method === 'session/new') {
+        peer.send({
+          id: msg.id,
+          result: { sessionId: 'probe', models: { availableModels: [{ modelId: 'gpt-5' }] } },
+        });
+      }
+    };
+    expect((await provider.models()).map((m) => m.id)).toEqual(['', 'gpt-5']);
+    expect(spawned.calls).toHaveLength(2);
   });
 });

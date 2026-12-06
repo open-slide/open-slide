@@ -39,7 +39,7 @@ export async function agentStatus(
   const list = await Promise.all(
     Object.values(providers).map((provider) => providerStatus(userCwd, provider)),
   );
-  return { enabled: true, packageManager, providers: list };
+  return { enabled: true, packageManager, platform: process.platform, providers: list };
 }
 
 function installCommandFor(

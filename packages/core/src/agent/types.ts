@@ -44,6 +44,8 @@ export type AgentProviderStatus = {
 export type AgentStatus = {
   enabled: boolean;
   packageManager: string;
+  // The dev server's process.platform, for platform-specific install hints.
+  platform: string;
   providers: AgentProviderStatus[];
 };
 

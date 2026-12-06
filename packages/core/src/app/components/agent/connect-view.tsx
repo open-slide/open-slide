@@ -24,14 +24,8 @@ const CLI_INSTALL_WINDOWS: Partial<Record<AgentProviderId, string>> = {
   copilot: 'winget install GitHub.Copilot',
 };
 
-// The agent only answers the machine running the dev server, so this is the server's platform too.
-function isWindows(): boolean {
-  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
-  return /^win/i.test(nav.userAgentData?.platform ?? nav.platform);
-}
-
-function cliInstall(id: AgentProviderId): string {
-  return (isWindows() && CLI_INSTALL_WINDOWS[id]) || CLI_INSTALL[id];
+function cliInstall(id: AgentProviderId, platform: string): string {
+  return (platform === 'win32' && CLI_INSTALL_WINDOWS[id]) || CLI_INSTALL[id];
 }
 
 function needsCli(p: AgentProviderStatus): boolean {
@@ -79,6 +73,7 @@ export function ConnectView() {
               key={provider.id}
               provider={provider}
               packageManager={status?.packageManager ?? 'npm'}
+              platform={status?.platform ?? ''}
               installing={installing === provider.id}
               busy={installing !== null}
               error={connectErrors[provider.id]}
@@ -121,6 +116,7 @@ export function ConnectView() {
 function ProviderCard({
   provider,
   packageManager,
+  platform,
   installing,
   busy,
   error,
@@ -128,6 +124,7 @@ function ProviderCard({
 }: {
   provider: AgentProviderStatus;
   packageManager: string;
+  platform: string;
   installing: boolean;
   busy: boolean;
   error: string | undefined;
@@ -186,7 +183,7 @@ function ProviderCard({
             {format(t.agent.cliHint, { name: provider.name })}
           </p>
           <code className="block overflow-x-auto rounded-[5px] bg-muted px-2 py-1.5 font-mono text-[11px] whitespace-nowrap select-all">
-            {cliInstall(provider.id)}
+            {cliInstall(provider.id, platform)}
           </code>
         </div>
       ) : error && !installing ? (

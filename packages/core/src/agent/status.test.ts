@@ -63,4 +63,10 @@ describe('agentStatus', () => {
     cli.onPath = 'C:\\npm\\copilot.cmd';
     expect(await statusOf(null)).toMatchObject({ cliFound: false, ready: false });
   });
+
+  it("reports the dev server's platform for install hints", async () => {
+    const p = provider('copilot', null);
+    const status = await agentStatus('/ws', { claude: p, codex: p, copilot: p }, 'pnpm');
+    expect(status.platform).toBe(process.platform);
+  });
 });
