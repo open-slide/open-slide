@@ -200,6 +200,43 @@ describe('buildPptxFiles', () => {
     });
   });
 
+  it('keeps the aligned edge of rotated text in place when widening it', () => {
+    const files = buildPptxFiles({
+      images: [],
+      slides: [
+        {
+          background: null,
+          notes: null,
+          nodes: [
+            {
+              kind: 'text' as const,
+              name: 'rotated',
+              box: { x: 100, y: 10, w: 500, h: 80 },
+              rotationDeg: 90,
+              flipV: false,
+              paragraphs: [
+                {
+                  align: 'l' as const,
+                  lineSpacingPx: 40,
+                  endSizePx: 40,
+                  bullet: null,
+                  marginLeftPx: 0,
+                  indentPx: 0,
+                  lines: [{ runs: [{ text: 'Side label', style }], sizePx: 40 }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const slide = strFromU8(files['ppt/slides/slide1.xml']);
+    // A 20px widening moves the center 10px along the text axis, which points down at 90 degrees.
+    expect(slide).toContain(
+      '<a:xfrm rot="5400000"><a:off x="571500" y="127000"/><a:ext cx="3302000" cy="508000"/>',
+    );
+  });
+
   it('builds a custom rounded path for uneven corners', () => {
     const xml = geometryXml(
       {
