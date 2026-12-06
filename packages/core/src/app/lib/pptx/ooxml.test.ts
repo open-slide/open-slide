@@ -163,6 +163,80 @@ describe('buildPptxFiles', () => {
     expect(text('ppt/notesSlides/notesSlide1.xml')).toContain('<a:t>Open with the quote.</a:t>');
   });
 
+  it('widens measured pricing text lines around their horizontal anchors', () => {
+    const nodes = (['ctr', 'r', 'l'] as const).map((align) => ({
+      kind: 'text' as const,
+      name: align,
+      box: { x: 100, y: 10, w: 100, h: 80 },
+      rotationDeg: 0,
+      flipV: false,
+      paragraphs: [
+        {
+          align,
+          lineSpacingPx: 40,
+          endSizePx: 40,
+          bullet: null,
+          marginLeftPx: 0,
+          indentPx: 0,
+          lines: (align === 'l' ? ['2 GB', 'storage'] : ['Lite']).map((text) => ({
+            runs: [{ text, style }],
+            sizePx: 40,
+          })),
+        },
+      ],
+    }));
+    const files = buildPptxFiles({
+      images: [],
+      slides: [{ background: null, notes: null, nodes }],
+    });
+    const shapes = strFromU8(files['ppt/slides/slide1.xml']).match(/<p:sp>.*?<\/p:sp>/g) ?? [];
+    expect(shapes).toHaveLength(3);
+    shapes.forEach((shape, i) => {
+      const x = [622300, 609600, 635000][i];
+      expect(shape).toContain(`<a:off x="${x}" y="63500"/><a:ext cx="660400" cy="508000"/>`);
+      expect(shape).toContain('<a:bodyPr wrap="square"');
+      expect(shape).toContain('sz="2000"');
+      expect(shape.match(/<a:br>/g) ?? []).toHaveLength(i === 2 ? 1 : 0);
+    });
+  });
+
+  it('keeps the aligned edge of rotated text in place when widening it', () => {
+    const files = buildPptxFiles({
+      images: [],
+      slides: [
+        {
+          background: null,
+          notes: null,
+          nodes: [
+            {
+              kind: 'text' as const,
+              name: 'rotated',
+              box: { x: 100, y: 10, w: 500, h: 80 },
+              rotationDeg: 90,
+              flipV: false,
+              paragraphs: [
+                {
+                  align: 'l' as const,
+                  lineSpacingPx: 40,
+                  endSizePx: 40,
+                  bullet: null,
+                  marginLeftPx: 0,
+                  indentPx: 0,
+                  lines: [{ runs: [{ text: 'Side label', style }], sizePx: 40 }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const slide = strFromU8(files['ppt/slides/slide1.xml']);
+    // A 20px widening moves the center 10px along the text axis, which points down at 90 degrees.
+    expect(slide).toContain(
+      '<a:xfrm rot="5400000"><a:off x="571500" y="127000"/><a:ext cx="3302000" cy="508000"/>',
+    );
+  });
+
   it('builds a custom rounded path for uneven corners', () => {
     const xml = geometryXml(
       {
