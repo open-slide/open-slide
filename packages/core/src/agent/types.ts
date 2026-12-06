@@ -1,4 +1,4 @@
-export const AGENT_PROVIDER_IDS = ['claude', 'codex'] as const;
+export const AGENT_PROVIDER_IDS = ['claude', 'codex', 'copilot'] as const;
 
 export type AgentProviderId = (typeof AGENT_PROVIDER_IDS)[number];
 
@@ -32,7 +32,7 @@ export type AgentModelOption = {
 export type AgentProviderStatus = {
   id: AgentProviderId;
   name: string;
-  sdkPackage: string;
+  sdkPackage: string | null;
   sdkVersion: string | null;
   cliCommand: string;
   cliFound: boolean;

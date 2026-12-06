@@ -45,7 +45,8 @@ export type ProviderRunOptions = {
 export interface AgentProvider {
   id: AgentProviderId;
   name: string;
-  sdkPackage: string;
+  // null when the provider drives its CLI directly, with nothing to install.
+  sdkPackage: string | null;
   cliCommand: string;
   askInstruction: string;
   canRewind: boolean;

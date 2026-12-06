@@ -16,7 +16,23 @@ import { ProviderLogo } from './provider-logo';
 const CLI_INSTALL: Record<AgentProviderId, string> = {
   claude: 'npm install -g @anthropic-ai/claude-code',
   codex: 'npm install -g @openai/codex',
+  copilot: 'npm install -g @github/copilot',
 };
+
+// Copilot runs without an SDK, and its npm .cmd shim can't be spawned without a shell.
+const CLI_INSTALL_WINDOWS: Partial<Record<AgentProviderId, string>> = {
+  copilot: 'winget install GitHub.Copilot',
+};
+
+// The agent only answers the machine running the dev server, so this is the server's platform too.
+function isWindows(): boolean {
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  return /^win/i.test(nav.userAgentData?.platform ?? nav.platform);
+}
+
+function cliInstall(id: AgentProviderId): string {
+  return (isWindows() && CLI_INSTALL_WINDOWS[id]) || CLI_INSTALL[id];
+}
 
 function needsCli(p: AgentProviderStatus): boolean {
   return !p.cliFound && !p.ready;
@@ -71,9 +87,12 @@ export function ConnectView() {
                   await installProvider(provider.id);
                   toast.success(format(t.agent.toastConnected, { name: provider.name }));
                 } catch (err) {
-                  toast.error(format(t.agent.toastConnectFailed, { pkg: provider.sdkPackage }), {
-                    description: err instanceof Error ? err.message : undefined,
-                  });
+                  toast.error(
+                    format(t.agent.toastConnectFailed, {
+                      pkg: provider.sdkPackage ?? provider.name,
+                    }),
+                    { description: err instanceof Error ? err.message : undefined },
+                  );
                 }
               }}
             />
@@ -167,18 +186,18 @@ function ProviderCard({
             {format(t.agent.cliHint, { name: provider.name })}
           </p>
           <code className="block overflow-x-auto rounded-[5px] bg-muted px-2 py-1.5 font-mono text-[11px] whitespace-nowrap select-all">
-            {CLI_INSTALL[provider.id]}
+            {cliInstall(provider.id)}
           </code>
         </div>
       ) : error && !installing ? (
         <p className="mt-2 line-clamp-3 text-[11px] leading-relaxed text-destructive">{error}</p>
-      ) : (
+      ) : provider.sdkPackage ? (
         <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
           {provider.ready
             ? `${provider.sdkPackage} v${provider.sdkVersion}`
             : format(t.agent.connectInstallHint, { pkg: provider.sdkPackage, pm: packageManager })}
         </p>
-      )}
+      ) : null}
     </div>
   );
 }

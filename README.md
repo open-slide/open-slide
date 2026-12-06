@@ -16,7 +16,7 @@ npm run dev
 
 ## Agent panel
 
-Connect the Claude Code or Codex CLI you already use and drive it from the browser. Press `A` on any slide to open the panel.
+Connect the Claude Code, Codex or GitHub Copilot CLI you already use and drive it from the browser. Press `A` on any slide to open the panel.
 
 ![The agent panel beside the canvas while Claude Code edits the open deck](.github/assets/agent-panel.webp)
 

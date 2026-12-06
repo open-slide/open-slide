@@ -94,7 +94,7 @@ export function ModelMenu({
         {shown && !shown.ready ? (
           <div className="flex flex-col items-start gap-2 px-2 py-2.5">
             <p className="text-[12px] leading-relaxed text-muted-foreground">
-              {shown.cliFound
+              {shown.cliFound && shown.sdkPackage
                 ? format(t.agent.connectInstallHint, {
                     pkg: shown.sdkPackage,
                     pm: status?.packageManager ?? 'npm',

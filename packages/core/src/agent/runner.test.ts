@@ -39,7 +39,7 @@ function setup(run: AgentProvider['run'], onTurnEnd?: (turn: TurnEnd) => void, c
     userCwd: '/ws',
     writableRoots: ['/ws/slides'],
     store,
-    providers: { claude: provider, codex: provider },
+    providers: { claude: provider, codex: provider, copilot: provider },
     onTurnEnd,
   });
   return { store, runner };
