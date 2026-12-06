@@ -70,7 +70,12 @@ type Inherited = {
   opacity: number;
   clip: Rect | null;
   decoration: Decoration;
+  // Set while painting non-positioned descendants: positioned elements found there belong to the
+  // enclosing stacking context and are collected here to paint in its positioned layer (CSS 2.1 E.2 step 8).
+  layer: Hoisted[] | null;
 };
+
+type Hoisted = { el: Element; z: number; inherited: Inherited };
 
 type Slot = { node: SceneNode | null };
 
@@ -128,14 +133,13 @@ export async function measurePage(options: MeasurePageOptions): Promise<SlideSce
     const hostBg = ctx.color(getComputedStyle(frame).backgroundColor);
     background = isVisibleColor(hostBg) ? { kind: 'solid', color: hostBg } : null;
     const slideClip: Rect = { x: 0, y: 0, w: CANVAS_WIDTH, h: CANVAS_HEIGHT };
-    for (const child of Array.from(frame.children)) {
-      paintBlock(ctx, child, {
-        world: IDENTITY,
-        opacity: 1,
-        clip: slideClip,
-        decoration: { underline: false, strike: false },
-      });
-    }
+    paintChildren(ctx, Array.from(frame.children), {
+      world: IDENTITY,
+      opacity: 1,
+      clip: slideClip,
+      decoration: { underline: false, strike: false },
+      layer: null,
+    });
   } finally {
     frame.classList.remove(MEASURE_CLASS);
     style.remove();
@@ -445,6 +449,7 @@ function paintBlock(ctx: Ctx, el: Element, inherited: Inherited): void {
     opacity: m.opacity,
     clip: m.clip,
     decoration,
+    layer: inherited.layer,
   };
 
   if (paintsBackgroundSeparately(cs, m.rect.w, m.rect.h, ctx.color)) {
@@ -472,8 +477,8 @@ function mergeDecoration(parent: Decoration, cs: CSSStyleDeclaration): Decoratio
 }
 
 function paintChildren(ctx: Ctx, children: Element[], inherited: Inherited): void {
-  type Entry = { el: Element; z: number; order: number; positioned: boolean };
-  const entries: Entry[] = children.map((child, order) => {
+  type Entry = { el: Element; z: number; positioned: boolean };
+  const entries: Entry[] = children.map((child) => {
     const cs = getComputedStyle(child);
     const positioned =
       cs.position !== 'static' ||
@@ -483,16 +488,35 @@ function paintChildren(ctx: Ctx, children: Element[], inherited: Inherited): voi
       cs.mixBlendMode !== 'normal' ||
       cs.isolation === 'isolate';
     const z = cs.zIndex === 'auto' ? 0 : Number.parseInt(cs.zIndex, 10) || 0;
-    return { el: child, z: positioned ? z : 0, order, positioned };
+    return { el: child, z: positioned ? z : 0, positioned };
   });
-  const negative = entries
-    .filter((e) => e.positioned && e.z < 0)
-    .sort((a, b) => a.z - b.z || a.order - b.order);
+  const own = { ...inherited, layer: null };
   const flow = entries.filter((e) => !e.positioned);
-  const positive = entries
-    .filter((e) => e.positioned && e.z >= 0)
-    .sort((a, b) => a.z - b.z || a.order - b.order);
-  for (const e of [...negative, ...flow, ...positive]) paintBlock(ctx, e.el, inherited);
+  if (inherited.layer) {
+    const layer = inherited.layer;
+    for (const e of entries) {
+      if (e.positioned) layer.push({ el: e.el, z: e.z, inherited: own });
+      else paintBlock(ctx, e.el, inherited);
+    }
+    return;
+  }
+  const hoisted: Hoisted[] = [];
+  const flowStart = ctx.slots.length;
+  for (const e of flow) paintBlock(ctx, e.el, { ...inherited, layer: hoisted });
+  const layered: Hoisted[] = [
+    ...entries.filter((e) => e.positioned).map((e) => ({ el: e.el, z: e.z, inherited: own })),
+    ...hoisted,
+  ].sort((a, b) => a.z - b.z || treeOrder(a.el, b.el));
+  const negativeStart = ctx.slots.length;
+  for (const e of layered) if (e.z < 0) paintBlock(ctx, e.el, e.inherited);
+  // Negative layers are only known once the flow has been walked, but paint beneath it.
+  ctx.slots.splice(flowStart, 0, ...ctx.slots.splice(negativeStart));
+  for (const e of layered) if (e.z >= 0) paintBlock(ctx, e.el, e.inherited);
+}
+
+function treeOrder(a: Element, b: Element): number {
+  if (a === b) return 0;
+  return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
 }
 
 /**

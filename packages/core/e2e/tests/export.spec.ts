@@ -3,12 +3,16 @@ import { expect, type Page, test } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { openSlide } from './helpers.ts';
 
-async function exportDeck(page: Page, label: string): Promise<Record<string, Uint8Array>> {
+async function exportDeck(
+  page: Page,
+  label: string,
+  deck = 'alpha',
+): Promise<Record<string, Uint8Array>> {
   await page.getByRole('button', { name: 'Download' }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('menuitem', { name: label, exact: true }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toBe('alpha.pptx');
+  expect(file.suggestedFilename()).toBe(`${deck}.pptx`);
   const path = await file.path();
   return unzipSync(new Uint8Array(await fs.readFile(path)));
 }
@@ -50,5 +54,16 @@ test.describe('pptx export', () => {
     expect(slide2).toContain('<a:ext cx="12192000" cy="6858000"/>');
     expect(slide2).not.toContain('<a:t>');
     expect(Object.keys(parts).filter((n) => /^ppt\/media\/image\d+\.png$/.test(n))).toHaveLength(3);
+  });
+
+  test('paints positioned descendants of static wrappers in tree order', async ({ page }) => {
+    await openSlide(page, 'stacking');
+    const slide1 = strFromU8(
+      (await exportDeck(page, 'Export as PPTX', 'stacking'))['ppt/slides/slide1.xml'],
+    );
+    const red = slide1.indexOf('<a:srgbClr val="FF0000">');
+    const blue = slide1.indexOf('<a:srgbClr val="0000FF">');
+    expect(red).toBeGreaterThan(-1);
+    expect(blue).toBeGreaterThan(red);
   });
 });
