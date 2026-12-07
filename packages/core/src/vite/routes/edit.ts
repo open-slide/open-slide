@@ -114,7 +114,7 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
           const source = await readSlideSource(file);
           if (source === null) return json(res, 404, { error: 'slide not found' });
 
-          const result = applyEdit(source, line, column, ops);
+          const result = applyEdit(source, line, column, ops, body.file ?? null);
           if (!result.ok) return json(res, result.status, { error: result.error });
           const changed = result.source !== source;
           if (changed) await fs.writeFile(file, result.source, 'utf8');
@@ -204,14 +204,17 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
               const mapped = dependsOn === undefined ? undefined : localOf.get(dependsOn);
               return mapped !== undefined && mapped < local ? { ...rest, dependsOn: mapped } : rest;
             });
-            const applied = applyEditBatch(source, localEdits);
+            const sourceRel = group.find((item) => item.edit.file)?.edit.file ?? null;
+            const applied = applyEditBatch(source, localEdits, sourceRel);
             prepared.push({
               file,
               previous: source,
               next: applied.source,
               results: applied.results,
               indexes: group.map((item) => item.index),
-              ...(applied.structureBase === undefined ? {} : { structureBase: applied.structureBase }),
+              ...(applied.structureBase === undefined
+                ? {}
+                : { structureBase: applied.structureBase }),
             });
           }
 
@@ -257,14 +260,19 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
               });
               if (item.structureBase !== undefined && item.structureBase !== item.next) {
                 tokens.push(
-                  journalStructure({ file: item.file, before: item.structureBase, after: item.next }),
+                  journalStructure({
+                    file: item.file,
+                    before: item.structureBase,
+                    after: item.next,
+                  }),
                 );
               }
             }
             const undoToken = tokens.length === 1 ? tokens[0] : undefined;
             return json(res, 200, { ok: true, changed, results, undoToken });
           } catch (err) {
-            const toRestore = writing && !saved.includes(writing) ? [...saved, writing] : [...saved];
+            const toRestore =
+              writing && !saved.includes(writing) ? [...saved, writing] : [...saved];
             try {
               for (const item of [...toRestore].reverse()) {
                 await fs.writeFile(item.file, item.previous, 'utf8');
@@ -305,7 +313,8 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
         if (!entry) return json(res, 400, { error: 'invalid slideId' });
         const step = typeof body.token === 'string' ? structureJournal.get(body.token) : undefined;
         const dir = path.dirname(entry);
-        if (!step || !isInsideDir(dir, step.file)) return json(res, 404, { error: 'nothing to restore' });
+        if (!step || !isInsideDir(dir, step.file))
+          return json(res, 404, { error: 'nothing to restore' });
         if (body.direction !== 'undo' && body.direction !== 'redo') {
           return json(res, 400, { error: 'invalid direction' });
         }
