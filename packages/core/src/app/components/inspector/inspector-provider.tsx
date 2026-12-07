@@ -117,7 +117,23 @@ function locateRevealTarget(layer: Element, target: RevealTarget): HTMLElement |
   }
   const byPath = target.pagePath && elementAtPath(layer, target.pagePath);
   if (byPath?.tagName === target.tagName) return byPath;
-  return layer.querySelector<HTMLElement>(`[data-slide-loc="${target.line}:${target.column}"]`);
+  return findLocElement(layer, target.line, target.column);
+}
+
+const OPEN_SLIDE_LOC_ATTR = 'data-open-slide-loc';
+
+function findLocElement(root: ParentNode, line: number, column: number): HTMLElement | null {
+  const key = `${line}:${column}`;
+  return (
+    root.querySelector<HTMLElement>(`[data-slide-loc="${key}"]`) ??
+    root.querySelector<HTMLElement>(`[${OPEN_SLIDE_LOC_ATTR}="${key}"]`)
+  );
+}
+
+function rememberUntaggedAnchor(anchor: HTMLElement, line: number, column: number) {
+  const key = `${line}:${column}`;
+  if (anchor.dataset.slideLoc === key) return;
+  anchor.setAttribute(OPEN_SLIDE_LOC_ATTR, key);
 }
 
 function sameAnchors(a: SelectedTarget[], b: SelectedTarget[]): boolean {
@@ -616,7 +632,7 @@ export function InspectorProvider({
       const byInstance = root.querySelector<HTMLElement>(`[${INSTANCE_ID_ATTR}="${instanceId}"]`);
       if (byInstance) return byInstance;
     }
-    return root.querySelector<HTMLElement>(`[data-slide-loc="${line}:${column}"]`);
+    return findLocElement(root, line, column);
   }, []);
 
   const pageIndexRef = useRef(pageIndex);
@@ -633,7 +649,7 @@ export function InspectorProvider({
       if (!target || target.pageIndex !== pageIndexRef.current) return null;
       const anchor =
         findRememberedTarget(root, target.canvasPath) ??
-        root.querySelector<HTMLElement>(`[data-slide-loc="${target.line}:${target.column}"]`);
+        findLocElement(root, target.line, target.column);
       if (!anchor || anchor.tagName !== target.anchor.tagName) return null;
       anchor.setAttribute(INSTANCE_ID_ATTR, instanceId);
       return anchor;
@@ -684,6 +700,7 @@ export function InspectorProvider({
         bucket = createBucket(line, column);
         pendingRef.current.set(key, bucket);
       }
+      if (anchor?.isConnected) rememberUntaggedAnchor(anchor, line, column);
       const style = (anchor?.style ?? {}) as unknown as Record<string, string>;
       // Every key is read before any is written: clearing a shorthand such as
       // `background` also clears the longhands a later op in the batch sets.
@@ -1360,7 +1377,7 @@ export function InspectorProvider({
     }
     const root = document.querySelector<HTMLElement>('[data-inspector-root]');
     for (const b of pendingRef.current.values()) {
-      const sharedEl = root?.querySelector<HTMLElement>(`[data-slide-loc="${b.line}:${b.column}"]`);
+      const sharedEl = root ? findLocElement(root, b.line, b.column) : null;
       if (sharedEl) {
         const style = sharedEl.style as unknown as Record<string, string>;
         for (const [k, v] of b.origStyle) style[k] = v;

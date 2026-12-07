@@ -18,6 +18,7 @@ type FakeFiber = {
   return: FakeFiber | null;
   stateNode?: unknown;
   _debugSource?: DebugSource;
+  memoizedProps?: { 'data-slide-loc'?: string };
 };
 
 function makeEl(
@@ -43,6 +44,7 @@ function makeFiber(opts: {
   host?: boolean;
   hostEl?: FakeHTMLElement;
   parent?: FakeFiber | null;
+  slideLoc?: string;
 }): FakeFiber {
   const source: DebugSource | undefined =
     opts.fileName !== undefined
@@ -58,6 +60,7 @@ function makeFiber(opts: {
     return: opts.parent ?? null,
     stateNode,
     _debugSource: source,
+    memoizedProps: opts.slideLoc ? { 'data-slide-loc': opts.slideLoc } : undefined,
   };
 }
 
@@ -171,6 +174,19 @@ describe('findSlideSource fallback', () => {
     expect(hit).not.toBeNull();
     expect(hit?.line).toBe(99);
     expect(hit?.column).toBe(3);
+  });
+
+  it('resolves a call site stamped on the component fiber when debug source is absent', () => {
+    const callSite = makeFiber({ slideLoc: '20:4' });
+    const libraryHost = makeFiber({ host: true, parent: callSite });
+    const el = makeEl({ fiber: libraryHost });
+    libraryHost.stateNode = el;
+
+    const hit = findSlideSource(el as unknown as HTMLElement, 'cover');
+    expect(hit?.line).toBe(20);
+    expect(hit?.column).toBe(4);
+    expect(hit?.anchor).toBe(el as unknown as HTMLElement);
+    expect(findSlideSource(el as unknown as HTMLElement, 'cover', { hostOnly: true })).toBeNull();
   });
 
   it('selects an imported component call site and keeps the host anchor', () => {

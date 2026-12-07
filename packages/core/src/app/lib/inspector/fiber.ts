@@ -16,7 +16,10 @@ type FiberLike = {
   return: FiberLike | null;
   stateNode?: unknown;
   _debugSource?: { fileName?: string; lineNumber?: number; columnNumber?: number };
-  memoizedProps?: { __source?: { fileName?: string; lineNumber?: number; columnNumber?: number } };
+  memoizedProps?: {
+    __source?: { fileName?: string; lineNumber?: number; columnNumber?: number };
+    'data-slide-loc'?: unknown;
+  };
   _debugOwner?: { type?: unknown } | null;
 };
 
@@ -47,9 +50,7 @@ function normalizeDebugFileName(fileName: string): string {
  * exist. Returns null for a missing attribute, a missing or leading separator,
  * or a non-finite half.
  */
-function parseSlideLoc(el: HTMLElement): { line: number; column: number } | null {
-  const loc = el.dataset.slideLoc;
-  if (!loc) return null;
+function parseLocString(loc: string): { line: number; column: number } | null {
   const idx = loc.indexOf(':');
   if (idx <= 0) return null;
   const line = Number(loc.slice(0, idx));
@@ -58,15 +59,39 @@ function parseSlideLoc(el: HTMLElement): { line: number; column: number } | null
   return { line, column };
 }
 
+function parseSlideLoc(el: HTMLElement): { line: number; column: number } | null {
+  const loc = el.dataset.slideLoc;
+  if (!loc) return null;
+  return parseLocString(loc);
+}
+
+type CallSite = { line: number; column: number; fileName?: string };
+
+function callSiteFromFiber(fiber: FiberLike): CallSite | null {
+  const stamped = fiber.memoizedProps?.['data-slide-loc'];
+  if (typeof stamped === 'string') {
+    const parsed = parseLocString(stamped);
+    if (parsed) return parsed;
+  }
+  const src = getSource(fiber);
+  if (!src?.lineNumber) return null;
+  return {
+    line: src.lineNumber,
+    column: src.columnNumber ?? 0,
+    fileName: src.fileName,
+  };
+}
+
 /**
  * Resolve a source position by walking the React fiber chain up from `el`.
  *
  * This exists because the loc-tags plugin only transforms files under
  * `slides/`. JSX rendered from an imported or shared component carries no
- * `data-slide-loc`, so the only record of where it was invoked lives in the
- * fiber's debug source. The walk stops at the first ancestor whose debug file
- * is the slide's own `index.tsx`, which is the call site the author can
- * actually edit.
+ * DOM `data-slide-loc`. React 19 does not keep `_debugSource`, so the dev
+ * JSX runtime stamps the call site onto that component fiber's props. Older
+ * builds still expose `_debugSource`. The walk stops at the first ancestor
+ * that records the slide's own `index.tsx`, which is the call site the
+ * author can actually edit.
  *
  * `anchor` tracks the nearest host element seen so far rather than the matched
  * fiber, because a component-invocation fiber has no DOM node of its own; the
@@ -81,17 +106,15 @@ function findViaFiber(
   let fiber = getFiber(el);
   let anchor: HTMLElement = el;
   while (fiber) {
-    const src = getSource(fiber);
+    const call = callSiteFromFiber(fiber);
     const isHost = fiber.stateNode instanceof HTMLElement;
-    if (
-      src?.fileName &&
-      normalizeDebugFileName(src.fileName).endsWith(needle) &&
-      src.lineNumber &&
-      (!opts?.hostOnly || isHost)
-    ) {
+    const inSlide =
+      call != null &&
+      (call.fileName == null || normalizeDebugFileName(call.fileName).endsWith(needle));
+    if (call && inSlide && (!opts?.hostOnly || isHost)) {
       return {
-        line: src.lineNumber,
-        column: src.columnNumber ?? 0,
+        line: call.line,
+        column: call.column,
         anchor: isHost ? (fiber.stateNode as HTMLElement) : anchor,
       };
     }
