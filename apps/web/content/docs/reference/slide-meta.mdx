@@ -28,6 +28,8 @@ its container; the runtime renders one at a time onto the 1920×1080 canvas.
 ```ts
 type Page = ComponentType & {
   transition?: SlideTransition;
+  skip?: boolean; // step over the page in present mode
+  section?: string; // start a collapsible section in the thumbnail rail
 };
 ```
 

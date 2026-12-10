@@ -1,4 +1,4 @@
-import { ListOrdered, type LucideIcon, Sparkles, X } from 'lucide-react';
+import { EyeOff, ListOrdered, type LucideIcon, Sparkles, X } from 'lucide-react';
 import { type Ref, useEffect, useRef, useState } from 'react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { isTypingTarget } from '@/lib/keys';
@@ -9,6 +9,7 @@ import { SlidePageProvider } from '../lib/page-context';
 import type { Page } from '../lib/sdk';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '../lib/sdk';
 import type { SlideTransition } from '../lib/transition';
+import { SkippedVeil } from './skipped-veil';
 import { SlideCanvas } from './slide-canvas';
 import { SafePage } from './slide-error';
 
@@ -155,7 +156,7 @@ export function OverviewGrid({
                   buttonRef={isFocused ? focusedRef : undefined}
                   page={PageComp}
                   index={i}
-                  total={pages.length}
+                  pages={pages}
                   design={design}
                   isFocused={isFocused}
                   isCurrent={isCurrent}
@@ -180,7 +181,7 @@ export function OverviewGrid({
 function OverviewThumb({
   page: PageComp,
   index,
-  total,
+  pages,
   design,
   isFocused,
   isCurrent,
@@ -193,7 +194,7 @@ function OverviewThumb({
 }: {
   page: Page;
   index: number;
-  total: number;
+  pages: Page[];
   design?: DesignSystem;
   isFocused: boolean;
   isCurrent: boolean;
@@ -208,6 +209,7 @@ function OverviewThumb({
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [hasSteps, setHasSteps] = useState(false);
   const hasTransition = Boolean(PageComp.transition ?? moduleTransition);
+  const skipped = PageComp.skip === true;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-detect when the page at this slot changes
   useEffect(() => {
@@ -237,17 +239,20 @@ function OverviewThumb({
         )}
         style={{ width: THUMB_W, height: THUMB_H }}
       >
-        <SlideCanvas
-          scale={THUMB_W / CANVAS_WIDTH}
-          center={false}
-          flat
-          freezeMotion
-          design={design}
-        >
-          <SlidePageProvider index={index} total={total}>
-            <SafePage page={PageComp} />
-          </SlidePageProvider>
-        </SlideCanvas>
+        <div className={cn('h-full w-full', skipped && 'opacity-40 grayscale')}>
+          <SlideCanvas
+            scale={THUMB_W / CANVAS_WIDTH}
+            center={false}
+            flat
+            freezeMotion
+            design={design}
+          >
+            <SlidePageProvider index={index} total={pages.length} pages={pages}>
+              <SafePage page={PageComp} />
+            </SlidePageProvider>
+          </SlideCanvas>
+        </div>
+        {skipped && <SkippedVeil />}
         {isCurrent && (
           <span
             aria-hidden
@@ -266,8 +271,16 @@ function OverviewThumb({
         >
           {pad2(index + 1)}
         </span>
-        {(hasTransition || hasSteps) && (
+        {(skipped || hasTransition || hasSteps) && (
           <span className="flex items-center gap-1">
+            {skipped && (
+              <OverviewIndicator
+                icon={EyeOff}
+                label={t.thumbnailRail.skippedIndicator}
+                className={styles.indicator}
+                tooltipContainer={tooltipContainer}
+              />
+            )}
             {hasTransition && (
               <OverviewIndicator
                 icon={Sparkles}
