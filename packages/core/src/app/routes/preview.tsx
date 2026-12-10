@@ -116,7 +116,7 @@ export function Preview() {
         slide &&
         Page && (
           <SlideCanvas flat freezeMotion design={slide.design}>
-            <SlidePageProvider index={pageNumber - 1} total={pages.length}>
+            <SlidePageProvider index={pageNumber - 1} total={pages.length} pages={pages}>
               <PageErrorBoundary
                 resetKeys={[Page]}
                 onError={(e) =>
