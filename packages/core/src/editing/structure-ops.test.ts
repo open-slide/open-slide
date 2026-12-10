@@ -328,6 +328,14 @@ A.transition = { duration: 300 };
     expect(next).toContain('export default [A, ACopy];');
   });
 
+  it('keeps a copy of a section opener inside that section', () => {
+    const deck = `const A = () => <div />;\nA.section = 'Intro';\nA.skip = true;\nexport default [A];\n`;
+    const next = duplicatePageInSource(deck, 0) as string;
+    expect(next).toContain('ACopy.skip = true;');
+    expect(next).not.toContain('ACopy.section');
+    expect(next).toContain("A.section = 'Intro';");
+  });
+
   it('repeats the entry when the page is not a plain component', () => {
     const inline = `export default [() => <div>a</div>];\n`;
     expect(duplicatePageInSource(inline, 0)).toBe(

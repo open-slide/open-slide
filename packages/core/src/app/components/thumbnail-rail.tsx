@@ -19,6 +19,9 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import {
   ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   ChevronUp,
   Copy,
   Eye,
@@ -49,11 +52,20 @@ import type { DesignSystem } from '../lib/design';
 import { SlidePageProvider } from '../lib/page-context';
 import type { Page } from '../lib/sdk';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '../lib/sdk';
+import { type PageSection, pageSections, sectionIndexOf, sectionKeys } from '../lib/sections';
 import type { SlideTransition } from '../lib/transition';
 import { prefersReducedMotion } from '../lib/use-prefers-reduced-motion';
 import { SkippedVeil } from './skipped-veil';
 import { SlideCanvas } from './slide-canvas';
 import { SafePage } from './slide-error';
+import {
+  buildRailLayout,
+  type RailLayout,
+  type RowRange,
+  rowOfPage,
+  rowRangeAt,
+  visiblePages,
+} from './thumbnail-rail-rows';
 import {
   getCenteredThumbnailScrollTop,
   getThumbnailOffscreenDirection,
@@ -84,6 +96,8 @@ type Props = {
   moduleTransition?: SlideTransition;
   /** When provided, the vertical rail header renders a button that opens the overview grid. */
   onOverview?: () => void;
+  /** Keys the collapsed sections remembered for this deck. */
+  slideId?: string;
 };
 
 // Pending comments on one page, shown on the rail only while the comment tool
@@ -124,7 +138,56 @@ const HORIZONTAL_LABEL_HEIGHT = 12;
 const HORIZONTAL_LABEL_GAP = 6;
 const VERTICAL_THUMB_PADDING_Y = 12;
 const VERTICAL_THUMB_GAP = 8;
+const SECTION_HEADER_HEIGHT = 32;
 const VIRTUAL_OVERSCAN = 2;
+const COLLAPSED_STORAGE_PREFIX = 'open-slide:collapsed-sections:';
+
+function readCollapsedSections(slideId: string | undefined): ReadonlySet<string> {
+  if (!slideId || typeof window === 'undefined') return new Set();
+  try {
+    const parsed: unknown = JSON.parse(
+      window.localStorage.getItem(COLLAPSED_STORAGE_PREFIX + slideId) ?? '[]',
+    );
+    return new Set(Array.isArray(parsed) ? parsed.filter((k) => typeof k === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+// Which sections of a deck are collapsed, by section key, remembered per deck.
+function useCollapsedSections(slideId: string | undefined) {
+  const [state, setState] = useState(() => ({
+    slideId,
+    keys: readCollapsedSections(slideId),
+    touched: false,
+  }));
+  if (state.slideId !== slideId) {
+    setState({ slideId, keys: readCollapsedSections(slideId), touched: false });
+  }
+  useEffect(() => {
+    if (!state.touched || !state.slideId) return;
+    try {
+      const key = COLLAPSED_STORAGE_PREFIX + state.slideId;
+      if (state.keys.size === 0) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, JSON.stringify([...state.keys]));
+    } catch {}
+  }, [state]);
+  const setCollapsed = useCallback((keys: readonly string[], collapsed: boolean) => {
+    setState((prev) => {
+      if (keys.every((key) => prev.keys.has(key) === collapsed)) return prev;
+      const next = new Set(prev.keys);
+      for (const key of keys) {
+        if (collapsed) next.add(key);
+        else next.delete(key);
+      }
+      return { slideId: prev.slideId, keys: next, touched: true };
+    });
+  }, []);
+  return [
+    state.slideId === slideId ? state.keys : readCollapsedSections(slideId),
+    setCollapsed,
+  ] as const;
+}
 
 export const ThumbnailRail = memo(function ThumbnailRail({
   pages,
@@ -137,6 +200,7 @@ export const ThumbnailRail = memo(function ThumbnailRail({
   width,
   moduleTransition,
   onOverview,
+  slideId,
 }: Props) {
   // The route rebuilds these handlers on every page turn; thumbnails get
   // identities that never change so a turn re-renders only the two that swap
@@ -187,27 +251,72 @@ export const ThumbnailRail = memo(function ThumbnailRail({
   const height = CANVAS_HEIGHT * scale;
   const rowHeight = height + VERTICAL_THUMB_PADDING_Y + VERTICAL_THUMB_GAP;
 
+  const sections = useMemo(() => pageSections(pages), [pages]);
+  const keys = useMemo(() => sectionKeys(sections), [sections]);
+  const [collapsedKeys, setCollapsed] = useCollapsedSections(slideId);
+  const collapsed = useMemo(() => {
+    const indices = new Set<number>();
+    keys.forEach((key, s) => {
+      if (collapsedKeys.has(key)) indices.add(s);
+    });
+    return indices;
+  }, [keys, collapsedKeys]);
+  const layout = useMemo(
+    () =>
+      buildRailLayout({
+        pageCount: pages.length,
+        sections,
+        collapsed,
+        rowHeight,
+        headerHeight: SECTION_HEADER_HEIGHT,
+      }),
+    [pages.length, sections, collapsed, rowHeight],
+  );
+  const visibleOrder = useMemo(() => visiblePages(layout), [layout]);
+  const clampedCurrent = Math.min(Math.max(current, 0), pages.length - 1);
+  const currentSection = sectionIndexOf(sections, clampedCurrent);
+  const currentRow = rowOfPage(layout, currentSection, clampedCurrent);
+
+  // Landing on a page inside a collapsed section opens it; collapsing the
+  // section you're on leaves it closed until you move.
+  const lastCurrentRef = useRef(current);
+  useEffect(() => {
+    if (lastCurrentRef.current === current) return;
+    lastCurrentRef.current = current;
+    const s = sectionIndexOf(sections, current);
+    if (s >= 0) setCollapsed([keys[s]], false);
+  }, [current, sections, keys, setCollapsed]);
+
+  const toggleSection = useCallback(
+    (s: number) => setCollapsed([keys[s]], !collapsed.has(s)),
+    [keys, collapsed, setCollapsed],
+  );
+  const setAllCollapsed = useCallback(
+    (value: boolean) => setCollapsed(keys, value),
+    [keys, setCollapsed],
+  );
+
   const scrollToCurrent = useCallback(
     (focusCurrent: boolean) => {
       const viewport = verticalViewportRef.current;
       const root = virtualListRef.current;
-      if (!viewport || !root || pages.length <= 0) return;
+      const row = layout.rows[currentRow];
+      if (!viewport || !root || !row) return;
 
       focusCurrentAfterScrollRef.current = focusCurrent;
-      const clampedCurrent = Math.min(Math.max(current, 0), pages.length - 1);
       const topInset = root.offsetTop;
-      const itemTop = topInset + clampedCurrent * rowHeight;
+      const itemTop = topInset + row.top;
       viewport.scrollTo({
         top: getCenteredThumbnailScrollTop({
           itemTop,
-          itemHeight: rowHeight,
+          itemHeight: row.height,
           viewportHeight: viewport.clientHeight,
           topInset,
         }),
         behavior: scrollBehavior(),
       });
     },
-    [current, pages.length, rowHeight],
+    [currentRow, layout],
   );
 
   useEffect(() => {
@@ -251,12 +360,17 @@ export const ThumbnailRail = memo(function ThumbnailRail({
       if (!direction) return;
       event.preventDefault();
       event.stopPropagation();
-      const next = Math.min(Math.max(index + direction, 0), pages.length - 1);
+      // The vertical rail walks the pages it shows, stepping past collapsed sections.
+      const at = orientation === 'vertical' ? visibleOrder.indexOf(index) : -1;
+      const next =
+        at < 0
+          ? Math.min(Math.max(index + direction, 0), pages.length - 1)
+          : visibleOrder[Math.min(Math.max(at + direction, 0), visibleOrder.length - 1)];
       if (next === index) return;
       focusAfterArrowRef.current = true;
       onSelect(next);
     },
-    [onSelect, pages.length],
+    [onSelect, orientation, pages.length, visibleOrder],
   );
 
   const renderThumb = useCallback(
@@ -290,6 +404,26 @@ export const ThumbnailRail = memo(function ThumbnailRail({
       sortable,
       thumbWidth,
     ],
+  );
+
+  const renderSection = useCallback(
+    (s: number) => {
+      const section = sections[s];
+      const isCollapsed = collapsed.has(s);
+      return (
+        <SectionHeader
+          index={s}
+          section={section}
+          collapsed={isCollapsed}
+          holdsCurrent={isCollapsed && s === currentSection}
+          allSkipped={pages.slice(section.start, section.end).every((page) => page?.skip === true)}
+          actions={actions}
+          onToggle={toggleSection}
+          onSetAllCollapsed={setAllCollapsed}
+        />
+      );
+    },
+    [sections, collapsed, currentSection, pages, actions, toggleSection, setAllCollapsed],
   );
 
   if (orientation === 'horizontal') {
@@ -375,19 +509,22 @@ export const ThumbnailRail = memo(function ThumbnailRail({
     <aside className="px-3 pb-3">
       <VirtualThumbList
         pages={pages}
+        layout={layout}
         current={current}
-        rowHeight={rowHeight}
+        currentRow={currentRow}
+        scrollKey={`${current}:${rowHeight}:${pages.length}`}
         activeRef={activeRef}
         onScrollElementsChange={setVerticalScrollElements}
         onScrollInteraction={cancelPendingFocus}
         onCurrentPositionChange={setCurrentPosition}
         renderThumb={renderThumb}
+        renderSection={renderSection}
       />
     </aside>
   );
 
   const scrollAreaContents = onReorder ? (
-    <SortableRail pages={pages} onReorder={onReorder} onSelect={onSelect}>
+    <SortableRail visible={visibleOrder} onReorder={onReorder} onSelect={onSelect}>
       {list}
     </SortableRail>
   ) : (
@@ -697,51 +834,61 @@ const HorizontalThumb = memo(function HorizontalThumb({
 
 function VirtualThumbList({
   pages,
+  layout,
   current,
-  rowHeight,
+  currentRow,
+  scrollKey,
   activeRef,
   onScrollElementsChange,
   onScrollInteraction,
   onCurrentPositionChange,
   renderThumb,
+  renderSection,
 }: {
   pages: Page[];
+  layout: RailLayout;
   current: number;
-  rowHeight: number;
+  // Row standing for the current page: its own, or its collapsed section's header.
+  currentRow: number;
+  // Changes when the current page should be scrolled into view; collapsing a
+  // section elsewhere in the rail must not pull the scroll back to it.
+  scrollKey: string;
   activeRef: React.MutableRefObject<HTMLButtonElement | null>;
   onScrollElementsChange: (viewport: HTMLElement | null, root: HTMLDivElement | null) => void;
   onScrollInteraction: () => void;
   onCurrentPositionChange: (position: ThumbnailOffscreenDirection) => void;
   renderThumb: (page: Page, index: number, active: boolean) => React.ReactNode;
+  renderSection: (section: number) => React.ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const viewportRef = useRef<HTMLElement | null>(null);
-  const [range, setRange] = useState(() => getInitialVisibleRange(current, pages.length));
+  const rowCount = layout.rows.length;
+  const [range, setRange] = useState<RowRange>(() => getInitialVisibleRange(currentRow, rowCount));
 
   const updateRange = useCallback(() => {
     const viewport = viewportRef.current;
     const root = rootRef.current;
     if (!viewport || !root) return;
     const scrollTop = Math.max(0, viewport.scrollTop - root.offsetTop);
-    const next = getVisibleRange(scrollTop, pages.length, viewport.clientHeight, rowHeight);
+    const next = rowRangeAt(layout, scrollTop, viewport.clientHeight, VIRTUAL_OVERSCAN);
     setRange((prev) => (sameRange(prev, next) ? prev : next));
 
-    if (pages.length <= 0) {
+    const row = layout.rows[currentRow];
+    if (!row) {
       onCurrentPositionChange(null);
       return;
     }
 
-    const clampedCurrent = Math.min(Math.max(current, 0), pages.length - 1);
-    const itemTop = root.offsetTop + clampedCurrent * rowHeight;
+    const itemTop = root.offsetTop + row.top;
     onCurrentPositionChange(
       getThumbnailOffscreenDirection({
         itemTop,
-        itemBottom: itemTop + rowHeight,
+        itemBottom: itemTop + row.height,
         visibleTop: viewport.scrollTop + root.offsetTop,
         visibleBottom: viewport.scrollTop + viewport.clientHeight,
       }),
     );
-  }, [current, onCurrentPositionChange, pages.length, rowHeight]);
+  }, [currentRow, layout, onCurrentPositionChange]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -778,15 +925,17 @@ function VirtualThumbList({
     };
   }, [onScrollElementsChange, onScrollInteraction, updateRange]);
 
+  const scrolledForRef = useRef<string | null>(null);
   useEffect(() => {
+    if (scrolledForRef.current === scrollKey) return;
     const viewport = viewportRef.current;
     const root = rootRef.current;
-    if (!viewport || !root) return;
+    const row = layout.rows[currentRow];
+    if (!viewport || !root || !row) return;
+    scrolledForRef.current = scrollKey;
 
-    if (pages.length <= 0) return;
-    const clampedCurrent = Math.min(Math.max(current, 0), pages.length - 1);
-    const top = root.offsetTop + clampedCurrent * rowHeight;
-    const bottom = top + rowHeight;
+    const top = root.offsetTop + row.top;
+    const bottom = top + row.height;
     const viewportTop = viewport.scrollTop + root.offsetTop;
     const viewportBottom = viewport.scrollTop + viewport.clientHeight;
 
@@ -801,24 +950,27 @@ function VirtualThumbList({
         behavior: scrollBehavior(),
       });
     }
-  }, [activeRef, current, pages.length, rowHeight]);
+  }, [activeRef, currentRow, layout, scrollKey]);
 
-  const visibleRange = clampVisibleRange(range, current, pages.length);
+  const visibleRange = clampVisibleRange(range, currentRow, rowCount);
   const visible = [];
-  for (let i = visibleRange.start; i < visibleRange.end; i++) {
+  for (let r = visibleRange.start; r < visibleRange.end; r++) {
+    const row = layout.rows[r];
     visible.push(
       <div
-        key={i}
+        key={row.kind === 'page' ? `p${row.index}` : `s${row.section}`}
         className="absolute right-0 left-0"
-        style={{ top: i * rowHeight, height: rowHeight }}
+        style={{ top: row.top, height: row.height }}
       >
-        {renderThumb(pages[i], i, i === current)}
+        {row.kind === 'page'
+          ? renderThumb(pages[row.index], row.index, row.index === current)
+          : renderSection(row.section)}
       </div>,
     );
   }
 
   return (
-    <div ref={rootRef} className="relative" style={{ height: pages.length * rowHeight }}>
+    <div ref={rootRef} className="relative" style={{ height: layout.height }}>
       {visible}
     </div>
   );
@@ -1036,6 +1188,107 @@ function ThumbContents({
   );
 }
 
+function SectionHeader({
+  index,
+  section,
+  collapsed,
+  holdsCurrent,
+  allSkipped,
+  actions,
+  onToggle,
+  onSetAllCollapsed,
+}: {
+  index: number;
+  section: PageSection;
+  collapsed: boolean;
+  // Collapsed over the current page, so the header marks where you are.
+  holdsCurrent: boolean;
+  allSkipped: boolean;
+  actions?: ThumbnailActions;
+  onToggle: (section: number) => void;
+  onSetAllCollapsed: (collapsed: boolean) => void;
+}) {
+  const t = useLocale();
+  const title = section.title || t.thumbnailRail.untitledSection;
+  const pagesInSection = Array.from(
+    { length: section.end - section.start },
+    (_, i) => section.start + i,
+  );
+  const button = (
+    <button
+      type="button"
+      onClick={() => onToggle(index)}
+      aria-expanded={!collapsed}
+      aria-label={format(
+        collapsed ? t.thumbnailRail.expandSection : t.thumbnailRail.collapseSection,
+        { title },
+      )}
+      className={cn(
+        'flex h-7 w-full items-center gap-1.5 rounded-[6px] px-1.5 text-left outline-none',
+        'motion-safe:transition-colors hover:bg-muted/60',
+        'focus-visible:ring-1 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-sidebar',
+        holdsCurrent && 'bg-muted',
+      )}
+    >
+      <ChevronRight
+        aria-hidden
+        className={cn(
+          'size-3.5 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150',
+          !collapsed && 'rotate-90',
+        )}
+        strokeWidth={2}
+      />
+      <span
+        className={cn(
+          'min-w-0 flex-1 truncate text-[12px] font-medium',
+          holdsCurrent
+            ? 'text-brand'
+            : allSkipped
+              ? 'text-muted-foreground/60 line-through'
+              : 'text-foreground/90',
+        )}
+      >
+        {title}
+      </span>
+      {allSkipped && (
+        <EyeOff
+          role="img"
+          aria-label={t.thumbnailRail.skippedIndicator}
+          className="size-3 shrink-0 text-muted-foreground/70"
+          strokeWidth={2}
+        />
+      )}
+      <span className="folio shrink-0">{pad2(pagesInSection.length)}</span>
+    </button>
+  );
+  return (
+    <div className="flex h-full items-end pb-1">
+      <ContextMenu>
+        <ContextMenuTrigger render={button} />
+        <ContextMenuContent className="min-w-[200px]">
+          <ContextMenuItem onClick={() => onSetAllCollapsed(true)}>
+            <ChevronsDownUp />
+            {t.thumbnailRail.collapseAllSections}
+          </ContextMenuItem>
+          <ContextMenuItem onClick={() => onSetAllCollapsed(false)}>
+            <ChevronsUpDown />
+            {t.thumbnailRail.expandAllSections}
+          </ContextMenuItem>
+          {actions && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem onClick={() => actions.onSetSkip(pagesInSection, !allSkipped)}>
+                {allSkipped ? <Eye /> : <EyeOff />}
+                {allSkipped ? t.thumbnailRail.unskipSection : t.thumbnailRail.skipSection}
+              </ContextMenuItem>
+            </>
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
+    </div>
+  );
+}
+
 function ThumbIndicator({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
   return (
     <Tooltip>
@@ -1110,12 +1363,13 @@ function ThumbContextMenu({
 }
 
 function SortableRail({
-  pages,
+  visible,
   onReorder,
   onSelect,
   children,
 }: {
-  pages: Page[];
+  // Pages shown in the rail; collapsed sections are left out.
+  visible: number[];
   onReorder: (from: number, to: number) => void;
   onSelect: (index: number) => void;
   children: React.ReactNode;
@@ -1125,8 +1379,7 @@ function SortableRail({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  const pageCount = pages.length;
-  const items = useMemo(() => Array.from({ length: pageCount }, (_, i) => i + 1), [pageCount]);
+  const items = useMemo(() => visible.map((i) => i + 1), [visible]);
 
   const overId = useRef<UniqueIdentifier | null>(null);
 

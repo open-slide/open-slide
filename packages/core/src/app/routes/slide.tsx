@@ -1042,6 +1042,7 @@ export function Slide() {
                       actions={thumbnailActions}
                       moduleTransition={slide.transition}
                       onOverview={openOverview}
+                      slideId={slideId}
                     />
                   )}
                   <CanvasContextMenu>
@@ -1187,6 +1188,7 @@ const ResizableRail = memo(function ResizableRail(props: {
   actions?: ThumbnailActions;
   moduleTransition?: SlideModule['transition'];
   onOverview?: () => void;
+  slideId?: string;
 }) {
   const t = useLocale();
   const [width, setWidth] = useStoredWidth(

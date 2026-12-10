@@ -1,6 +1,6 @@
 ---
 name: slide-authoring
-description: Technical reference for writing or editing open-slide pages — file contract, 1920×1080 canvas, type scale, layout, palette/visual direction, assets, speaker notes, stepped reveals, page transitions, and morph transitions. Consult this whenever you are about to write or modify any file under `slides/<id>/`, including from inside the `create-slide` or `apply-comments` workflows, or for any ad-hoc slide edit. Triggers on phrases like "edit slide", "tweak this page", "fix the layout", "change the palette", "reveal one by one", "add a transition", "morph transition", "write the speaker notes", "generate the script / talk track", "skip / hide this page", "preview / screenshot a page", "check how it looks", "investigate the slide framework", "how do slides work here".
+description: Technical reference for writing or editing open-slide pages — file contract, 1920×1080 canvas, type scale, layout, palette/visual direction, assets, speaker notes, stepped reveals, page transitions, and morph transitions. Consult this whenever you are about to write or modify any file under `slides/<id>/`, including from inside the `create-slide` or `apply-comments` workflows, or for any ad-hoc slide edit. Triggers on phrases like "edit slide", "tweak this page", "fix the layout", "change the palette", "reveal one by one", "add a transition", "morph transition", "write the speaker notes", "generate the script / talk track", "skip / hide this page", "group pages into a section", "preview / screenshot a page", "check how it looks", "investigate the slide framework", "how do slides work here".
 ---
 
 # Authoring open-slide pages
@@ -102,6 +102,19 @@ Backup.skip = true;
 
 - Put the assignment right under the page component, next to any `transition`. To bring the page back, delete the line.
 - `useSlidePageNumber()` counts presented pages only, so a `03 / 12` footer has no gaps where pages are skipped.
+
+## Sections (`section`)
+
+Set `section` on the first page of a run of pages to group them under a collapsible header in the editor's thumbnail rail. A section runs until the next page that sets one; pages before the first section stay ungrouped. Use it for long decks — chapters of a talk, or a block of pages carried over from another deck.
+
+```tsx
+const WorksIntro: Page = () => <section>…</section>;
+WorksIntro.section = 'Works';
+```
+
+- Sections only organise the editor; they don't change playback or page numbers.
+- The section boundary moves with its first page: reorder or delete that page and the pages after it join the previous section. Keep the title on the page that should open the section.
+- To set a whole section aside, put `skip = true` on each of its pages (the section header's menu does this in one step).
 
 ## Editing an existing slide
 

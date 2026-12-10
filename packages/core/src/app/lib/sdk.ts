@@ -6,6 +6,8 @@ export type Page = ComponentType & {
   transition?: SlideTransition;
   // Present mode steps over the page; the editor still shows it.
   skip?: boolean;
+  // Starts a section that runs until the next page with a `section`.
+  section?: string;
 };
 
 export type SlideMeta = {

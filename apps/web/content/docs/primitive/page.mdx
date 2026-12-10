@@ -93,3 +93,27 @@ const Backup: Page = () => <section>…</section>;
 
 Backup.skip = true;
 ```
+
+## Sections
+
+Set `section` on the first page of a run of pages to group them under a
+header in the editor's thumbnail rail. The section runs until the next page
+that sets one; pages before the first section stay ungrouped.
+
+```tsx
+const WorksIntro: Page = () => <section>…</section>;
+
+WorksIntro.section = 'Works';
+```
+
+- Click a section header to collapse or expand it; the rail remembers which
+  sections are collapsed for each deck. Right-click a header to collapse or
+  expand them all.
+- Landing on a page inside a collapsed section opens it.
+- Right-click a header and choose **Skip section** to mark every page in it as
+  skipped — see [Present mode](/docs/core-feature/present-mode#skipping-pages).
+- Sections only organise the editor. Playback, page numbers, and exports are
+  unchanged.
+- The boundary moves with the page that carries the title: reorder or delete
+  that page and its pages join the section before it. Duplicating it copies
+  the page into the same section rather than opening a second one.

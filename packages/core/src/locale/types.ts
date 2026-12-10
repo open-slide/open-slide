@@ -545,6 +545,13 @@ export type Locale = {
     skipPage: string;
     unskipPage: string;
     toastSkipFailed: string;
+    untitledSection: string;
+    collapseSection: string;
+    expandSection: string;
+    collapseAllSections: string;
+    expandAllSections: string;
+    skipSection: string;
+    unskipSection: string;
     overviewAria: string;
     /** template: "Scroll up to current page {n}" */
     scrollUpToCurrentPage: string;

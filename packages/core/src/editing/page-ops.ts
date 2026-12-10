@@ -173,6 +173,9 @@ export function duplicatePageInSource(source: string, index: number): string | n
     name +
     source.slice(target.start ?? 0, statement.end ?? 0).slice(page.name.length);
   const assignments = splitAssignments(ast, page.name);
+  // The copy joins the section its original starts instead of opening a second one.
+  const copied = (statements: t.ExpressionStatement[]) =>
+    statements.filter((statement) => !isStaticAssignment(statement, page.name, 'section'));
   const renamedAssignment = (statement: t.ExpressionStatement) =>
     renamed(statement, (statement.expression as t.AssignmentExpression).left);
   const at = Math.max(page.statement.end ?? 0, ...assignments.before.map((s) => s.end ?? 0));
@@ -180,16 +183,17 @@ export function duplicatePageInSource(source: string, index: number): string | n
     {
       from: at,
       to: at,
-      text: `\n\n${[renamed(page.statement, id), ...assignments.before.map(renamedAssignment)].join('\n')}`,
+      text: `\n\n${[renamed(page.statement, id), ...copied(assignments.before).map(renamedAssignment)].join('\n')}`,
     },
     arrayInsertSplice(source, array, index, name),
   ];
-  if (assignments.after.length) {
+  const copiedAfter = copied(assignments.after);
+  if (copiedAfter.length) {
     const end = Math.max(...assignments.after.map((s) => s.end ?? 0));
     splices.push({
       from: end,
       to: end,
-      text: `\n${assignments.after.map(renamedAssignment).join('\n')}`,
+      text: `\n${copiedAfter.map(renamedAssignment).join('\n')}`,
     });
   }
   const result = applySplices(source, splices);
