@@ -12,7 +12,7 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 import { requestAgent, useAgentStatus } from '@/lib/agent/use-agent';
-import { exemplarText, pickExemplar } from '@/lib/inspector/exemplar';
+import { elementText, pickByText } from '@/lib/inspector/element-text';
 import { findSlideSource } from '@/lib/inspector/fiber';
 import { useFreezeSlideMotion } from '@/lib/inspector/freeze-motion';
 import { type Point, type Rect, rectContains } from '@/lib/inspector/geometry';
@@ -181,9 +181,9 @@ export function CommentLayer() {
         // Pages often share a wrapper component, so the target loc alone
         // would match on every page; the stored page index decides.
         if (comment.page !== undefined && comment.page !== pageIndex) continue;
-        // Exemplars of a `.map` share the loc; the stored text picks the one.
+        // Items of a `.map` share the loc; the stored text picks the clicked one.
         const anchor = comment.target
-          ? pickExemplar(
+          ? pickByText(
               Array.from(
                 canvas.root.querySelectorAll<HTMLElement>(
                   `[data-slide-loc="${comment.target.line}:${comment.target.column}"]`,
@@ -403,7 +403,7 @@ export function CommentLayer() {
               h: Math.round(draft.rect.height),
             }
           : undefined;
-      const hint = draft.kind === 'element' ? exemplarText(target.anchor) || undefined : undefined;
+      const hint = draft.kind === 'element' ? elementText(target.anchor) || undefined : undefined;
       try {
         await add({ line: target.line, column: target.column, text, hint, rect, page: pageIndex });
         setDraft(null);

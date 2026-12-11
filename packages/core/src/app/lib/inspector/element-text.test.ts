@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exemplarText, pickExemplar } from './exemplar.ts';
+import { elementText, pickByText } from './element-text.ts';
 
 type FakeNode = { nodeType: number; nodeValue: string | null; childNodes: FakeNode[] };
 
@@ -18,34 +18,34 @@ const columns = [
   el(el(text('Three')), el(text('Third column'))),
 ];
 
-describe('exemplarText', () => {
+describe('elementText', () => {
   it('joins the text of nested elements with single spaces', () => {
-    expect(exemplarText(columns[2])).toBe('Three Third column');
+    expect(elementText(columns[2])).toBe('Three Third column');
   });
 
   it('collapses whitespace and skips empty text nodes', () => {
-    expect(exemplarText(el(text('  a \n  b '), text('   '), el(text('c'))))).toBe('a b c');
+    expect(elementText(el(text('  a \n  b '), text('   '), el(text('c'))))).toBe('a b c');
   });
 
   it('caps the text at 200 characters', () => {
-    expect(exemplarText(el(text('x'.repeat(500))))).toHaveLength(200);
+    expect(elementText(el(text('x'.repeat(500))))).toHaveLength(200);
   });
 });
 
-describe('pickExemplar', () => {
-  it('picks the exemplar whose text matches the hint', () => {
-    expect(pickExemplar(columns, 'Three Third column')).toBe(columns[2]);
+describe('pickByText', () => {
+  it('picks the element whose text matches the hint', () => {
+    expect(pickByText(columns, 'Three Third column')).toBe(columns[2]);
   });
 
-  it('falls back to the first exemplar without a hint', () => {
-    expect(pickExemplar(columns, undefined)).toBe(columns[0]);
+  it('falls back to the first element without a hint', () => {
+    expect(pickByText(columns, undefined)).toBe(columns[0]);
   });
 
-  it('falls back to the first exemplar when the text has changed since', () => {
-    expect(pickExemplar(columns, 'Three Old wording')).toBe(columns[0]);
+  it('falls back to the first element when the text has changed since', () => {
+    expect(pickByText(columns, 'Three Old wording')).toBe(columns[0]);
   });
 
   it('returns null when nothing carries the loc', () => {
-    expect(pickExemplar([], 'Three Third column')).toBeNull();
+    expect(pickByText([], 'Three Third column')).toBeNull();
   });
 });
