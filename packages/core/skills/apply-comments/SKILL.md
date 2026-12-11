@@ -20,6 +20,7 @@ Your job: read those markers, perform the described edits, and delete the marker
 - Sits as the **first child inside** the JSX element it refers to (i.e. between that element's opening `>` and its other children). The marker is dropped *into* its target, not floated above it. Newly written markers get a line of their own; older ones may share a line with the content that follows them.
 - `text` is base64url-encoded JSON: `{"note": "...", "hint"?: "...", "rect"?: {"x", "y", "w", "h"}, "page"?: n}`.
   - `rect` is present when the comment was left on a dragged region rather than on an element. Values are pixels on the 1920×1080 page canvas, measured from the page's top-left corner. The marker still sits inside the deepest element that contains the region, but the note refers to what is *inside* that region — possibly several children, or only part of the enclosing element.
+  - `hint` is present when the comment was left by clicking an element: it holds that element's text (whitespace collapsed, at most 200 characters). Elements rendered from one JSX site — the items of a `.map`, or every use of a shared component — share a single marker position, so `hint` is what tells which of them the note means.
   - `page` is the 0-based index (into the default export array) of the page the comment was left on.
 - Detection regex (authoritative — use exactly this):
 

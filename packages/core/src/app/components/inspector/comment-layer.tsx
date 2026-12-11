@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 import { requestAgent, useAgentStatus } from '@/lib/agent/use-agent';
+import { exemplarText, pickExemplar } from '@/lib/inspector/exemplar';
 import { findSlideSource } from '@/lib/inspector/fiber';
 import { useFreezeSlideMotion } from '@/lib/inspector/freeze-motion';
 import { type Point, type Rect, rectContains } from '@/lib/inspector/geometry';
@@ -180,9 +181,15 @@ export function CommentLayer() {
         // Pages often share a wrapper component, so the target loc alone
         // would match on every page; the stored page index decides.
         if (comment.page !== undefined && comment.page !== pageIndex) continue;
+        // Exemplars of a `.map` share the loc; the stored text picks the one.
         const anchor = comment.target
-          ? canvas.root.querySelector<HTMLElement>(
-              `[data-slide-loc="${comment.target.line}:${comment.target.column}"]`,
+          ? pickExemplar(
+              Array.from(
+                canvas.root.querySelectorAll<HTMLElement>(
+                  `[data-slide-loc="${comment.target.line}:${comment.target.column}"]`,
+                ),
+              ),
+              comment.hint,
             )
           : null;
         if (anchor) {
@@ -396,8 +403,9 @@ export function CommentLayer() {
               h: Math.round(draft.rect.height),
             }
           : undefined;
+      const hint = draft.kind === 'element' ? exemplarText(target.anchor) || undefined : undefined;
       try {
-        await add({ line: target.line, column: target.column, text, rect, page: pageIndex });
+        await add({ line: target.line, column: target.column, text, hint, rect, page: pageIndex });
         setDraft(null);
       } catch (err) {
         toast.error(`${t.inspector.commentAddFailed} ${String((err as Error).message ?? err)}`);
