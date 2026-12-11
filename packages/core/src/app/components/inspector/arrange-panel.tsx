@@ -31,7 +31,13 @@ import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { FramePatch } from '@/lib/inspector/use-visual-editor';
-import { canTransform, readCanvas, readFrame, readRotation } from '@/lib/inspector/visual-dom';
+import {
+  canTransform,
+  locInstanceCount,
+  readCanvas,
+  readFrame,
+  readRotation,
+} from '@/lib/inspector/visual-dom';
 import { useLocale } from '@/lib/use-locale';
 import { useInspector } from './inspector-provider';
 
@@ -82,11 +88,7 @@ export function ArrangeSections({
         height: Math.max(...frames.map((frame) => frame.y + frame.height)) - y,
         rotation: anchors.length === 1 ? readRotation(anchors[0]) : 0,
         editable: selection.every((target) => canTransform(target, canvas)),
-        shared: selection.some(
-          (target) =>
-            canvas.root.querySelectorAll(`[data-slide-loc="${target.line}:${target.column}"]`)
-              .length > 1,
-        ),
+        shared: selection.some((target) => locInstanceCount(canvas.root, target) > 1),
       });
     };
     update();
