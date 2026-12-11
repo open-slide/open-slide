@@ -17,6 +17,7 @@ export type AddCommentInput = {
   line: number;
   column: number;
   text: string;
+  hint?: string;
   rect?: CommentRect;
   page?: number;
 };
