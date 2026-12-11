@@ -894,8 +894,9 @@ export function InspectorProvider({
       }
       if (!bucket) return;
       // Style/attr snaps share the loc-level anchor (first match);
-      // text snaps look up their per-instance node below.
-      const sharedAnchor = findAnchor(line, column);
+      // text snaps look up their per-instance node below. The file keeps a
+      // sibling edit's undo off the entry-file element at the same coordinates.
+      const sharedAnchor = findAnchor(line, column, undefined, file);
       const sharedStyle = (sharedAnchor?.style ?? {}) as unknown as Record<string, string>;
       for (const snap of snaps) {
         if (snap.kind === 'style') {
@@ -1538,7 +1539,7 @@ export function InspectorProvider({
           // Native editing can mutate child nodes before its input event updates the buffer.
           if (!anchor.isContentEditable) replayDomTextEdits(anchor, html, steps);
         }
-        const nextKey = `${bucket.line}:${bucket.column}`;
+        const nextKey = locKey(bucket.line, bucket.column, bucket.file);
         if (nextKey !== key) relocations.push({ key, nextKey, bucket });
       }
       let moved = true;

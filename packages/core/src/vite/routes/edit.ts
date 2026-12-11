@@ -273,22 +273,34 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
           } catch (err) {
             const toRestore =
               writing && !saved.includes(writing) ? [...saved, writing] : [...saved];
-            try {
-              for (const item of [...toRestore].reverse()) {
+            const writeMessage = String((err as Error).message ?? err);
+            // One unrestored file must not stop the others: every saved file
+            // is attempted so the disk ends as close to the previous batch as
+            // it can get, and the failures are reported per file below.
+            const unrestored = new Map<PreparedGroup, string>();
+            for (const item of [...toRestore].reverse()) {
+              try {
                 await fs.writeFile(item.file, item.previous, 'utf8');
+              } catch (rollbackErr) {
+                unrestored.set(item, String((rollbackErr as Error).message ?? rollbackErr));
               }
-            } catch (rollbackErr) {
-              const writeMessage = String((err as Error).message ?? err);
-              const rollbackMessage = String((rollbackErr as Error).message ?? rollbackErr);
-              throw new Error(
-                `write failed (${writeMessage}) and restoring the saved files failed (${rollbackMessage})`,
-              );
             }
-            const restored = new Set(toRestore);
+            const restored = new Set(toRestore.filter((item) => !unrestored.has(item)));
             for (const item of prepared) {
               if (restored.has(item)) {
                 for (const index of item.indexes) {
                   results[index] = { ok: false, error: RESTORED_WRITE_ERROR };
+                }
+                continue;
+              }
+              const rollbackMessage = unrestored.get(item);
+              if (rollbackMessage !== undefined) {
+                const name = path.basename(item.file);
+                for (const index of item.indexes) {
+                  results[index] = {
+                    ok: false,
+                    error: `write failed (${writeMessage}) and restoring ${name} failed (${rollbackMessage}); the file keeps this batch's content`,
+                  };
                 }
                 continue;
               }
@@ -302,7 +314,17 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
                   : result;
               });
             }
-            return json(res, 200, { ok: true, changed: false, results });
+            // Structure callers only look at `aborted`, so a silent 200 would
+            // show the duplicate or insert as done. Files that could not be
+            // put back keep the batch's content, and their result says so; the
+            // inspector leaves those buffered instead of clearing them.
+            return json(res, 200, {
+              ok: true,
+              changed: unrestored.size > 0,
+              results,
+              aborted: true,
+              unrestored: [...unrestored.keys()].map((item) => path.basename(item.file)),
+            });
           }
         });
       }
