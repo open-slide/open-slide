@@ -83,7 +83,9 @@ export function registerCommentRoutes(server: ViteDevServer, ctx: ApiContext): v
         const ts = new Date().toISOString();
         const payload: CommentPayload = {
           note: body.text,
-          hint: body.hint,
+          // The hint is the clicked element's text; it only describes a marker
+          // that sits in that element.
+          hint: plan.hoisted ? undefined : body.hint,
           rect: parseCommentRect(body.rect),
           page: parseCommentPage(body.page),
         };
