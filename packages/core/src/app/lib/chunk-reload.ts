@@ -1,10 +1,7 @@
 import { isImportFailure } from './slide-errors';
 
 const PRELOAD_FAILURE_RE = /Unable to preload CSS|Loading (?:CSS )?chunk [\w-]+ failed/i;
-const RELOADED_AT_KEY = 'open-slide:chunk-reload-at';
-// A chunk that is really gone (not just replaced by a redeploy) must not
-// trap the tab in a reload loop.
-const COOLDOWN_MS = 15_000;
+const RELOADED_BUILD_KEY = 'open-slide:chunk-reload-build';
 
 let reloading = false;
 
@@ -13,15 +10,21 @@ export function isChunkLoadError(error: unknown): boolean {
   return isImportFailure(new Error(message)) || PRELOAD_FAILURE_RE.test(message);
 }
 
+function entryScript(): string {
+  return document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src ?? '';
+}
+
 // After a redeploy the hashed chunks this tab was built against are gone.
 // Reloading picks up the new build instead of showing a load error.
-export function reloadForChunkError(error: unknown, now = Date.now()): boolean {
+export function reloadForChunkError(error: unknown, build?: string): boolean {
   if (reloading) return true;
   if (import.meta.hot || typeof window === 'undefined' || !isChunkLoadError(error)) return false;
   try {
-    const last = Number(window.sessionStorage.getItem(RELOADED_AT_KEY));
-    if (now - last < COOLDOWN_MS) return false;
-    window.sessionStorage.setItem(RELOADED_AT_KEY, String(now));
+    // At most one reload per build: if a chunk still fails after reloading
+    // into the same build, it is really missing, however long it took to fail.
+    const current = build ?? entryScript();
+    if (window.sessionStorage.getItem(RELOADED_BUILD_KEY) === current) return false;
+    window.sessionStorage.setItem(RELOADED_BUILD_KEY, current);
   } catch {
     return false;
   }

@@ -30,22 +30,24 @@ describe('chunk reload', () => {
     expect(isChunkLoadError(new Error('Unexpected token'))).toBe(false);
   });
 
-  it('reloads once, then waits out the cooldown', () => {
+  it('reloads once per build', () => {
     const reload = stubWindow();
-    expect(reloadForChunkError(STALE, 1_000_000)).toBe(true);
+    expect(reloadForChunkError(STALE, '/assets/index-a.js')).toBe(true);
     expect(reload).toHaveBeenCalledTimes(1);
 
+    // The reload served the same build, so the chunk is really missing.
     resetChunkReloadForTests();
-    expect(reloadForChunkError(STALE, 1_005_000)).toBe(false);
+    expect(reloadForChunkError(STALE, '/assets/index-a.js')).toBe(false);
     expect(reload).toHaveBeenCalledTimes(1);
 
-    expect(reloadForChunkError(STALE, 1_020_000)).toBe(true);
+    // A tab on a newer build still recovers from the next redeploy.
+    expect(reloadForChunkError(STALE, '/assets/index-b.js')).toBe(true);
     expect(reload).toHaveBeenCalledTimes(2);
   });
 
   it('leaves other errors alone', () => {
     const reload = stubWindow();
-    expect(reloadForChunkError(new Error('Unexpected token'), 1_000_000)).toBe(false);
+    expect(reloadForChunkError(new Error('Unexpected token'), '/assets/index-a.js')).toBe(false);
     expect(reload).not.toHaveBeenCalled();
   });
 });
