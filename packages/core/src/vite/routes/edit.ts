@@ -279,10 +279,16 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
             // it can get, and the failures are reported per file below.
             const unrestored = new Map<PreparedGroup, string>();
             for (const item of [...toRestore].reverse()) {
+              // Stage beside the target and replace only after the staged
+              // write succeeds, so a failed restore cannot truncate a file
+              // that is still intact on disk.
+              const staged = `${item.file}.restore-tmp`;
               try {
-                await fs.writeFile(item.file, item.previous, 'utf8');
+                await fs.writeFile(staged, item.previous, 'utf8');
+                await fs.rename(staged, item.file);
               } catch (rollbackErr) {
                 unrestored.set(item, String((rollbackErr as Error).message ?? rollbackErr));
+                await fs.unlink(staged).catch(() => {});
               }
             }
             const restored = new Set(toRestore.filter((item) => !unrestored.has(item)));
@@ -299,7 +305,7 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
                 for (const index of item.indexes) {
                   results[index] = {
                     ok: false,
-                    error: `write failed (${writeMessage}) and restoring ${name} failed (${rollbackMessage}); the file keeps this batch's content`,
+                    error: `write failed (${writeMessage}) and restoring ${name} failed (${rollbackMessage}); the file's contents are unverified`,
                   };
                 }
                 continue;
@@ -315,8 +321,8 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
               });
             }
             // Structure callers only look at `aborted`, so a silent 200 would
-            // show the duplicate or insert as done. Files that could not be
-            // put back keep the batch's content, and their result says so; the
+            // show the duplicate or insert as done. A file that could not be
+            // put back may hold partial content, and its result says so; the
             // inspector leaves those buffered instead of clearing them.
             return json(res, 200, {
               ok: true,

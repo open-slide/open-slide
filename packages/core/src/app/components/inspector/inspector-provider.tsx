@@ -1536,6 +1536,7 @@ export function InspectorProvider({
           bucket.textTargets.set(instanceId, { ...rememberTarget(hit), pageIndex });
           bucket.line = hit.line;
           bucket.column = hit.column;
+          bucket.file = hit.file ?? null;
           // Native editing can mutate child nodes before its input event updates the buffer.
           if (!anchor.isContentEditable) replayDomTextEdits(anchor, html, steps);
         }

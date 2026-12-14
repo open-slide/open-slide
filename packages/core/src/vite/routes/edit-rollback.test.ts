@@ -137,7 +137,7 @@ describe('POST /__edit/batch write failure', () => {
     let pagesReadOnly = false;
     writeSpy = vi.spyOn(fs, 'writeFile').mockImplementation(async (file, data, options) => {
       const name = String(file).replace(/\\/g, '/');
-      if (name.endsWith('/pages.tsx')) {
+      if (name.endsWith('/pages.tsx') || name.includes('/pages.tsx.restore-tmp')) {
         if (pagesReadOnly) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
         pagesReadOnly = true;
         throw new Error('disk full');
@@ -162,7 +162,10 @@ describe('POST /__edit/batch write failure', () => {
     });
     expect(body.results?.[1]?.ok).toBe(false);
     expect(body.results?.[1]?.error).toContain('restoring pages.tsx failed');
+    expect(body.results?.[1]?.error).toContain('contents are unverified');
     expect(body.unrestored).toEqual(['pages.tsx']);
     expect(await fs.readFile(path.join(slide, 'index.tsx'), 'utf8')).toBe(SOURCE);
+    expect(await fs.readFile(path.join(slide, 'pages.tsx'), 'utf8')).toBe(SOURCE);
+    expect((await fs.readdir(slide)).sort()).toEqual(['index.tsx', 'pages.tsx']);
   });
 });
