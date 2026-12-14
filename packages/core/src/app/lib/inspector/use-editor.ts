@@ -20,7 +20,13 @@ export type StructureOp =
   | { kind: 'insert-element'; jsx: string; assetPath?: string }
   | { kind: 'copy-element' };
 
-export type Edit = { line: number; column: number; ops: EditOp[]; dependsOn?: number };
+export type Edit = {
+  file?: string | null;
+  line: number;
+  column: number;
+  ops: EditOp[];
+  dependsOn?: number;
+};
 
 // `page` addresses a page's root instead of a source location.
 export type StructureEdit =
@@ -51,11 +57,17 @@ export class NoOpEditError extends Error {
 
 export function useEditor(slideId: string) {
   const applyEdit = useCallback(
-    async (line: number, column: number, ops: EditOp[]) => {
+    async (line: number, column: number, ops: EditOp[], file?: string | null) => {
       const res = await fetch('/__edit', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ slideId, line, column, ops }),
+        body: JSON.stringify({
+          slideId,
+          line,
+          column,
+          ops,
+          ...(file ? { file } : {}),
+        }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string; changed?: boolean };
       if (!res.ok) {
@@ -77,7 +89,18 @@ export function useEditor(slideId: string) {
       const res = await fetch('/__edit/batch', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ slideId, edits, ...options }),
+        body: JSON.stringify({
+          slideId,
+          edits: edits.map((edit) => {
+            if (!('file' in edit) || !edit.file) {
+              if (!('file' in edit)) return edit;
+              const { file: _file, ...rest } = edit;
+              return rest;
+            }
+            return edit;
+          }),
+          ...options,
+        }),
       });
       const body = (await res.json().catch(() => ({}))) as Partial<BatchResponse> & {
         error?: string;
