@@ -21,6 +21,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import {
+  memo,
   type ReactElement,
   type RefObject,
   useCallback,
@@ -37,8 +38,10 @@ import { AgentPanel } from '@/components/agent/agent-panel';
 import { AgentPresence } from '@/components/agent/agent-presence';
 import { AssetView } from '@/components/asset-view';
 import { HistoryProvider } from '@/components/history-provider';
+import { CanvasContextMenu } from '@/components/inspector/canvas-context-menu';
 import { CommentLayer } from '@/components/inspector/comment-layer';
 import { InlineEditLayer } from '@/components/inspector/inline-text-editor';
+import { InsertToolbar } from '@/components/inspector/insert-toolbar';
 import { InspectOverlay } from '@/components/inspector/inspect-overlay';
 import {
   InspectModeSwitcher,
@@ -123,6 +126,10 @@ const { showSlideUi, showSlideBrowser, allowHtmlDownload } = config.build;
 
 const noop = () => {};
 
+// A page being added has no component until the rewritten module reloads.
+const NEW_PAGE = -1;
+const PendingPage: SlideModule['default'][number] = () => null;
+
 type PagePlan = {
   order: number[];
   request: string;
@@ -162,6 +169,7 @@ export function Slide() {
   const linkCopiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [designOpen, setDesignOpen] = useState(false);
   const [overviewOpen, setOverviewOpen] = useState(false);
+  const openOverview = useCallback(() => setOverviewOpen(true), []);
   const [commandOpen, setCommandOpen] = useState(false);
   const { open: agentOpen, toggle: toggleAgent } = useAgentDock();
   useSessionHandoff(slideId);
@@ -320,7 +328,7 @@ export function Slide() {
         const at = indexRef.current;
         const next = plan(before.map((_, i) => i));
         if (!next) return null;
-        const moved = next.order.map((i) => before[i]);
+        const moved = next.order.map((i) => before[i] ?? PendingPage);
         const position = next.order.indexOf(at);
         const nextIndex = position < 0 ? Math.min(at, next.order.length - 1) : position;
         return {
@@ -392,6 +400,26 @@ export function Slide() {
     [slideId, changePages, t.thumbnailRail],
   );
 
+  const addPage = useCallback(
+    async (i: number) => {
+      try {
+        const changed = await changePages((order) => {
+          if (i < 0 || i >= order.length) return null;
+          order.splice(i + 1, 0, NEW_PAGE);
+          return {
+            order,
+            request: `/__slides/${encodeURIComponent(slideId)}/pages/${i}/add`,
+            init: { method: 'POST' },
+          };
+        });
+        if (changed) showPage(i + 1);
+      } catch (err) {
+        toast.error(`${t.thumbnailRail.toastAddFailed}: ${String((err as Error).message ?? err)}`);
+      }
+    },
+    [slideId, changePages, showPage, t.thumbnailRail],
+  );
+
   const deletePage = useCallback(
     async (i: number) => {
       try {
@@ -418,11 +446,12 @@ export function Slide() {
     () =>
       import.meta.env.DEV
         ? {
+            onAdd: addPage,
             onDuplicate: duplicatePage,
             onDelete: deletePage,
           }
         : undefined,
-    [duplicatePage, deletePage],
+    [addPage, duplicatePage, deletePage],
   );
 
   useEffect(() => {
@@ -740,6 +769,7 @@ export function Slide() {
       <InspectorProvider
         slideId={slideId}
         pageIndex={index}
+        revision={pages}
         panelHidden={designOpen || agentOpen}
         onPanelOpen={() => {
           setDesignOpen(false);
@@ -748,7 +778,7 @@ export function Slide() {
       >
         <SelectionReporter />
         <div className="flex h-dvh flex-col overflow-hidden bg-sidebar text-foreground">
-          <header className="grid min-h-12 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-2 py-2 md:px-3">
+          <header className="grid min-h-12 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-2 py-2 sm:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] md:px-3">
             <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-1.5 md:gap-2">
               {showSlideBrowser && (
                 <button
@@ -761,7 +791,6 @@ export function Slide() {
                   <ChevronLeft className="size-4" />
                 </button>
               )}
-              <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-hairline md:block" />
               {import.meta.env.DEV && (
                 <Tabs
                   value={view}
@@ -783,6 +812,7 @@ export function Slide() {
                   </TabsList>
                 </Tabs>
               )}
+              {view === 'slides' && !compactToolbar && <InsertToolbar />}
             </div>
 
             <div className="col-span-3 row-start-2 flex min-w-0 justify-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
@@ -793,9 +823,6 @@ export function Slide() {
 
             <div className="col-start-3 row-start-1 flex items-center justify-end gap-1">
               {view === 'slides' && !narrowToolbar && <InspectModeSwitcher />}
-              {import.meta.env.DEV && view === 'slides' && !compactToolbar && (
-                <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-hairline md:block" />
-              )}
               {view === 'slides' && !compactToolbar && (
                 <DropdownMenu>
                   <DropdownMenuTrigger
@@ -912,9 +939,8 @@ export function Slide() {
                 <DesignToggleButton active={designOpen} onToggle={() => setDesignOpen((v) => !v)} />
               )}
               {view === 'slides' && !narrowToolbar && <InspectPanelButton />}
-              <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-hairline md:block" />
               {view === 'slides' && (
-                <div className="inline-flex items-stretch">
+                <div className="inline-flex items-stretch md:ml-1">
                   <Button
                     size="sm"
                     variant="brand"
@@ -983,60 +1009,66 @@ export function Slide() {
                   />
                 )}
                 <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-                  <ResizableRail
-                    pages={pages}
-                    design={slide.design}
-                    current={index}
-                    onSelect={goTo}
-                    onReorder={import.meta.env.DEV ? reorderPage : undefined}
-                    actions={thumbnailActions}
-                    moduleTransition={slide.transition}
-                    onOverview={() => setOverviewOpen(true)}
-                  />
-                  <main
-                    ref={slideViewportRef}
-                    data-inspector-root
-                    data-slide-id={slideId}
-                    data-agent-provider={agentActivity?.provider}
-                    className="relative min-h-0 min-w-0 flex-1 bg-background p-2 md:mx-2 md:mb-2 md:rounded-[10px] md:p-10 md:shadow-edge md:ring-1 md:ring-foreground/[0.06]"
-                  >
-                    <SlideViewportNavigation
-                      targetRef={slideViewportRef}
-                      onPrev={() => goTo(index - 1)}
-                      onNext={() => goTo(index + 1)}
-                      canPrev={index > 0}
-                      canNext={index < pageCount - 1}
-                    />
-                    <SlideCanvas design={slide.design}>
-                      <SlideTransitionLayer
-                        pages={pages}
-                        index={index}
-                        total={pageCount}
-                        moduleTransition={slide.transition}
-                        disabled={prefersReducedMotion}
-                      />
-                    </SlideCanvas>
-                    <InspectOverlay />
-                    <InlineEditLayer />
-                    <SaveBar />
-                    {import.meta.env.DEV && <CommentLayer />}
-                    {agentActivity && <AgentPresence activity={agentActivity} revision={pages} />}
-                  </main>
-                  {/* Mobile-only horizontal rail. Sits below the canvas and
-                    pads its bottom for the iOS home indicator / Safari URL bar. */}
-                  <div
-                    className="shrink-0 border-t border-hairline md:hidden"
-                    style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-                  >
-                    <ThumbnailRail
+                  {!isMobile && (
+                    <ResizableRail
                       pages={pages}
                       design={slide.design}
                       current={index}
                       onSelect={goTo}
-                      orientation="horizontal"
+                      onReorder={import.meta.env.DEV ? reorderPage : undefined}
                       actions={thumbnailActions}
+                      moduleTransition={slide.transition}
+                      onOverview={openOverview}
                     />
-                  </div>
+                  )}
+                  <CanvasContextMenu>
+                    <main
+                      ref={slideViewportRef}
+                      data-inspector-root
+                      data-slide-id={slideId}
+                      data-agent-provider={agentActivity?.provider}
+                      className="relative min-h-0 min-w-0 flex-1 bg-background p-2 md:mx-2 md:mb-2 md:rounded-[10px] md:p-10 md:shadow-edge md:ring-1 md:ring-foreground/[0.06]"
+                    >
+                      <SlideViewportNavigation
+                        targetRef={slideViewportRef}
+                        onPrev={() => goTo(index - 1)}
+                        onNext={() => goTo(index + 1)}
+                        canPrev={index > 0}
+                        canNext={index < pageCount - 1}
+                      />
+                      <SlideCanvas design={slide.design}>
+                        <SlideTransitionLayer
+                          pages={pages}
+                          index={index}
+                          total={pageCount}
+                          moduleTransition={slide.transition}
+                          disabled={prefersReducedMotion}
+                        />
+                      </SlideCanvas>
+                      <InspectOverlay />
+                      <InlineEditLayer />
+                      <SaveBar />
+                      {import.meta.env.DEV && <CommentLayer />}
+                      {agentActivity && <AgentPresence activity={agentActivity} revision={pages} />}
+                    </main>
+                  </CanvasContextMenu>
+                  {/* Mobile-only horizontal rail. Sits below the canvas and
+                    pads its bottom for the iOS home indicator / Safari URL bar. */}
+                  {isMobile && (
+                    <div
+                      className="shrink-0 border-t border-hairline md:hidden"
+                      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+                    >
+                      <ThumbnailRail
+                        pages={pages}
+                        design={slide.design}
+                        current={index}
+                        onSelect={goTo}
+                        orientation="horizontal"
+                        actions={thumbnailActions}
+                      />
+                    </div>
+                  )}
                   <EditorSidebar
                     designOpen={designOpen}
                     onCloseDesign={() => setDesignOpen(false)}
@@ -1123,7 +1155,7 @@ const DEFAULT_RAIL_WIDTH = 264;
 const MIN_RAIL_WIDTH = 200;
 const MAX_RAIL_WIDTH = 480;
 
-function ResizableRail(props: {
+const ResizableRail = memo(function ResizableRail(props: {
   pages: SlideModule['default'];
   design?: SlideModule['design'];
   current: number;
@@ -1156,7 +1188,7 @@ function ResizableRail(props: {
       />
     </div>
   );
-}
+});
 
 function EditorMenuItems({
   designOpen,

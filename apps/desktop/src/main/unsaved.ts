@@ -11,7 +11,7 @@ const INTENTS: Record<LeaveIntent, { doing: string; anyway: string }> = {
   close: { doing: 'closing', anyway: 'Close Anyway' },
   reload: { doing: 'reloading', anyway: 'Reload Anyway' },
   switch: { doing: 'switching workspaces', anyway: 'Switch Anyway' },
-  restart: { doing: 'restarting the server', anyway: 'Restart Anyway' },
+  restart: { doing: 'restarting the workspace', anyway: 'Restart Anyway' },
   quit: { doing: 'quitting', anyway: 'Quit Anyway' },
 };
 

@@ -52,7 +52,6 @@ const api: ShellApi = {
     choose: () => ipcRenderer.invoke('workspace:choose'),
     chooseParent: () => ipcRenderer.invoke('workspace:choose-parent'),
     defaultParent: () => ipcRenderer.invoke('workspace:default-parent'),
-    packageManagers: () => ipcRenderer.invoke('workspace:package-managers'),
     open: (path) => ipcRenderer.invoke('workspace:open', path),
     create: (request) => ipcRenderer.invoke('workspace:create', request),
     createDefault: () => ipcRenderer.invoke('workspace:create-default'),

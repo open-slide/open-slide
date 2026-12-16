@@ -2,7 +2,6 @@ import { type BrowserWindow, dialog } from 'electron';
 import type {
   CreateWorkspaceRequest,
   LogTask,
-  PackageManager,
   TaskResult,
   WorkspaceError,
   WorkspaceInfo,
@@ -79,11 +78,8 @@ export class WorkspaceController {
   }
 
   async create(request: CreateWorkspaceRequest): Promise<TaskResult> {
-    const created = await this.scaffold('custom', request.packageManager, (env, log) =>
-      createWorkspace(request, env, log),
-    );
+    const created = await this.scaffold('custom', (env, log) => createWorkspace(request, env, log));
     if (!created.ok) return created;
-    settings.update({ packageManager: request.packageManager });
     return this.transition(() => this.switchTo(created.root, 'created'));
   }
 
@@ -94,7 +90,7 @@ export class WorkspaceController {
   async install(): Promise<TaskResult> {
     if (!this.current) return { ok: false, error: 'No workspace is open.' };
     const root = this.current.root;
-    const pm = detectPackageManager(root, settings.packageManager() ?? 'npm');
+    const pm = detectPackageManager(root);
     this.opts.server.markInstalling();
     const started = Date.now();
     const result = await installDependencies(root, pm, await this.opts.env(), (chunk) =>
@@ -124,7 +120,7 @@ export class WorkspaceController {
   }
 
   private async openDefault(): Promise<TaskResult> {
-    const created = await this.scaffold('default', undefined, createDefaultWorkspace);
+    const created = await this.scaffold('default', createDefaultWorkspace);
     if (!created.ok) return created;
     const source = created.created ? 'created' : 'shell';
     return this.transition(() => this.switchTo(created.root, source));
@@ -132,7 +128,6 @@ export class WorkspaceController {
 
   private async scaffold(
     method: 'custom' | 'default',
-    packageManager: PackageManager | undefined,
     create: (env: NodeJS.ProcessEnv, log: (chunk: string) => void) => Promise<CreateResult>,
   ): Promise<CreateResult> {
     const started = Date.now();
@@ -141,7 +136,6 @@ export class WorkspaceController {
     if (!result.ok || result.created) {
       track(result.ok ? 'workspace_created' : 'workspace_create_failed', {
         method,
-        package_manager: packageManager,
         duration_ms: Date.now() - started,
       });
     }

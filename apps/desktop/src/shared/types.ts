@@ -20,7 +20,7 @@ export type PackageManager = (typeof PACKAGE_MANAGERS)[number];
 
 export type ServerStatus =
   | { state: 'idle' }
-  | { state: 'not-installed'; packageManager: PackageManager }
+  | { state: 'not-installed' }
   | { state: 'installing' }
   | { state: 'starting' }
   | { state: 'ready'; url: string }
@@ -59,7 +59,6 @@ export type AppState = {
 
 export type DesktopSettings = {
   translucent: boolean;
-  packageManager: PackageManager | null;
   telemetry: boolean;
 };
 
@@ -79,7 +78,6 @@ export type WorkspaceInspection = {
 export type CreateWorkspaceRequest = {
   parent: string;
   name: string;
-  packageManager: PackageManager;
 };
 
 export type TaskResult = { ok: true } | { ok: false; error: string };
@@ -172,7 +170,6 @@ export type ShellApi = {
     choose(): Promise<{ create: string } | null>;
     chooseParent(): Promise<string | null>;
     defaultParent(): Promise<string>;
-    packageManagers(): Promise<PackageManager[]>;
     open(path: string): Promise<TaskResult>;
     create(request: CreateWorkspaceRequest): Promise<TaskResult>;
     createDefault(): Promise<TaskResult>;

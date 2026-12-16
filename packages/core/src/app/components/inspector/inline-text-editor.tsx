@@ -255,7 +255,11 @@ function ActiveInlineEditor({
   // with an unstable identity is reached through latest-refs.
   const latestRef = useRef({ commit, toggleBold, toggleItalic, applyHistory });
   latestRef.current = { commit, toggleBold, toggleItalic, applyHistory };
-  const initialCaretRef = useRef({ point: target.point, selectWord: target.selectWord ?? false });
+  const initialCaretRef = useRef({
+    point: target.point,
+    selectWord: target.selectWord ?? false,
+    selectAll: target.selectAll ?? false,
+  });
 
   useEffect(() => {
     anchor.setAttribute('contenteditable', 'true');
@@ -264,7 +268,12 @@ function ActiveInlineEditor({
     const styleEl = document.createElement('style');
     styleEl.textContent = INLINE_EDITING_CSS;
     document.head.appendChild(styleEl);
-    focusAndPlaceCaret(anchor, initialCaretRef.current.point, initialCaretRef.current.selectWord);
+    focusAndPlaceCaret(
+      anchor,
+      initialCaretRef.current.point,
+      initialCaretRef.current.selectWord,
+      initialCaretRef.current.selectAll,
+    );
 
     const onBeforeInput = (e: Event) => {
       const ev = e as InputEvent;
@@ -624,6 +633,7 @@ function focusAndPlaceCaret(
   anchor: HTMLElement,
   point: { x: number; y: number } | undefined,
   selectWord: boolean,
+  selectAll = false,
 ) {
   anchor.focus({ preventScroll: true });
   const selection = window.getSelection();
@@ -649,7 +659,7 @@ function focusAndPlaceCaret(
   }
   const range = document.createRange();
   range.selectNodeContents(anchor);
-  range.collapse(false);
+  if (!selectAll) range.collapse(false);
   selection.removeAllRanges();
   selection.addRange(range);
 }

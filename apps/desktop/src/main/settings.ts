@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { app } from 'electron';
-import { type DesktopSettings, PACKAGE_MANAGERS, type PackageManager } from '../shared/types';
+import type { DesktopSettings } from '../shared/types';
 
 export type DeckSession = { decks: { slideId: string; title: string }[]; active: string | null };
 
@@ -29,7 +29,6 @@ const SAVE_DELAY_MS = 200;
 
 const defaults: Stored = {
   translucent: true,
-  packageManager: null,
   telemetry: true,
   workspace: null,
   recent: [],
@@ -74,7 +73,6 @@ const isPort: Check = (v) => Number.isInteger(v) && (v as number) > 0 && (v as n
 
 const checks: { [K in keyof Stored]: Check } = {
   translucent: isBoolean,
-  packageManager: nullOr((v) => (PACKAGE_MANAGERS as readonly unknown[]).includes(v)),
   telemetry: isBoolean,
   workspace: nullOr(isString),
   recent: listOf(isString),
@@ -154,8 +152,8 @@ function putFor<K extends PerWorkspace>(key: K, root: string, value: Stored[K][s
 export const settings = {
   flush,
   get(): DesktopSettings {
-    const { translucent, packageManager, telemetry } = current();
-    return { translucent, packageManager, telemetry };
+    const { translucent, telemetry } = current();
+    return { translucent, telemetry };
   },
   update(patch: Partial<DesktopSettings>): DesktopSettings {
     Object.assign(current(), patch);
@@ -201,7 +199,6 @@ export const settings = {
   setPort: (root: string, port: number) => putFor('ports', root, port),
   skillsVersion: (root: string): string | null => current().skillsVersions[root] ?? null,
   setSkillsVersion: (root: string, version: string) => putFor('skillsVersions', root, version),
-  packageManager: (): PackageManager | null => current().packageManager,
   bounds: (): Bounds | null => current().bounds,
   setBounds: (bounds: Bounds) => put('bounds', bounds),
   loginPath: (): string | null => current().loginPath,

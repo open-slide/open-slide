@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import type { AppState, Backdrop, DesktopSettings, PackageManager } from '../../shared/types';
-import { desktop, TELEMETRY_DOCS_URL, useLog } from '../lib/desktop';
+import type { AppState, Backdrop, DesktopSettings } from '../../shared/types';
+import { desktop, TELEMETRY_DOCS_URL } from '../lib/desktop';
 import { baseName, tildify } from '../lib/paths';
 import { rovingIndex } from '../lib/roving';
 import { openWorkspace } from '../lib/workspace-actions';
 import { AgentsSection } from './agents-section';
-import { LogView, Segmented, SettingRow, SettingsGroup, StatusDot } from './primitives';
+import { Segmented, SettingRow, SettingsGroup } from './primitives';
 
 type SectionId = 'workspace' | 'agents' | 'appearance' | 'privacy';
 
@@ -246,43 +246,12 @@ type SectionProps = {
   onLeave: (action: () => void) => void;
 };
 
-const SERVER_STATUS: Record<
-  AppState['server']['state'],
-  { tone: React.ComponentProps<typeof StatusDot>['tone']; label: string }
-> = {
-  idle: { tone: 'off', label: 'Stopped' },
-  'not-installed': { tone: 'warn', label: 'Dependencies not installed' },
-  installing: { tone: 'busy', label: 'Installing dependencies…' },
-  starting: { tone: 'busy', label: 'Starting…' },
-  ready: { tone: 'ok', label: 'Running' },
-  error: { tone: 'warn', label: 'Stopped with an error' },
-};
-
 const chooseWorkspace = () => desktop.sendCommand('open-workspace');
 const createWorkspace = () => desktop.sendCommand('new-workspace');
 
-function WorkspaceSection({ state, prefs, onUpdate, onLeave }: SectionProps) {
-  const { workspace, server } = state;
+function WorkspaceSection({ state, onLeave }: SectionProps) {
+  const { workspace } = state;
   const error = state.workspaceError?.message;
-  const status = SERVER_STATUS[server.state];
-  const [showLog, setShowLog] = useState(false);
-  const [log, setLog] = useLog('server');
-  const [managers, setManagers] = useState<PackageManager[]>([]);
-
-  useEffect(() => {
-    void desktop.workspace.packageManagers().then(setManagers);
-  }, []);
-
-  useEffect(() => {
-    if (!showLog) return;
-    let current = true;
-    void desktop.server.log().then((text) => {
-      if (current) setLog(text);
-    });
-    return () => {
-      current = false;
-    };
-  }, [showLog, setLog]);
 
   const others = state.recent.filter((r) => r !== workspace?.root);
 
@@ -309,7 +278,7 @@ function WorkspaceSection({ state, prefs, onUpdate, onLeave }: SectionProps) {
             </Button>
           </SettingRow>
         ) : (
-          <SettingRow label="No workspace open" description="Pick a folder of decks to serve.">
+          <SettingRow label="No workspace open" description="Pick a folder of decks to open.">
             <Button size="sm" onClick={() => onLeave(chooseWorkspace)}>
               Open workspace…
             </Button>
@@ -321,45 +290,6 @@ function WorkspaceSection({ state, prefs, onUpdate, onLeave }: SectionProps) {
           </p>
         )}
       </SettingsGroup>
-
-      {workspace && (
-        <SettingsGroup
-          title="Dev server"
-          description="Runs this workspace on the @open-slide/core built into the app."
-        >
-          <SettingRow
-            label={
-              <span className="flex items-center gap-2">
-                <StatusDot tone={status.tone} />
-                {status.label}
-              </span>
-            }
-            description={
-              server.state === 'ready' && (
-                <button
-                  type="button"
-                  onClick={() => desktop.openExternal(server.url)}
-                  className="selectable font-mono text-[11.5px] underline decoration-foreground/20 underline-offset-2 hover:text-foreground"
-                >
-                  {server.url}
-                </button>
-              )
-            }
-          >
-            <Button size="sm" variant="ghost" onClick={() => setShowLog((v) => !v)}>
-              {showLog ? 'Hide log' : 'Show log'}
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => desktop.server.restart()}>
-              Restart
-            </Button>
-          </SettingRow>
-          {showLog && (
-            <div className="p-3">
-              <LogView text={log} className="max-h-72" />
-            </div>
-          )}
-        </SettingsGroup>
-      )}
 
       {others.length > 0 && (
         <SettingsGroup title="Recent workspaces">
@@ -391,22 +321,11 @@ function WorkspaceSection({ state, prefs, onUpdate, onLeave }: SectionProps) {
       <SettingsGroup title="New workspaces">
         <SettingRow
           label="Create a workspace"
-          description="Scaffolds a folder with the authoring skills for Claude Code and Codex."
+          description="Sets up a folder for your decks, with the authoring skills for Claude Code and Codex."
         >
           <Button size="sm" variant="outline" onClick={() => onLeave(createWorkspace)}>
             New workspace…
           </Button>
-        </SettingRow>
-        <SettingRow
-          label="Package manager"
-          description="What new workspaces install with. Existing ones keep the one their lockfile names."
-        >
-          <Segmented
-            mono
-            value={prefs?.packageManager ?? null}
-            options={managers}
-            onChange={(packageManager) => onUpdate({ packageManager })}
-          />
         </SettingRow>
       </SettingsGroup>
     </>

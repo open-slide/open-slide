@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   pageLayoutOfSource,
   reorderDefaultExportPagesInSource,
-  reorderNotesArrayInSource,
+  reorderPageAlignedArrayInSource,
 } from '../editing/slide-ops.ts';
 import { withFileLock } from './file-lock.ts';
 import { applyNotesEdit, readPageLayout, renderNoteLiteral, saveNotes } from './notes-plugin.ts';
@@ -204,7 +204,7 @@ describe('saveNotes', () => {
       read();
       await released;
       const pages = reorderDefaultExportPagesInSource(source, [1, 0]);
-      const next = pages && reorderNotesArrayInSource(pages, [1, 0]);
+      const next = pages && reorderPageAlignedArrayInSource(pages, 'notes', [1, 0]);
       if (next) await fs.writeFile(file, next, 'utf8');
     });
     const save = saveNotes(file, 0, 'b2');
@@ -221,7 +221,7 @@ describe('saveNotes', () => {
     const before = await readPageLayout(file);
     const source = await fs.readFile(file, 'utf8');
     const pages = reorderDefaultExportPagesInSource(source, [1, 0]);
-    const reordered = pages && reorderNotesArrayInSource(pages, [1, 0]);
+    const reordered = pages && reorderPageAlignedArrayInSource(pages, 'notes', [1, 0]);
     if (!reordered || !before) throw new Error('setup failed');
     await fs.writeFile(file, reordered, 'utf8');
 

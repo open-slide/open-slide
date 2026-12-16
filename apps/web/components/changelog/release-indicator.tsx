@@ -40,7 +40,7 @@ export function ReleaseIndicator({ entries }: { entries: IndicatorEntry[] }) {
       const height = ref.current?.offsetHeight ?? 0;
       let next = -1;
       articles.forEach((article, i) => {
-        if (!article || article.offsetParent === null) return;
+        if (!article) return;
         if (article.getBoundingClientRect().top <= STICKY_TOP + height) next = i;
       });
       articles.forEach((article, i) => {
@@ -61,13 +61,10 @@ export function ReleaseIndicator({ entries }: { entries: IndicatorEntry[] }) {
     update();
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
-    // The Highlights filter hides entries without scrolling the page.
-    document.addEventListener('change', schedule);
     return () => {
       window.cancelAnimationFrame(frame);
       window.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
-      document.removeEventListener('change', schedule);
       for (const article of articles) if (article) delete article.dataset.passed;
     };
   }, [entries]);

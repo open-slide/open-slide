@@ -1,4 +1,11 @@
-import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { cn } from '@/lib/utils';
 import { type DesignSystem, designToCssVars } from '../lib/design';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '../lib/sdk';
@@ -45,7 +52,7 @@ export function SlideCanvas({
   const s = measured ?? 1;
   const scaledW = CANVAS_WIDTH * s;
   const scaledH = CANVAS_HEIGHT * s;
-  const designVars = design ? designToCssVars(design) : undefined;
+  const designVars = useMemo(() => (design ? designToCssVars(design) : undefined), [design]);
 
   return (
     <div ref={containerRef} className={cn('relative h-full w-full', flat && 'overflow-hidden')}>
@@ -59,6 +66,12 @@ export function SlideCanvas({
             width: scaledW,
             height: scaledH,
             visibility: measured === null ? 'hidden' : undefined,
+            // The frame's size never depends on the slide inside it, so it can
+            // be a hard boundary: layout and paint work on either side stays
+            // on that side. Frozen previews also skip rendering while they
+            // are scrolled out of view.
+            contain: 'strict',
+            contentVisibility: freezeMotion ? 'auto' : undefined,
             ...(designVars
               ? {
                   ...designVars,

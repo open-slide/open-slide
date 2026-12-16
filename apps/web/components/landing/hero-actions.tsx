@@ -26,7 +26,7 @@ export function HeroActions() {
   return (
     <div className="flex flex-col items-center gap-5">
       <div className="flex flex-col items-center gap-3 sm:flex-row">
-        <ButtonLink href="/docs" size="lg">
+        <ButtonLink href="/docs" size="lg" arrow>
           Get started
         </ButtonLink>
         <CopyCommand command="npx @open-slide/cli init" location="hero" size="lg" />

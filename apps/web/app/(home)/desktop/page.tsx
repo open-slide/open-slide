@@ -1,4 +1,3 @@
-import { GeistSerif } from 'geist/font/serif';
 import type { Metadata } from 'next';
 import { Closing } from '@/components/desktop/closing';
 import { Features } from '@/components/desktop/features';
@@ -35,7 +34,7 @@ export default async function DesktopPage() {
   const githubStars = stars !== null ? formatStarCount(stars) : null;
 
   return (
-    <div className={`os-desktop ${GeistSerif.variable} relative flex flex-1 flex-col`}>
+    <div className="os-desktop relative flex flex-1 flex-col">
       <Nav githubStars={githubStars} themeToggle={false} />
       <ScrollReveal />
       <main className="relative flex-1">

@@ -168,8 +168,18 @@ export type Locale = {
     white: string;
     reset: string;
     resetTimer: string;
+    pause: string;
+    resume: string;
     currentTime: string;
     elapsed: string;
+    slideTime: string;
+    /** template: "Over budget by {time}" */
+    overBudget: string;
+    /** template: "Ahead by {time}" */
+    ahead: string;
+    /** template: "Behind by {time}" */
+    behind: string;
+    onSchedule: string;
     jump: string;
     /** template: "Loading {slideId}…" */
     loadingSlide: string;
@@ -228,7 +238,11 @@ export type Locale = {
     sourceSection: string;
     rotateHandle: string;
     resizeHandle: string;
-    arrangeSection: string;
+    layoutSection: string;
+    constrainProportions: string;
+    fillSection: string;
+    addProperty: string;
+    removeProperty: string;
     pageLabel: string;
     pageBackground: string;
     pageBackgroundTheme: string;
@@ -266,6 +280,35 @@ export type Locale = {
     sendToBack: string;
     smartGuides: string;
     selectParent: string;
+    restoreBlocked: string;
+    copyFailed: string;
+    newTextPlaceholder: string;
+    imageUploadFailed: string;
+    insertLabel: string;
+    insertText: string;
+    insertShape: string;
+    insertImage: string;
+    shapeRectangle: string;
+    shapeRounded: string;
+    shapeEllipse: string;
+    shapeLine: string;
+    cut: string;
+    copy: string;
+    paste: string;
+    duplicate: string;
+    deleteElement: string;
+    selectAll: string;
+    appearanceSection: string;
+    opacityLabel: string;
+    cornerRadiusLabel: string;
+    borderLabel: string;
+    borderWidthLabel: string;
+    shadowLabel: string;
+    shadowNone: string;
+    shadowSoft: string;
+    shadowMedium: string;
+    shadowStrong: string;
+    shadowCustom: string;
     visualEditorHint: string;
     sharedLayoutHint: string;
     inlineLayoutHint: string;
@@ -278,7 +321,6 @@ export type Locale = {
     agentNotWatchingTooltip: string;
     contentSection: string;
     typographySection: string;
-    colorSection: string;
     textColor: string;
     backgroundColor: string;
     imageSection: string;
@@ -493,6 +535,8 @@ export type Locale = {
     /** template: "Deleted page {n}" */
     toastDeleted: string;
     toastDuplicateFailed: string;
+    addPage: string;
+    toastAddFailed: string;
     toastDeleteFailed: string;
     resizeRail: string;
     transitionIndicator: string;
@@ -621,8 +665,26 @@ export type Locale = {
     openThemeAria: string;
     usedBy: string;
     usedByEmpty: string;
-    expandPromptAria: string;
-    collapsePromptAria: string;
+    expandPrompt: string;
+    collapsePrompt: string;
+    galleryHintPrefix: string;
+    galleryHintSuffix: string;
+    /** template: "{count} pages" */
+    pageCount: Plural;
+    /** template: "Used by {count} slides" */
+    usedByCount: Plural;
+    modeDark: string;
+    modeLight: string;
+    prompt: string;
+    palette: string;
+    copyPrompt: string;
+    copied: string;
+    copyFailed: string;
+    /** template: "Copy {hex}" */
+    copyColorAria: string;
+    previewAria: string;
+    /** template: "Go to page {n}" */
+    goToPageAria: string;
   };
 
   agent: {

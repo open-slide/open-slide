@@ -22,8 +22,6 @@ import {
   type CreateWorkspaceRequest,
   type DesktopSettings,
   type LogTask,
-  PACKAGE_MANAGERS,
-  type PackageManager,
   type ShellCommand,
   TAB_STRIP_HEIGHT,
 } from '../shared/types';
@@ -64,13 +62,7 @@ import {
   track,
 } from './telemetry';
 import { isHttpUrl } from './url';
-import {
-  availablePackageManagers,
-  bundledCore,
-  detectPackageManager,
-  modulesDir,
-  syncSkills,
-} from './workspace';
+import { bundledCore, modulesDir, syncSkills } from './workspace';
 import { WorkspaceController } from './workspace-controller';
 
 type IpcEvent = IpcMainEvent | IpcMainInvokeEvent;
@@ -82,7 +74,10 @@ const WINDOW_SHOW_TIMEOUT_MS = 2000;
 
 let window: BrowserWindow | null = null;
 let tabs: TabManager | null = null;
-const intro = new IntroWindow({ main: () => window, onChange: broadcast });
+const intro = new IntroWindow({
+  main: () => (quitGate.leaving ? null : window),
+  onChange: broadcast,
+});
 
 async function childEnv(read = shellEnv): Promise<NodeJS.ProcessEnv> {
   const env = await read();
@@ -97,7 +92,6 @@ function cacheDirFor(root: string): string {
 
 const server = new DevServer(
   () => childEnv(loginEnv),
-  (root) => detectPackageManager(root, settings.packageManager() ?? 'npm'),
   { get: (root) => settings.port(root), set: (root, port) => settings.setPort(root, port) },
   cacheDirFor,
 );
@@ -176,6 +170,7 @@ async function ensureMainWindow(): Promise<BrowserWindow> {
     await whenShown(created);
     return created;
   }
+  if (quitGate.leaving) return window;
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
@@ -249,14 +244,15 @@ const workspaces = new WorkspaceController({
   onChange: broadcast,
 });
 
-function blockInputWhileQuitting() {
-  for (const win of BrowserWindow.getAllWindows()) win.setEnabled(false);
+// Stopping the server flips the shell back to its loading screen, so the windows go before cleanup does.
+function hideWindowsWhileQuitting() {
+  for (const win of BrowserWindow.getAllWindows()) win.hide();
 }
 
 const quitGate = new QuitGate({
   confirm: async () => (await tabs?.confirmLeave('quit')) ?? true,
   cleanup: async () => {
-    blockInputWhileQuitting();
+    hideWindowsWhileQuitting();
     workspaces.persistSession();
     settings.flush();
     logins.cancelAll();
@@ -315,7 +311,7 @@ function createWindow(): BrowserWindow {
   win.on('enter-full-screen', broadcast);
   win.on('leave-full-screen', broadcast);
   win.once('ready-to-show', () => {
-    if (!intro.window) win.show();
+    if (!intro.window && !quitGate.leaving) win.show();
   });
   let closeConfirmed = false;
   win.on('close', (e) => {
@@ -393,13 +389,12 @@ function listenHost<A extends unknown[]>(channel: string, fn: (...args: A) => vo
 
 function isCreateRequest(value: unknown): value is CreateWorkspaceRequest {
   if (typeof value !== 'object' || value === null) return false;
-  const { parent, name, packageManager } = value as Record<string, unknown>;
+  const { parent, name } = value as Record<string, unknown>;
   return (
     typeof parent === 'string' &&
     path.isAbsolute(parent) &&
     typeof name === 'string' &&
-    (name === '.' || (WORKSPACE_NAME_RE.test(name) && name !== '..')) &&
-    PACKAGE_MANAGERS.includes(packageManager as PackageManager)
+    (name === '.' || (WORKSPACE_NAME_RE.test(name) && name !== '..'))
   );
 }
 
@@ -450,9 +445,6 @@ const logins = new AgentLogins({
 function sanitizeSettings(patch: Partial<DesktopSettings>): Partial<DesktopSettings> {
   const next: Partial<DesktopSettings> = {};
   if (typeof patch.translucent === 'boolean') next.translucent = patch.translucent;
-  if (patch.packageManager === null || PACKAGE_MANAGERS.includes(patch.packageManager as never)) {
-    next.packageManager = patch.packageManager;
-  }
   if (typeof patch.telemetry === 'boolean') next.telemetry = patch.telemetry;
   return next;
 }
@@ -462,8 +454,8 @@ function updateSettings(patch: Partial<DesktopSettings>): DesktopSettings {
   const previous = settings.get();
   const wasTranslucent = translucent();
   const result = settings.update(next);
-  for (const key of ['translucent', 'packageManager'] as const) {
-    if (result[key] !== previous[key]) track('settings_changed', { key, value: result[key] });
+  if (result.translucent !== previous.translucent) {
+    track('settings_changed', { key: 'translucent', value: result.translucent });
   }
   if (translucent() !== wasTranslucent) {
     for (const win of shellWindows()) applyMaterial(win);
@@ -538,7 +530,6 @@ function registerWorkspaceIpc() {
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
   handle('workspace:default-parent', () => app.getPath('documents'));
-  handle('workspace:package-managers', async () => availablePackageManagers(await childEnv()));
   handle('workspace:open', (root: string) => workspaces.open(String(root), 'shell'));
   handle('workspace:create', (request: CreateWorkspaceRequest) =>
     isCreateRequest(request)
