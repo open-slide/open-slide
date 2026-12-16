@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enterPlayMode, openSlide } from './helpers.ts';
+import { editorCanvas, enterPlayMode, openSlide } from './helpers.ts';
 
 const counter = (page: Page) => page.getByRole('textbox', { name: 'Jump' });
 
@@ -120,6 +120,47 @@ test.describe('presenter view', () => {
     await expect(popup.getByText(/^00:0\d \/ 1:00:00$/)).toBeVisible();
     await expect(popup.getByText(/^Behind by /)).toBeHidden();
   });
+
+  for (const exit of ['browser', 'Escape'] as const) {
+    test(`presenter keeps driving the audience after fullscreen exit via ${exit}`, async ({
+      page,
+    }) => {
+      await openSlide(page, 'steps');
+      const popupPromise = page.waitForEvent('popup');
+      await page.keyboard.press('p');
+      const popup = await popupPromise;
+      const next = popup.getByRole('button', { name: 'Next slide (→)', exact: true });
+      await expect(counter(popup)).toHaveAttribute('placeholder', '01');
+      await expect(popup.getByText('Not linked')).toBeHidden();
+      await next.click();
+      await expect(page.locator('[data-osd-step="pending"]')).toHaveCount(2);
+      await expect(popup.locator('.presenter-next [data-osd-step="revealed"]')).toHaveCount(1);
+      await next.click();
+      const revealed = page.locator('[data-osd-step="revealed"]');
+      await expect(revealed).toHaveCount(1);
+
+      await page.bringToFront();
+      const viewport = page.viewportSize();
+      if (!viewport) throw new Error('viewport is not set');
+      await page.mouse.move(viewport.width / 2, viewport.height - 10);
+      await page.getByRole('button', { name: 'Enter fullscreen' }).click();
+      const isFullscreen = () => page.evaluate(() => document.fullscreenElement !== null);
+      await expect.poll(isFullscreen).toBe(true);
+
+      if (exit === 'browser') await page.evaluate(() => document.exitFullscreen());
+      else await page.keyboard.press('Escape');
+      await expect.poll(isFullscreen).toBe(false);
+      await expect(revealed).toHaveCount(1);
+      await next.click();
+      await expect(revealed).toHaveCount(2);
+      await next.click();
+      await expect(page).toHaveURL(/[?&]p=3/);
+      await expect(counter(popup)).toHaveAttribute('placeholder', '03');
+
+      await page.keyboard.press('Escape');
+      await expect(editorCanvas(page)).toBeVisible();
+    });
+  }
 
   test('blackout round-trips between presenter and player', async ({ page, context }) => {
     await openSlide(page, 'alpha');
