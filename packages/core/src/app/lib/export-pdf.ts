@@ -118,7 +118,9 @@ export async function exportSlideAsPdf(
   const root = document.createElement('div');
   root.id = PRINT_ROOT_ID;
   root.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(root);
+  // Prepend so document-order id lookups (including external CSS url(#id))
+  // resolve inside the visible print root instead of the hidden app DOM.
+  document.body.prepend(root);
 
   onProgress?.({ phase: 'processing', current: 0, total, percent: 0 });
 
@@ -177,6 +179,7 @@ export async function exportSlideAsPdf(
     }
 
     await waitForDataWaitfor(root);
+    scopePrintSvgIds(frames);
     neutralizeGradientBackgrounds(root);
     await sleep(100); // flush layout
 
@@ -285,5 +288,117 @@ function waitForAfterPrint(timeoutMs = 60_000): Promise<void> {
     const onAfter = () => cleanup();
     const timer = setTimeout(cleanup, timeoutMs);
     window.addEventListener('afterprint', onAfter, { once: true });
+  });
+}
+
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const URL_HASH_RE = /url\(\s*(['"]?)#([^)'"\s]+)\1\s*\)/gi;
+const HASH_REF_RE = /^#([^\s#]+)$/;
+let printIdExportSeq = 0;
+
+// Namespace locally referenced SVG ids per print frame so Chromium never
+// resolves url(#id) / href="#id" to a hidden app copy or another page's defs.
+export function scopePrintSvgIds(
+  frames: Iterable<Element>,
+  prefix = `os-print-${++printIdExportSeq}`,
+): void {
+  let frameIndex = 0;
+  for (const frame of frames) {
+    scopeFrameSvgIds(frame, `${prefix}-p${frameIndex++}-`);
+  }
+}
+
+function scopeFrameSvgIds(frame: Element, prefix: string): void {
+  const svgIdElements = new Map<string, Element[]>();
+  for (const el of frame.querySelectorAll('svg[id], svg [id]')) {
+    const id = el.getAttribute('id');
+    if (!id) continue;
+    const list = svgIdElements.get(id);
+    if (list) list.push(el);
+    else svgIdElements.set(id, [el]);
+  }
+  if (svgIdElements.size === 0) return;
+
+  const allElements = Array.from(frame.querySelectorAll('*'));
+  const styleElements = Array.from(frame.querySelectorAll('style'));
+  const referencedIds = new Set<string>();
+
+  for (const el of allElements) {
+    const isSvg = el.namespaceURI === SVG_NAMESPACE;
+    for (const attr of Array.from(el.attributes)) {
+      if (!attr.value.includes('#')) continue;
+      if (isSvg && isHrefAttribute(attr)) {
+        const match = HASH_REF_RE.exec(attr.value.trim());
+        if (match?.[1] && svgIdElements.has(match[1])) referencedIds.add(match[1]);
+        continue;
+      }
+      for (const match of attr.value.matchAll(URL_HASH_RE)) {
+        if (match[2] && svgIdElements.has(match[2])) referencedIds.add(match[2]);
+      }
+    }
+  }
+
+  for (const styleEl of styleElements) {
+    const css = styleEl.textContent;
+    if (!css?.includes('#')) continue;
+    for (const match of css.matchAll(URL_HASH_RE)) {
+      if (match[2] && svgIdElements.has(match[2])) referencedIds.add(match[2]);
+    }
+  }
+
+  if (referencedIds.size === 0) return;
+
+  const idMap = new Map<string, string>();
+  for (const id of referencedIds) {
+    idMap.set(id, `${prefix}${id}`);
+  }
+
+  for (const [id, nextId] of idMap) {
+    for (const el of svgIdElements.get(id) ?? []) {
+      el.setAttribute('id', nextId);
+    }
+  }
+
+  for (const el of allElements) {
+    const isSvg = el.namespaceURI === SVG_NAMESPACE;
+    for (const attr of Array.from(el.attributes)) {
+      if (!attr.value.includes('#')) continue;
+      if (isSvg && isHrefAttribute(attr)) {
+        const match = HASH_REF_RE.exec(attr.value.trim());
+        const nextId = match?.[1] ? idMap.get(match[1]) : undefined;
+        if (nextId) setAttributePreservingNamespace(el, attr, `#${nextId}`);
+        continue;
+      }
+      const nextValue = rewriteUrlHashRefs(attr.value, idMap);
+      if (nextValue !== attr.value) {
+        setAttributePreservingNamespace(el, attr, nextValue);
+      }
+    }
+  }
+
+  for (const styleEl of styleElements) {
+    const css = styleEl.textContent;
+    if (!css?.includes('#')) continue;
+    const nextCss = rewriteUrlHashRefs(css, idMap);
+    if (nextCss !== css) styleEl.textContent = nextCss;
+  }
+}
+
+function isHrefAttribute(attr: Attr): boolean {
+  return attr.localName === 'href' || attr.name === 'href' || attr.name === 'xlink:href';
+}
+
+function setAttributePreservingNamespace(el: Element, attr: Attr, value: string): void {
+  if (attr.namespaceURI) {
+    el.setAttributeNS(attr.namespaceURI, attr.name, value);
+  } else {
+    el.setAttribute(attr.name, value);
+  }
+}
+
+function rewriteUrlHashRefs(value: string, idMap: ReadonlyMap<string, string>): string {
+  return value.replace(URL_HASH_RE, (full, quote: string, id: string) => {
+    const nextId = idMap.get(id);
+    return nextId ? `url(${quote}#${nextId}${quote})` : full;
   });
 }

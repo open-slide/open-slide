@@ -1,0 +1,371 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const HTML_NS = 'http://www.w3.org/1999/xhtml';
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const XLINK_NS = 'http://www.w3.org/1999/xlink';
+
+interface FakeAttr {
+  name: string;
+  localName: string;
+  namespaceURI: string | null;
+  value: string;
+}
+
+class FakeElement {
+  readonly tagName: string;
+  readonly namespaceURI: string;
+  parent: FakeElement | null = null;
+  readonly children: FakeElement[] = [];
+  readonly attributes: FakeAttr[] = [];
+  textContent = '';
+  readonly style: Record<string, unknown> = {
+    setProperty(name: string, value: string) {
+      this[name] = value;
+    },
+  };
+
+  constructor(tagName: string, namespaceURI = HTML_NS) {
+    this.tagName = tagName;
+    this.namespaceURI = namespaceURI;
+  }
+
+  get id(): string {
+    return this.getAttribute('id') ?? '';
+  }
+
+  set id(value: string) {
+    this.setAttribute('id', value);
+  }
+
+  get className(): string {
+    return this.getAttribute('class') ?? '';
+  }
+
+  set className(value: string) {
+    this.setAttribute('class', value);
+  }
+
+  get firstChild(): FakeElement | null {
+    return this.children[0] ?? null;
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attributes.find((a) => a.name === name)?.value ?? null;
+  }
+
+  getAttributeNS(namespaceURI: string | null, localName: string): string | null {
+    return (
+      this.attributes.find((a) => a.namespaceURI === namespaceURI && a.localName === localName)
+        ?.value ?? null
+    );
+  }
+
+  setAttribute(name: string, value: string): void {
+    const existing = this.attributes.find((a) => a.name === name && a.namespaceURI === null);
+    if (existing) {
+      existing.value = value;
+      return;
+    }
+    this.attributes.push({ name, localName: name, namespaceURI: null, value });
+  }
+
+  setAttributeNS(namespaceURI: string | null, qualifiedName: string, value: string): void {
+    const localName = qualifiedName.includes(':')
+      ? (qualifiedName.split(':')[1] ?? qualifiedName)
+      : qualifiedName;
+    const existing = this.attributes.find(
+      (a) => a.namespaceURI === namespaceURI && a.localName === localName,
+    );
+    if (existing) {
+      existing.name = qualifiedName;
+      existing.value = value;
+      return;
+    }
+    this.attributes.push({ name: qualifiedName, localName, namespaceURI, value });
+  }
+
+  appendChild(child: FakeElement): FakeElement {
+    child.remove();
+    child.parent = this;
+    this.children.push(child);
+    return child;
+  }
+
+  prepend(...nodes: FakeElement[]): void {
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const node = nodes[i];
+      if (!node) continue;
+      node.remove();
+      node.parent = this;
+      this.children.unshift(node);
+    }
+  }
+
+  remove(): void {
+    if (!this.parent) return;
+    const index = this.parent.children.indexOf(this);
+    if (index >= 0) this.parent.children.splice(index, 1);
+    this.parent = null;
+  }
+
+  contains(other: FakeElement): boolean {
+    let cur: FakeElement | null = other;
+    while (cur) {
+      if (cur === this) return true;
+      cur = cur.parent;
+    }
+    return false;
+  }
+
+  querySelectorAll(selector: string): FakeElement[] {
+    const results: FakeElement[] = [];
+    const walk = (node: FakeElement, insideSvg: boolean) => {
+      for (const child of node.children) {
+        const tag = child.tagName.toLowerCase();
+        const isSvgRoot = tag === 'svg';
+        const nowInsideSvg = insideSvg || isSvgRoot;
+
+        if (selector === '*') {
+          results.push(child);
+        } else if (selector === 'style') {
+          if (tag === 'style') results.push(child);
+        } else if (selector === 'svg[id], svg [id]') {
+          if (nowInsideSvg && child.getAttribute('id') !== null) {
+            results.push(child);
+          }
+        } else if (selector === '[data-waitfor]') {
+          if (child.getAttribute('data-waitfor') !== null) {
+            results.push(child);
+          }
+        }
+
+        walk(child, nowInsideSvg);
+      }
+    };
+    walk(this, this.tagName.toLowerCase() === 'svg');
+    return results;
+  }
+}
+
+function el(
+  tagName: string,
+  attrs: Record<string, string> = {},
+  children: FakeElement[] = [],
+  namespaceURI = HTML_NS,
+): FakeElement {
+  const node = new FakeElement(tagName, namespaceURI);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === 'xlink:href') {
+      node.setAttributeNS(XLINK_NS, 'xlink:href', value);
+    } else {
+      node.setAttribute(key, value);
+    }
+  }
+  for (const child of children) {
+    node.appendChild(child);
+  }
+  return node;
+}
+
+function svgEl(
+  tagName: string,
+  attrs: Record<string, string> = {},
+  children: FakeElement[] = [],
+): FakeElement {
+  return el(tagName, attrs, children, SVG_NS);
+}
+
+function findFirstById(root: FakeElement, id: string): FakeElement | null {
+  for (const node of root.querySelectorAll('*')) {
+    if (node.getAttribute('id') === id) return node;
+  }
+  return null;
+}
+
+const renderPageMock = vi.fn<(container: FakeElement, pageIndex: number) => void>();
+
+vi.mock('react-dom/client', () => ({
+  createRoot: (container: FakeElement) => ({
+    render: (element: { props?: { index?: number } }) => {
+      renderPageMock(container, element?.props?.index ?? 0);
+    },
+    unmount: () => {
+      for (const child of [...container.children]) child.remove();
+    },
+  }),
+}));
+
+vi.mock('./desktop', () => ({
+  desktopHost: null,
+}));
+
+vi.mock('./dom', () => ({
+  nextPaint: () => Promise.resolve(),
+  sleep: () => Promise.resolve(),
+}));
+
+vi.mock('./print-ready', () => ({
+  isFrameAnimationSettled: () => true,
+  waitForDataWaitfor: () => Promise.resolve(true),
+  waitForFonts: () => Promise.resolve(),
+}));
+
+import { exportSlideAsPdf, scopePrintSvgIds } from './export-pdf';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  renderPageMock.mockReset();
+});
+
+describe('exportSlideAsPdf', () => {
+  it('prepends #os-print-root before the hidden app DOM and scopes SVG ids per page', async () => {
+    const head = el('head');
+    const appRoot = el('div', { id: 'root' }, [
+      svgEl('svg', {}, [
+        svgEl('defs', {}, [svgEl('marker', { id: 'arrow', 'data-source': 'hidden-app' })]),
+        svgEl('path', { 'marker-end': 'url(#arrow)' }),
+      ]),
+    ]);
+    const body = el('body', {}, [appRoot]);
+
+    const listeners = new Map<string, Set<() => void>>();
+    const doc = {
+      head,
+      body,
+      title: 'Original',
+      createElement: (tag: string) => new FakeElement(tag),
+    };
+
+    let printRootFirstChild = false;
+    let page0MarkerSource: string | null = null;
+    let page1MarkerSource: string | null = null;
+
+    const win = {
+      addEventListener: (event: string, fn: () => void) => {
+        const set = listeners.get(event) ?? new Set();
+        set.add(fn);
+        listeners.set(event, set);
+      },
+      removeEventListener: (event: string, fn: () => void) => {
+        listeners.get(event)?.delete(fn);
+      },
+      print: () => {
+        const printRoot = body.firstChild;
+        printRootFirstChild = printRoot?.id === 'os-print-root';
+
+        const paths =
+          printRoot?.querySelectorAll('*').filter((node) => node.tagName === 'path') ?? [];
+        const extractId = (value: string | null) => value?.match(/url\(#([^)]+)\)/)?.[1] ?? '';
+
+        const p0Target = findFirstById(body, extractId(paths[0]?.getAttribute('marker-end') ?? ''));
+        const p1Target = findFirstById(body, extractId(paths[1]?.getAttribute('marker-end') ?? ''));
+        page0MarkerSource = p0Target?.getAttribute('data-source') ?? null;
+        page1MarkerSource = p1Target?.getAttribute('data-source') ?? null;
+
+        for (const fn of [...(listeners.get('afterprint') ?? [])]) fn();
+      },
+    };
+
+    vi.stubGlobal('document', doc);
+    vi.stubGlobal('window', win);
+    vi.stubGlobal('getComputedStyle', () => ({ backgroundImage: 'none' }));
+
+    renderPageMock.mockImplementation((container, pageIndex) => {
+      container.appendChild(
+        svgEl('svg', {}, [
+          svgEl('defs', {}, [svgEl('marker', { id: 'arrow', 'data-source': `page-${pageIndex}` })]),
+          svgEl('path', { 'marker-end': 'url(#arrow)' }),
+        ]),
+      );
+    });
+
+    const Page = () => null;
+    await exportSlideAsPdf({ default: [Page, Page], meta: { title: 'Deck' } }, 'deck-id');
+
+    expect(printRootFirstChild).toBe(true);
+    expect(page0MarkerSource).toBe('page-0');
+    expect(page1MarkerSource).toBe('page-1');
+    expect(body.children).toEqual([appRoot]);
+    expect(head.children).toEqual([]);
+  });
+});
+
+describe('scopePrintSvgIds', () => {
+  it('rewrites url(#id), quoted url(), inline style, and <style> references per frame', () => {
+    const marker0 = svgEl('marker', { id: 'arrow' });
+    const grad0 = svgEl('linearGradient', { id: 'grad' });
+    const clip0 = svgEl('clipPath', { id: 'clip' });
+    const style0 = el('style');
+    style0.textContent = '.edge { marker-end: url("#arrow"); fill: URL(#grad); }';
+    const path0 = svgEl('path', {
+      'marker-end': 'url(#arrow)',
+      fill: "url('#grad')",
+      filter: 'url(#external-filter)',
+    });
+    const htmlBox0 = el('div', { style: 'clip-path: url( #clip ); color: red;' });
+    const frame0 = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', { id: 'diagram-root' }, [
+        svgEl('defs', {}, [marker0, grad0, clip0]),
+        style0,
+        path0,
+      ]),
+      htmlBox0,
+    ]);
+
+    const marker1 = svgEl('marker', { id: 'arrow' });
+    const path1 = svgEl('path', { 'marker-start': 'url(#arrow)' });
+    const frame1 = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', {}, [svgEl('defs', {}, [marker1]), path1]),
+    ]);
+
+    scopePrintSvgIds([frame0 as unknown as Element, frame1 as unknown as Element], 'test-export');
+
+    expect(marker0.getAttribute('id')).toBe('test-export-p0-arrow');
+    expect(grad0.getAttribute('id')).toBe('test-export-p0-grad');
+    expect(clip0.getAttribute('id')).toBe('test-export-p0-clip');
+    expect(path0.getAttribute('marker-end')).toBe('url(#test-export-p0-arrow)');
+    expect(path0.getAttribute('fill')).toBe("url('#test-export-p0-grad')");
+    expect(path0.getAttribute('filter')).toBe('url(#external-filter)');
+    expect(htmlBox0.getAttribute('style')).toBe(
+      'clip-path: url(#test-export-p0-clip); color: red;',
+    );
+    expect(style0.textContent).toBe(
+      '.edge { marker-end: url("#test-export-p0-arrow"); fill: url(#test-export-p0-grad); }',
+    );
+
+    expect(marker1.getAttribute('id')).toBe('test-export-p1-arrow');
+    expect(path1.getAttribute('marker-start')).toBe('url(#test-export-p1-arrow)');
+    expect(frame0.children[0]?.getAttribute('id')).toBe('diagram-root');
+  });
+
+  it('rewrites SVG href and namespaced xlink:href without touching HTML anchors', () => {
+    const baseGrad = svgEl('linearGradient', { id: 'base' });
+    const derivedGrad = svgEl('linearGradient', { id: 'derived', 'xlink:href': '#base' });
+    const symbol = svgEl('symbol', { id: 'icon' });
+    const useEl = svgEl('use', { href: '#icon' });
+    const externalUse = svgEl('use', { href: '#outside-doc' });
+    const rect = svgEl('rect', { fill: 'url(#derived)' });
+    const anchor = el('a', { href: '#icon' });
+    const frame = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', {}, [
+        svgEl('defs', {}, [baseGrad, derivedGrad, symbol]),
+        useEl,
+        externalUse,
+        rect,
+      ]),
+      anchor,
+    ]);
+
+    scopePrintSvgIds([frame as unknown as Element], 'exp');
+
+    expect(baseGrad.getAttribute('id')).toBe('exp-p0-base');
+    expect(derivedGrad.getAttribute('id')).toBe('exp-p0-derived');
+    expect(derivedGrad.getAttributeNS(XLINK_NS, 'href')).toBe('#exp-p0-base');
+    expect(derivedGrad.attributes.filter((a) => a.localName === 'href')).toHaveLength(1);
+    expect(symbol.getAttribute('id')).toBe('exp-p0-icon');
+    expect(useEl.getAttribute('href')).toBe('#exp-p0-icon');
+    expect(externalUse.getAttribute('href')).toBe('#outside-doc');
+    expect(rect.getAttribute('fill')).toBe('url(#exp-p0-derived)');
+    expect(anchor.getAttribute('href')).toBe('#icon');
+  });
+});
