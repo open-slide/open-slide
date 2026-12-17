@@ -416,6 +416,22 @@ describe('scopePrintSvgIds', () => {
     );
   });
 
+  it('keeps leading @import rules at the top level outside the @scope wrapper', () => {
+    const marker = svgEl('marker', { id: 'arrow' });
+    const style = el('style');
+    style.textContent =
+      '@import url("https://fonts.example.com/font.css");\n@import "theme.css" layer(base);\n:root { --ink: black; }\n.edge { marker-end: url(#arrow); }';
+    const frame = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', {}, [svgEl('defs', {}, [marker]), style]),
+    ]);
+
+    scopePrintSvgIds([frame as unknown as Element], 'exp');
+
+    expect(style.textContent).toBe(
+      '@import url("https://fonts.example.com/font.css");\n@import "theme.css" layer(base);\n@scope ([data-os-print-frame="exp-p0"]) {\n:scope { --ink: black; }\n.edge { marker-end: url(#exp-p0-arrow); }\n}',
+    );
+  });
+
   it('rewrites SVG href and namespaced xlink:href without touching HTML anchors', () => {
     const baseGrad = svgEl('linearGradient', { id: 'base' });
     const derivedGrad = svgEl('linearGradient', { id: 'derived', 'xlink:href': '#base' });

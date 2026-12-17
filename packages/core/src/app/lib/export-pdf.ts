@@ -386,10 +386,13 @@ function scopeFrameSvgIds(frame: Element, frameScopeId: string): void {
       scopedStyle = true;
       // Wrap rewritten rules in @scope so shared selectors (e.g. `.edge`) stay
       // isolated to their owning page without altering selector specificity.
-      // Rewrite `:root` selectors to `:scope` so root custom properties and
-      // inherited declarations still apply inside the scoped print frame.
-      const scopedCss = rewriteRootSelectorsToScope(nextCss);
-      styleEl.textContent = `@scope ([data-os-print-frame="${frameScopeId}"]) {\n${scopedCss}\n}`;
+      // Keep leading @charset/@import/@namespace/@layer statements at the top
+      // level (CSS requires them before any block rule) and rewrite `:root` to
+      // `:scope` so root custom properties still apply inside the print frame.
+      const { preamble, body } = splitLeadingCssPreamble(nextCss);
+      const scopedBody = rewriteRootSelectorsToScope(body);
+      const scopedBlock = `@scope ([data-os-print-frame="${frameScopeId}"]) {\n${scopedBody}\n}`;
+      styleEl.textContent = preamble ? `${preamble}\n${scopedBlock}` : scopedBlock;
     }
   }
   if (scopedStyle) {
@@ -417,9 +420,73 @@ function rewriteUrlHashRefs(value: string, idMap: ReadonlyMap<string, string>): 
 }
 
 const NESTED_AT_RULE_RE = /^@(?:media|supports|layer|container|scope)\b/i;
+const TOP_LEVEL_PREAMBLE_AT_RULE_RE = /^@(?:charset|import|namespace|layer)\b/i;
 const CSS_SELECTOR_ID_STOP_RE = /[\s.,:>~+[\](){};'"/]/;
 const CSS_IDENT_CHAR_RE = /[a-zA-Z0-9_-]/;
 const SELECTOR_FN_SUFFIX_RE = /(?:^|[^a-zA-Z0-9_-])selector$/i;
+
+function splitLeadingCssPreamble(css: string): { preamble: string; body: string } {
+  let i = 0;
+  let splitAt = 0;
+
+  while (i < css.length) {
+    while (i < css.length) {
+      if (/\s/.test(css[i] ?? '')) {
+        i++;
+        continue;
+      }
+      if (css[i] === '/' && css[i + 1] === '*') {
+        const end = css.indexOf('*/', i + 2);
+        i = end === -1 ? css.length : end + 2;
+        continue;
+      }
+      break;
+    }
+
+    if (css[i] !== '@' || !TOP_LEVEL_PREAMBLE_AT_RULE_RE.test(css.slice(i))) {
+      break;
+    }
+
+    let j = i;
+    let foundSemicolon = false;
+    while (j < css.length) {
+      const ch = css[j];
+      if (ch === '/' && css[j + 1] === '*') {
+        const end = css.indexOf('*/', j + 2);
+        j = end === -1 ? css.length : end + 2;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        j++;
+        while (j < css.length && css[j] !== ch) {
+          if (css[j] === '\\') j++;
+          j++;
+        }
+        j = Math.min(css.length, j + 1);
+        continue;
+      }
+      if (ch === '{') {
+        break;
+      }
+      if (ch === ';') {
+        j++;
+        foundSemicolon = true;
+        break;
+      }
+      j++;
+    }
+    if (!foundSemicolon) {
+      break;
+    }
+    splitAt = j;
+    i = j;
+  }
+
+  return {
+    preamble: css.slice(0, splitAt).trim(),
+    body: css.slice(splitAt).trimStart(),
+  };
+}
 
 function rewriteStyleBlockIds(css: string, idMap: ReadonlyMap<string, string>): string {
   const withUrls = rewriteUrlHashRefs(css, idMap);
