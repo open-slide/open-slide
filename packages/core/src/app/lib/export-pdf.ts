@@ -386,7 +386,10 @@ function scopeFrameSvgIds(frame: Element, frameScopeId: string): void {
       scopedStyle = true;
       // Wrap rewritten rules in @scope so shared selectors (e.g. `.edge`) stay
       // isolated to their owning page without altering selector specificity.
-      styleEl.textContent = `@scope ([data-os-print-frame="${frameScopeId}"]) {\n${nextCss}\n}`;
+      // Rewrite `:root` selectors to `:scope` so root custom properties and
+      // inherited declarations still apply inside the scoped print frame.
+      const scopedCss = rewriteRootSelectorsToScope(nextCss);
+      styleEl.textContent = `@scope ([data-os-print-frame="${frameScopeId}"]) {\n${scopedCss}\n}`;
     }
   }
   if (scopedStyle) {
@@ -415,69 +418,147 @@ function rewriteUrlHashRefs(value: string, idMap: ReadonlyMap<string, string>): 
 
 const NESTED_AT_RULE_RE = /^@(?:media|supports|layer|container|scope)\b/i;
 const CSS_SELECTOR_ID_STOP_RE = /[\s.,:>~+[\](){};'"/]/;
+const CSS_IDENT_CHAR_RE = /[a-zA-Z0-9_-]/;
+const SELECTOR_FN_SUFFIX_RE = /(?:^|[^a-zA-Z0-9_-])selector$/i;
 
 function rewriteStyleBlockIds(css: string, idMap: ReadonlyMap<string, string>): string {
   const withUrls = rewriteUrlHashRefs(css, idMap);
+  return transformCssSelectors(withUrls, { idMap });
+}
+
+function rewriteRootSelectorsToScope(css: string): string {
+  return transformCssSelectors(css, { rewriteRootToScope: true });
+}
+
+function transformCssSelectors(
+  css: string,
+  options: { idMap?: ReadonlyMap<string, string>; rewriteRootToScope?: boolean },
+): string {
+  const { idMap, rewriteRootToScope = false } = options;
   const blockStack: Array<'at-rule' | 'decl'> = [];
+  let inAtPrelude = false;
+  let isNestedAtRule = false;
+  let preludeHasContent = false;
+  let parenDepth = 0;
+  const selectorParenDepths: number[] = [];
   let out = '';
-  let preludeStart = 0;
   let i = 0;
 
-  while (i < withUrls.length) {
-    const ch = withUrls[i];
-    if (ch === '/' && withUrls[i + 1] === '*') {
-      const end = withUrls.indexOf('*/', i + 2);
-      const next = end === -1 ? withUrls.length : end + 2;
-      out += withUrls.slice(i, next);
+  while (i < css.length) {
+    const ch = css[i];
+    if (ch === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2);
+      const next = end === -1 ? css.length : end + 2;
+      out += css.slice(i, next);
       i = next;
       continue;
     }
     if (ch === '"' || ch === "'") {
       let j = i + 1;
-      while (j < withUrls.length && withUrls[j] !== ch) {
-        if (withUrls[j] === '\\') j++;
+      while (j < css.length && css[j] !== ch) {
+        if (css[j] === '\\') j++;
         j++;
       }
-      const next = Math.min(withUrls.length, j + 1);
-      out += withUrls.slice(i, next);
+      const next = Math.min(css.length, j + 1);
+      out += css.slice(i, next);
       i = next;
+      preludeHasContent = true;
       continue;
     }
 
     const inDecl = blockStack[blockStack.length - 1] === 'decl';
     if (ch === '{') {
-      const prelude = withUrls.slice(preludeStart, i).trimStart();
-      blockStack.push(!inDecl && NESTED_AT_RULE_RE.test(prelude) ? 'at-rule' : 'decl');
-      preludeStart = i + 1;
+      blockStack.push(!inDecl && isNestedAtRule ? 'at-rule' : 'decl');
+      inAtPrelude = false;
+      isNestedAtRule = false;
+      preludeHasContent = false;
+      parenDepth = 0;
+      selectorParenDepths.length = 0;
       out += ch;
       i++;
       continue;
     }
     if (ch === '}') {
       blockStack.pop();
-      preludeStart = i + 1;
+      inAtPrelude = false;
+      isNestedAtRule = false;
+      preludeHasContent = false;
+      parenDepth = 0;
+      selectorParenDepths.length = 0;
       out += ch;
       i++;
       continue;
     }
     if (ch === ';' && !inDecl) {
-      preludeStart = i + 1;
+      inAtPrelude = false;
+      isNestedAtRule = false;
+      preludeHasContent = false;
+      parenDepth = 0;
+      selectorParenDepths.length = 0;
       out += ch;
       i++;
       continue;
     }
-    if (ch === '#' && !inDecl) {
+    if (!inDecl && ch === '@' && !preludeHasContent) {
+      inAtPrelude = true;
+      isNestedAtRule = NESTED_AT_RULE_RE.test(css.slice(i));
+      preludeHasContent = true;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (!inDecl && inAtPrelude) {
+      if (ch === '(') {
+        const isSelectorFn = SELECTOR_FN_SUFFIX_RE.test(out);
+        parenDepth++;
+        if (isSelectorFn) selectorParenDepths.push(parenDepth);
+        out += ch;
+        i++;
+        continue;
+      }
+      if (ch === ')') {
+        if (selectorParenDepths[selectorParenDepths.length - 1] === parenDepth) {
+          selectorParenDepths.pop();
+        }
+        if (parenDepth > 0) parenDepth--;
+        out += ch;
+        i++;
+        continue;
+      }
+    }
+
+    const inSelectorContext = !inDecl && (!inAtPrelude || selectorParenDepths.length > 0);
+    if (idMap && ch === '#' && inSelectorContext) {
       let j = i + 1;
-      while (j < withUrls.length && !CSS_SELECTOR_ID_STOP_RE.test(withUrls[j] ?? '')) {
+      while (j < css.length && !CSS_SELECTOR_ID_STOP_RE.test(css[j] ?? '')) {
         j++;
       }
-      const id = withUrls.slice(i + 1, j);
+      const id = css.slice(i + 1, j);
       const nextId = idMap.get(id);
       out += nextId ? `#${nextId}` : `#${id}`;
       i = j;
+      preludeHasContent = true;
       continue;
     }
 
+    if (
+      rewriteRootToScope &&
+      ch === ':' &&
+      !inDecl &&
+      !inAtPrelude &&
+      css.slice(i, i + 5).toLowerCase() === ':root' &&
+      (i === 0 || (!CSS_IDENT_CHAR_RE.test(css[i - 1] ?? '') && css[i - 1] !== ':')) &&
+      !CSS_IDENT_CHAR_RE.test(css[i + 5] ?? '')
+    ) {
+      out += ':scope';
+      i += 5;
+      preludeHasContent = true;
+      continue;
+    }
+
+    if (ch && !/\s/.test(ch)) {
+      preludeHasContent = true;
+    }
     out += ch;
     i++;
   }

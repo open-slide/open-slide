@@ -371,6 +371,51 @@ describe('scopePrintSvgIds', () => {
     );
   });
 
+  it('preserves hex colors in @supports feature queries while rewriting selector() and inner selectors', () => {
+    const shape = svgEl('rect', { id: 'abc' });
+    const useEl = svgEl('use', { href: '#abc' });
+    const style = el('style');
+    style.textContent =
+      '@supports (color: #abc) { #abc { fill: red; } } @supports selector(#abc) and (color: #abc) { #abc { stroke: #abc; } }';
+    const frame = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', {}, [style, shape, useEl]),
+    ]);
+
+    scopePrintSvgIds([frame as unknown as Element], 'exp');
+
+    expect(shape.getAttribute('id')).toBe('exp-p0-abc');
+    expect(style.textContent).toBe(
+      '@scope ([data-os-print-frame="exp-p0"]) {\n@supports (color: #abc) { #exp-p0-abc { fill: red; } } @supports selector(#exp-p0-abc) and (color: #abc) { #exp-p0-abc { stroke: #abc; } }\n}',
+    );
+  });
+
+  it('rewrites :root declarations to :scope inside scoped print stylesheets while isolating them per frame', () => {
+    const marker0 = svgEl('marker', { id: 'arrow' });
+    const style0 = el('style');
+    style0.textContent =
+      ':root { --diagram-ink: red; } .edge { stroke: var(--diagram-ink); marker-end: url(#arrow); }';
+    const frame0 = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', {}, [svgEl('defs', {}, [marker0]), style0]),
+    ]);
+
+    const marker1 = svgEl('marker', { id: 'arrow' });
+    const style1 = el('style');
+    style1.textContent =
+      ':root { --diagram-ink: blue; } .edge { stroke: var(--diagram-ink); marker-end: url(#arrow); }';
+    const frame1 = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', {}, [svgEl('defs', {}, [marker1]), style1]),
+    ]);
+
+    scopePrintSvgIds([frame0 as unknown as Element, frame1 as unknown as Element], 'exp');
+
+    expect(style0.textContent).toBe(
+      '@scope ([data-os-print-frame="exp-p0"]) {\n:scope { --diagram-ink: red; } .edge { stroke: var(--diagram-ink); marker-end: url(#exp-p0-arrow); }\n}',
+    );
+    expect(style1.textContent).toBe(
+      '@scope ([data-os-print-frame="exp-p1"]) {\n:scope { --diagram-ink: blue; } .edge { stroke: var(--diagram-ink); marker-end: url(#exp-p1-arrow); }\n}',
+    );
+  });
+
   it('rewrites SVG href and namespaced xlink:href without touching HTML anchors', () => {
     const baseGrad = svgEl('linearGradient', { id: 'base' });
     const derivedGrad = svgEl('linearGradient', { id: 'derived', 'xlink:href': '#base' });
