@@ -304,11 +304,12 @@ export function scopePrintSvgIds(
 ): void {
   let frameIndex = 0;
   for (const frame of frames) {
-    scopeFrameSvgIds(frame, `${prefix}-p${frameIndex++}-`);
+    scopeFrameSvgIds(frame, `${prefix}-p${frameIndex++}`);
   }
 }
 
-function scopeFrameSvgIds(frame: Element, prefix: string): void {
+function scopeFrameSvgIds(frame: Element, frameScopeId: string): void {
+  const prefix = `${frameScopeId}-`;
   const svgIdElements = new Map<string, Element[]>();
   for (const el of frame.querySelectorAll('svg[id], svg [id]')) {
     const id = el.getAttribute('id');
@@ -376,11 +377,20 @@ function scopeFrameSvgIds(frame: Element, prefix: string): void {
     }
   }
 
+  let scopedStyle = false;
   for (const styleEl of styleElements) {
     const css = styleEl.textContent;
     if (!css?.includes('#')) continue;
-    const nextCss = rewriteUrlHashRefs(css, idMap);
-    if (nextCss !== css) styleEl.textContent = nextCss;
+    const nextCss = rewriteStyleBlockIds(css, idMap);
+    if (nextCss !== css) {
+      scopedStyle = true;
+      // Wrap rewritten rules in @scope so shared selectors (e.g. `.edge`) stay
+      // isolated to their owning page without altering selector specificity.
+      styleEl.textContent = `@scope ([data-os-print-frame="${frameScopeId}"]) {\n${nextCss}\n}`;
+    }
+  }
+  if (scopedStyle) {
+    frame.setAttribute('data-os-print-frame', frameScopeId);
   }
 }
 
@@ -401,4 +411,76 @@ function rewriteUrlHashRefs(value: string, idMap: ReadonlyMap<string, string>): 
     const nextId = idMap.get(id);
     return nextId ? `url(${quote}#${nextId}${quote})` : full;
   });
+}
+
+const NESTED_AT_RULE_RE = /^@(?:media|supports|layer|container|scope)\b/i;
+const CSS_SELECTOR_ID_STOP_RE = /[\s.,:>~+[\](){};'"/]/;
+
+function rewriteStyleBlockIds(css: string, idMap: ReadonlyMap<string, string>): string {
+  const withUrls = rewriteUrlHashRefs(css, idMap);
+  const blockStack: Array<'at-rule' | 'decl'> = [];
+  let out = '';
+  let preludeStart = 0;
+  let i = 0;
+
+  while (i < withUrls.length) {
+    const ch = withUrls[i];
+    if (ch === '/' && withUrls[i + 1] === '*') {
+      const end = withUrls.indexOf('*/', i + 2);
+      const next = end === -1 ? withUrls.length : end + 2;
+      out += withUrls.slice(i, next);
+      i = next;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < withUrls.length && withUrls[j] !== ch) {
+        if (withUrls[j] === '\\') j++;
+        j++;
+      }
+      const next = Math.min(withUrls.length, j + 1);
+      out += withUrls.slice(i, next);
+      i = next;
+      continue;
+    }
+
+    const inDecl = blockStack[blockStack.length - 1] === 'decl';
+    if (ch === '{') {
+      const prelude = withUrls.slice(preludeStart, i).trimStart();
+      blockStack.push(!inDecl && NESTED_AT_RULE_RE.test(prelude) ? 'at-rule' : 'decl');
+      preludeStart = i + 1;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === '}') {
+      blockStack.pop();
+      preludeStart = i + 1;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === ';' && !inDecl) {
+      preludeStart = i + 1;
+      out += ch;
+      i++;
+      continue;
+    }
+    if (ch === '#' && !inDecl) {
+      let j = i + 1;
+      while (j < withUrls.length && !CSS_SELECTOR_ID_STOP_RE.test(withUrls[j] ?? '')) {
+        j++;
+      }
+      const id = withUrls.slice(i + 1, j);
+      const nextId = idMap.get(id);
+      out += nextId ? `#${nextId}` : `#${id}`;
+      i = j;
+      continue;
+    }
+
+    out += ch;
+    i++;
+  }
+
+  return out;
 }

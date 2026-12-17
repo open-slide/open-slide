@@ -330,12 +330,45 @@ describe('scopePrintSvgIds', () => {
       'clip-path: url(#test-export-p0-clip); color: red;',
     );
     expect(style0.textContent).toBe(
-      '.edge { marker-end: url("#test-export-p0-arrow"); fill: url(#test-export-p0-grad); }',
+      '@scope ([data-os-print-frame="test-export-p0"]) {\n.edge { marker-end: url("#test-export-p0-arrow"); fill: url(#test-export-p0-grad); }\n}',
     );
+    expect(frame0.getAttribute('data-os-print-frame')).toBe('test-export-p0');
 
     expect(marker1.getAttribute('id')).toBe('test-export-p1-arrow');
     expect(path1.getAttribute('marker-start')).toBe('url(#test-export-p1-arrow)');
     expect(frame0.children[0]?.getAttribute('id')).toBe('diagram-root');
+  });
+
+  it('rewrites matching CSS #id selectors without corrupting hex colors and scopes shared style rules per frame', () => {
+    const shape0 = svgEl('rect', { id: 'abc' });
+    const use0 = svgEl('use', { href: '#abc' });
+    const style0 = el('style');
+    style0.textContent =
+      '#abc { fill: #abc; } #abc-other { fill: blue; } @media print { .edge { marker-end: url(#arrow); } }';
+    const marker0 = svgEl('marker', { id: 'arrow' });
+    const frame0 = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', {}, [svgEl('defs', {}, [marker0]), style0, shape0, use0]),
+    ]);
+
+    const marker1 = svgEl('marker', { id: 'arrow' });
+    const style1 = el('style');
+    style1.textContent = '.edge { marker-end: url(#arrow); }';
+    const frame1 = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', {}, [svgEl('defs', {}, [marker1]), style1]),
+    ]);
+
+    scopePrintSvgIds([frame0 as unknown as Element, frame1 as unknown as Element], 'exp');
+
+    expect(shape0.getAttribute('id')).toBe('exp-p0-abc');
+    expect(use0.getAttribute('href')).toBe('#exp-p0-abc');
+    expect(frame0.getAttribute('data-os-print-frame')).toBe('exp-p0');
+    expect(style0.textContent).toBe(
+      '@scope ([data-os-print-frame="exp-p0"]) {\n#exp-p0-abc { fill: #abc; } #abc-other { fill: blue; } @media print { .edge { marker-end: url(#exp-p0-arrow); } }\n}',
+    );
+    expect(frame1.getAttribute('data-os-print-frame')).toBe('exp-p1');
+    expect(style1.textContent).toBe(
+      '@scope ([data-os-print-frame="exp-p1"]) {\n.edge { marker-end: url(#exp-p1-arrow); }\n}',
+    );
   });
 
   it('rewrites SVG href and namespaced xlink:href without touching HTML anchors', () => {
