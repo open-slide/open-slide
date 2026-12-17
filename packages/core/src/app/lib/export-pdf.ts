@@ -448,6 +448,7 @@ function splitLeadingCssPreamble(css: string): { preamble: string; body: string 
     }
 
     let j = i;
+    let parenDepth = 0;
     let foundSemicolon = false;
     while (j < css.length) {
       const ch = css[j];
@@ -465,10 +466,24 @@ function splitLeadingCssPreamble(css: string): { preamble: string; body: string 
         j = Math.min(css.length, j + 1);
         continue;
       }
-      if (ch === '{') {
+      if (ch === '\\' && j + 1 < css.length) {
+        j += 2;
+        continue;
+      }
+      if (ch === '(') {
+        parenDepth++;
+        j++;
+        continue;
+      }
+      if (ch === ')') {
+        if (parenDepth > 0) parenDepth--;
+        j++;
+        continue;
+      }
+      if (parenDepth === 0 && ch === '{') {
         break;
       }
-      if (ch === ';') {
+      if (parenDepth === 0 && ch === ';') {
         j++;
         foundSemicolon = true;
         break;
@@ -505,6 +520,7 @@ function transformCssSelectors(
   const blockStack: Array<'at-rule' | 'decl'> = [];
   let inAtPrelude = false;
   let isNestedAtRule = false;
+  let isScopeAtRule = false;
   let preludeHasContent = false;
   let parenDepth = 0;
   const selectorParenDepths: number[] = [];
@@ -538,6 +554,7 @@ function transformCssSelectors(
       blockStack.push(!inDecl && isNestedAtRule ? 'at-rule' : 'decl');
       inAtPrelude = false;
       isNestedAtRule = false;
+      isScopeAtRule = false;
       preludeHasContent = false;
       parenDepth = 0;
       selectorParenDepths.length = 0;
@@ -549,6 +566,7 @@ function transformCssSelectors(
       blockStack.pop();
       inAtPrelude = false;
       isNestedAtRule = false;
+      isScopeAtRule = false;
       preludeHasContent = false;
       parenDepth = 0;
       selectorParenDepths.length = 0;
@@ -559,6 +577,7 @@ function transformCssSelectors(
     if (ch === ';' && !inDecl) {
       inAtPrelude = false;
       isNestedAtRule = false;
+      isScopeAtRule = false;
       preludeHasContent = false;
       parenDepth = 0;
       selectorParenDepths.length = 0;
@@ -568,7 +587,9 @@ function transformCssSelectors(
     }
     if (!inDecl && ch === '@' && !preludeHasContent) {
       inAtPrelude = true;
-      isNestedAtRule = NESTED_AT_RULE_RE.test(css.slice(i));
+      const tail = css.slice(i);
+      isNestedAtRule = NESTED_AT_RULE_RE.test(tail);
+      isScopeAtRule = /^@scope\b/i.test(tail);
       preludeHasContent = true;
       out += ch;
       i++;
@@ -594,7 +615,9 @@ function transformCssSelectors(
       }
     }
 
-    const inSelectorContext = !inDecl && (!inAtPrelude || selectorParenDepths.length > 0);
+    const inScopePreludeSelector = isScopeAtRule && parenDepth > 0;
+    const inSelectorContext =
+      !inDecl && (!inAtPrelude || selectorParenDepths.length > 0 || inScopePreludeSelector);
     if (idMap && ch === '#' && inSelectorContext) {
       let j = i + 1;
       while (j < css.length && !CSS_SELECTOR_ID_STOP_RE.test(css[j] ?? '')) {

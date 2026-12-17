@@ -432,6 +432,25 @@ describe('scopePrintSvgIds', () => {
     );
   });
 
+  it('does not split unquoted data: URLs in @import and rewrites ID selectors in @scope preludes', () => {
+    const group = svgEl('g', { id: 'shape' });
+    const stop = svgEl('g', { id: 'limit' });
+    const useEl = svgEl('use', { href: '#shape' });
+    const useStop = svgEl('use', { href: '#limit' });
+    const style = el('style');
+    style.textContent =
+      '@import url(data:text/css;charset=utf-8,.edge%7Bstroke:red%7D);\n@scope (#shape) to (#limit) { .edge { fill: red; } }';
+    const frame = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', {}, [style, group, stop, useEl, useStop]),
+    ]);
+
+    scopePrintSvgIds([frame as unknown as Element], 'exp');
+
+    expect(style.textContent).toBe(
+      '@import url(data:text/css;charset=utf-8,.edge%7Bstroke:red%7D);\n@scope ([data-os-print-frame="exp-p0"]) {\n@scope (#exp-p0-shape) to (#exp-p0-limit) { .edge { fill: red; } }\n}',
+    );
+  });
+
   it('rewrites SVG href and namespaced xlink:href without touching HTML anchors', () => {
     const baseGrad = svgEl('linearGradient', { id: 'base' });
     const derivedGrad = svgEl('linearGradient', { id: 'derived', 'xlink:href': '#base' });
