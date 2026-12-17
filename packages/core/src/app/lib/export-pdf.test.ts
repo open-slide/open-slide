@@ -330,7 +330,7 @@ describe('scopePrintSvgIds', () => {
       'clip-path: url(#test-export-p0-clip); color: red;',
     );
     expect(style0.textContent).toBe(
-      '@scope ([data-os-print-frame="test-export-p0"]) {\n.edge { marker-end: url("#test-export-p0-arrow"); fill: url(#test-export-p0-grad); }\n}',
+      ':where([data-os-print-frame="test-export-p0"]) .edge { marker-end: url("#test-export-p0-arrow"); fill: url(#test-export-p0-grad); }',
     );
     expect(frame0.getAttribute('data-os-print-frame')).toBe('test-export-p0');
 
@@ -363,11 +363,11 @@ describe('scopePrintSvgIds', () => {
     expect(use0.getAttribute('href')).toBe('#exp-p0-abc');
     expect(frame0.getAttribute('data-os-print-frame')).toBe('exp-p0');
     expect(style0.textContent).toBe(
-      '@scope ([data-os-print-frame="exp-p0"]) {\n#exp-p0-abc { fill: #abc; } #abc-other { fill: blue; } @media print { .edge { marker-end: url(#exp-p0-arrow); } }\n}',
+      ':where([data-os-print-frame="exp-p0"]) #exp-p0-abc { fill: #abc; } :where([data-os-print-frame="exp-p0"]) #abc-other { fill: blue; } @media print { :where([data-os-print-frame="exp-p0"]) .edge { marker-end: url(#exp-p0-arrow); } }',
     );
     expect(frame1.getAttribute('data-os-print-frame')).toBe('exp-p1');
     expect(style1.textContent).toBe(
-      '@scope ([data-os-print-frame="exp-p1"]) {\n.edge { marker-end: url(#exp-p1-arrow); }\n}',
+      ':where([data-os-print-frame="exp-p1"]) .edge { marker-end: url(#exp-p1-arrow); }',
     );
   });
 
@@ -383,15 +383,15 @@ describe('scopePrintSvgIds', () => {
 
     expect(shape.getAttribute('id')).toBe('exp-p0-abc');
     expect(style.textContent).toBe(
-      '@scope ([data-os-print-frame="exp-p0"]) {\n@supports (color: #abc) { #exp-p0-abc { fill: red; } } @supports selector(#exp-p0-abc) and (color: #abc) { #exp-p0-abc { stroke: #abc; } }\n}',
+      '@supports (color: #abc) { :where([data-os-print-frame="exp-p0"]) #exp-p0-abc { fill: red; } } @supports selector(#exp-p0-abc) and (color: #abc) { :where([data-os-print-frame="exp-p0"]) #exp-p0-abc { stroke: #abc; } }',
     );
   });
 
-  it('rewrites :root declarations to :scope inside scoped print stylesheets while isolating them per frame', () => {
+  it('rewrites :root and html:root declarations to the frame root while isolating rules per frame', () => {
     const marker0 = svgEl('marker', { id: 'arrow' });
     const style0 = el('style');
     style0.textContent =
-      ':root { --diagram-ink: red; } .edge { stroke: var(--diagram-ink); marker-end: url(#arrow); }';
+      ':root { --diagram-ink: red; } html:root { --accent: green; } .edge { stroke: var(--diagram-ink); marker-end: url(#arrow); }';
     const frame0 = el('div', { class: 'os-print-frame' }, [
       svgEl('svg', {}, [svgEl('defs', {}, [marker0]), style0]),
     ]);
@@ -407,18 +407,18 @@ describe('scopePrintSvgIds', () => {
     scopePrintSvgIds([frame0 as unknown as Element, frame1 as unknown as Element], 'exp');
 
     expect(style0.textContent).toBe(
-      '@scope ([data-os-print-frame="exp-p0"]) {\n:scope { --diagram-ink: red; } .edge { stroke: var(--diagram-ink); marker-end: url(#exp-p0-arrow); }\n}',
+      '[data-os-print-frame="exp-p0"] { --diagram-ink: red; } [data-os-print-frame="exp-p0"] { --accent: green; } :where([data-os-print-frame="exp-p0"]) .edge { stroke: var(--diagram-ink); marker-end: url(#exp-p0-arrow); }',
     );
     expect(style1.textContent).toBe(
-      '@scope ([data-os-print-frame="exp-p1"]) {\n:scope { --diagram-ink: blue; } .edge { stroke: var(--diagram-ink); marker-end: url(#exp-p1-arrow); }\n}',
+      '[data-os-print-frame="exp-p1"] { --diagram-ink: blue; } :where([data-os-print-frame="exp-p1"]) .edge { stroke: var(--diagram-ink); marker-end: url(#exp-p1-arrow); }',
     );
   });
 
-  it('keeps leading @import rules at the top level outside the @scope wrapper', () => {
+  it('keeps leading @import rules (including unquoted URLs with /* or data:) at top level without @scope wrapper', () => {
     const marker = svgEl('marker', { id: 'arrow' });
     const style = el('style');
     style.textContent =
-      '@import url("https://fonts.example.com/font.css");\n@import "theme.css" layer(base);\n:root { --ink: black; }\n.edge { marker-end: url(#arrow); }';
+      '@import url("https://fonts.example.com/font.css");\n@import url(https://example.com/css/*/theme.css);\n@import "theme.css" layer(base);\n:root { --ink: black; }\n.edge { marker-end: url(#arrow); }';
     const frame = el('div', { class: 'os-print-frame' }, [
       svgEl('svg', {}, [svgEl('defs', {}, [marker]), style]),
     ]);
@@ -426,8 +426,9 @@ describe('scopePrintSvgIds', () => {
     scopePrintSvgIds([frame as unknown as Element], 'exp');
 
     expect(style.textContent).toBe(
-      '@import url("https://fonts.example.com/font.css");\n@import "theme.css" layer(base);\n@scope ([data-os-print-frame="exp-p0"]) {\n:scope { --ink: black; }\n.edge { marker-end: url(#exp-p0-arrow); }\n}',
+      '@import url("https://fonts.example.com/font.css");\n@import url(https://example.com/css/*/theme.css);\n@import "theme.css" layer(base);\n[data-os-print-frame="exp-p0"] { --ink: black; }\n:where([data-os-print-frame="exp-p0"]) .edge { marker-end: url(#exp-p0-arrow); }',
     );
+    expect(style.textContent).not.toContain('@scope');
   });
 
   it('does not split unquoted data: URLs in @import and rewrites ID selectors in @scope preludes', () => {
@@ -445,7 +446,7 @@ describe('scopePrintSvgIds', () => {
     scopePrintSvgIds([frame as unknown as Element], 'exp');
 
     expect(style.textContent).toBe(
-      '@import url(data:text/css;charset=utf-8,.edge%7Bstroke:red%7D);\n@scope ([data-os-print-frame="exp-p0"]) {\n@scope (#exp-p0-shape) to (#exp-p0-limit) { .edge { fill: red; } }\n}',
+      '@import url(data:text/css;charset=utf-8,.edge%7Bstroke:red%7D);\n@scope (#exp-p0-shape) to (#exp-p0-limit) { :where([data-os-print-frame="exp-p0"]) .edge { fill: red; } }',
     );
   });
 
@@ -480,31 +481,89 @@ describe('scopePrintSvgIds', () => {
     expect(anchor.getAttribute('href')).toBe('#icon');
   });
 
-  it('rewrites ID selectors inside nested CSS rules and nested at-rules without corrupting hex colors or custom properties', () => {
+  it('rewrites ID selectors inside nested CSS rules, nested at-rules, and CSS hex escapes without corrupting hex colors or custom properties', () => {
     const shape = svgEl('rect', { id: 'abc' });
+    const numShape = svgEl('rect', { id: '123' });
     const useEl = svgEl('use', { href: '#abc' });
+    const useNum = svgEl('use', { href: '#123' });
     const marker = svgEl('marker', { id: 'arrow' });
     const style = el('style');
     style.textContent =
-      '.diagram { color: #abc; --tpl: { #abc }; & #abc { fill: #abc; } #abc { opacity: 0.5; } @media print { & #abc { marker-end: url(#arrow); } } }';
+      '#\\31 23 { fill: purple; } .diagram { color: #abc; --tpl: { #abc }; & #abc { fill: #abc; } #abc { opacity: 0.5; } @media print { & #abc { marker-end: url(#arrow); } } }';
     const frame = el('div', { class: 'os-print-frame' }, [
-      svgEl('svg', {}, [svgEl('defs', {}, [marker]), style, shape, useEl]),
+      svgEl('svg', {}, [svgEl('defs', {}, [marker]), style, shape, numShape, useEl, useNum]),
     ]);
 
     scopePrintSvgIds([frame as unknown as Element], 'exp');
 
     expect(shape.getAttribute('id')).toBe('exp-p0-abc');
+    expect(numShape.getAttribute('id')).toBe('exp-p0-123');
     expect(useEl.getAttribute('href')).toBe('#exp-p0-abc');
+    expect(useNum.getAttribute('href')).toBe('#exp-p0-123');
     expect(marker.getAttribute('id')).toBe('exp-p0-arrow');
     expect(style.textContent).toBe(
-      '@scope ([data-os-print-frame="exp-p0"]) {\n.diagram { color: #abc; --tpl: { #abc }; & #exp-p0-abc { fill: #abc; } #exp-p0-abc { opacity: 0.5; } @media print { & #exp-p0-abc { marker-end: url(#exp-p0-arrow); } } }\n}',
+      ':where([data-os-print-frame="exp-p0"]) #exp-p0-123 { fill: purple; } :where([data-os-print-frame="exp-p0"]) .diagram { color: #abc; --tpl: { #abc }; & #exp-p0-abc { fill: #abc; } #exp-p0-abc { opacity: 0.5; } @media print { & #exp-p0-abc { marker-end: url(#exp-p0-arrow); } } }',
     );
   });
 
-  it('preserves print SVG ids referenced by document-level stylesheets while still scoping local-only ids', () => {
+  it('preserves live CSSOM rules added via sheet.insertRule when rewriting a frame stylesheet', () => {
+    const marker = svgEl('marker', { id: 'arrow' });
+    const style = el('style');
+    style.textContent = '.edge { marker-end: url(#arrow); }';
+    (style as unknown as { sheet: { cssRules: Array<{ cssText: string }> } }).sheet = {
+      cssRules: [
+        { cssText: '.edge { marker-end: url(#arrow); }' },
+        { cssText: '.inserted { stroke: green; }' },
+      ],
+    };
+    const frame = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', {}, [svgEl('defs', {}, [marker]), style]),
+    ]);
+
+    scopePrintSvgIds([frame as unknown as Element], 'exp');
+
+    expect(marker.getAttribute('id')).toBe('exp-p0-arrow');
+    expect(style.textContent).toBe(
+      ':where([data-os-print-frame="exp-p0"]) .edge { marker-end: url(#exp-p0-arrow); }\n:where([data-os-print-frame="exp-p0"]) .inserted { stroke: green; }',
+    );
+  });
+
+  it('rewrites cross-page references when exactly one printed target exists and leaves ambiguous references intact', () => {
+    const sharedMarker = svgEl('marker', { id: 'shared-arrow' });
+    const path0 = svgEl('path', { 'marker-end': 'url(#shared-arrow)' });
+    const dup0 = svgEl('marker', { id: 'dup' });
+    const dupPath0 = svgEl('path', { 'marker-end': 'url(#dup)' });
+    const frame0 = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', {}, [svgEl('defs', {}, [sharedMarker, dup0]), path0, dupPath0]),
+    ]);
+
+    const path1 = svgEl('path', { 'marker-end': 'url(#shared-arrow)' });
+    const dup1 = svgEl('marker', { id: 'dup' });
+    const dupPath1 = svgEl('path', { 'marker-end': 'url(#dup)' });
+    const frame1 = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', {}, [svgEl('defs', {}, [dup1]), path1, dupPath1]),
+    ]);
+
+    const ambiguousPath2 = svgEl('path', { 'marker-end': 'url(#dup)' });
+    const frame2 = el('div', { class: 'os-print-frame' }, [svgEl('svg', {}, [ambiguousPath2])]);
+
+    scopePrintSvgIds(
+      [frame0 as unknown as Element, frame1 as unknown as Element, frame2 as unknown as Element],
+      'exp',
+    );
+
+    expect(sharedMarker.getAttribute('id')).toBe('exp-p0-shared-arrow');
+    expect(path0.getAttribute('marker-end')).toBe('url(#exp-p0-shared-arrow)');
+    expect(path1.getAttribute('marker-end')).toBe('url(#exp-p0-shared-arrow)');
+    expect(dup0.getAttribute('id')).toBe('exp-p0-dup');
+    expect(dup1.getAttribute('id')).toBe('exp-p1-dup');
+    expect(ambiguousPath2.getAttribute('marker-end')).toBe('url(#dup)');
+  });
+
+  it('preserves single-definition external ids and creates per-frame scoped overrides when multiple frames define the same external id', () => {
     const docStyle = el('style');
     docStyle.textContent =
-      '.external-edge { marker-end: url(#arrow); color: #abc; content: "url(#grad)"; /* url(#grad) */ } .diagram { & #styled-shape { stroke: #abc; } }';
+      '.unrelated { color: #abc; } .single-edge { marker-end: url(#arrow); content: "url(#grad)"; /* url(#grad) */ } .multi-edge { marker-end: url(#multi-arrow); } .diagram { & #styled-shape { stroke: #abc; } }';
     const head = el('head', {}, [docStyle]);
     const appRoot = el('div', { id: 'root' }, [
       svgEl('svg', {}, [
@@ -518,27 +577,38 @@ describe('scopePrintSvgIds', () => {
     ]);
 
     const marker = svgEl('marker', { id: 'arrow' });
+    const multiArrow0 = svgEl('marker', { id: 'multi-arrow', 'data-color': 'red' });
     const grad = svgEl('linearGradient', { id: 'grad' });
     const styledShape = svgEl('rect', { id: 'styled-shape' });
     const localHexShape = svgEl('rect', { id: 'abc' });
-    const path = svgEl('path', {
-      class: 'external-edge',
+    const linkedClip = svgEl('clipPath', { id: 'linked-clip' });
+    const path0 = svgEl('path', {
+      class: 'single-edge multi-edge',
       'marker-end': 'url(#arrow)',
       fill: 'url(#grad)',
     });
     const useStyled = svgEl('use', { href: '#styled-shape' });
     const useHex = svgEl('use', { href: '#abc' });
-    const frame = el('div', { class: 'os-print-frame' }, [
+    const linkedRect = svgEl('rect', { 'clip-path': 'url(#linked-clip)' });
+    const frame0 = el('div', { class: 'os-print-frame' }, [
       svgEl('svg', {}, [
-        svgEl('defs', {}, [marker, grad]),
-        path,
+        svgEl('defs', {}, [marker, multiArrow0, grad, linkedClip]),
+        path0,
         styledShape,
         useStyled,
         localHexShape,
         useHex,
+        linkedRect,
       ]),
     ]);
-    const printRoot = el('div', { id: 'os-print-root' }, [frame]);
+
+    const multiArrow1 = svgEl('marker', { id: 'multi-arrow', 'data-color': 'blue' });
+    const path1 = svgEl('path', { class: 'multi-edge' });
+    const frame1 = el('div', { class: 'os-print-frame' }, [
+      svgEl('svg', {}, [svgEl('defs', {}, [multiArrow1]), path1]),
+    ]);
+
+    const printRoot = el('div', { id: 'os-print-root' }, [frame0, frame1]);
     const body = el('body', {}, [printRoot, appRoot]);
 
     const crossOriginSheet = {
@@ -551,30 +621,44 @@ describe('scopePrintSvgIds', () => {
       ownerNode: el('link'),
       cssRules: [{ cssText: '.linked { clip-path: url(#linked-clip); }' }],
     };
-    const linkedClip = svgEl('clipPath', { id: 'linked-clip' });
-    const linkedRect = svgEl('rect', { 'clip-path': 'url(#linked-clip)' });
-    frame.children[0]?.appendChild(linkedClip);
-    frame.children[0]?.appendChild(linkedRect);
 
     vi.stubGlobal('document', {
       head,
       body,
+      createElement: (tag: string) => new FakeElement(tag),
       styleSheets: [crossOriginSheet, linkedSheet],
     });
 
-    scopePrintSvgIds([frame as unknown as Element], 'exp');
+    scopePrintSvgIds([frame0 as unknown as Element, frame1 as unknown as Element], 'exp');
 
-    // Referenced by document-level <style> or <link> stylesheet -> stay unrenamed.
+    // Single printed definition referenced by document CSS -> stay unrenamed.
     expect(marker.getAttribute('id')).toBe('arrow');
-    expect(path.getAttribute('marker-end')).toBe('url(#arrow)');
+    expect(path0.getAttribute('marker-end')).toBe('url(#arrow)');
     expect(styledShape.getAttribute('id')).toBe('styled-shape');
     expect(useStyled.getAttribute('href')).toBe('#styled-shape');
     expect(linkedClip.getAttribute('id')).toBe('linked-clip');
     expect(linkedRect.getAttribute('clip-path')).toBe('url(#linked-clip)');
 
+    // Multi-definition external ID -> renamed per frame with frame-scoped external rule overrides.
+    expect(multiArrow0.getAttribute('id')).toBe('exp-p0-multi-arrow');
+    expect(multiArrow1.getAttribute('id')).toBe('exp-p1-multi-arrow');
+    const override0 = frame0
+      .querySelectorAll('style')
+      .find((s) => s.getAttribute('data-os-print-external-scope') === 'exp-p0');
+    const override1 = frame1
+      .querySelectorAll('style')
+      .find((s) => s.getAttribute('data-os-print-external-scope') === 'exp-p1');
+    expect(override0?.textContent).toBe(
+      ':where([data-os-print-frame="exp-p0"]) .multi-edge { marker-end: url(#exp-p0-multi-arrow); }',
+    );
+    expect(override1?.textContent).toBe(
+      ':where([data-os-print-frame="exp-p1"]) .multi-edge { marker-end: url(#exp-p1-multi-arrow); }',
+    );
+    expect(override0?.textContent).not.toContain('.unrelated');
+
     // Not referenced by document-level rules (only hex color, string/comment, or hidden #root SVG style) -> still scoped.
     expect(grad.getAttribute('id')).toBe('exp-p0-grad');
-    expect(path.getAttribute('fill')).toBe('url(#exp-p0-grad)');
+    expect(path0.getAttribute('fill')).toBe('url(#exp-p0-grad)');
     expect(localHexShape.getAttribute('id')).toBe('exp-p0-abc');
     expect(useHex.getAttribute('href')).toBe('#exp-p0-abc');
   });
