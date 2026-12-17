@@ -293,6 +293,8 @@ function waitForAfterPrint(timeoutMs = 60_000): Promise<void> {
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const URL_HASH_RE = /url\(\s*(['"]?)#([^)'"\s]+)\1\s*\)/gi;
+const URL_HASH_AT_START_RE = /^url\(\s*(['"]?)#([^)'"\s]+)\1\s*\)/i;
+const URL_FN_AT_START_RE = /^url\(/i;
 const HASH_REF_RE = /^#([^\s#]+)$/;
 let printIdExportSeq = 0;
 
@@ -302,13 +304,19 @@ export function scopePrintSvgIds(
   frames: Iterable<Element>,
   prefix = `os-print-${++printIdExportSeq}`,
 ): void {
+  const frameList = Array.from(frames);
+  const externalReferencedIds = collectExternalCssReferencedIds(frameList);
   let frameIndex = 0;
-  for (const frame of frames) {
-    scopeFrameSvgIds(frame, `${prefix}-p${frameIndex++}`);
+  for (const frame of frameList) {
+    scopeFrameSvgIds(frame, `${prefix}-p${frameIndex++}`, externalReferencedIds);
   }
 }
 
-function scopeFrameSvgIds(frame: Element, frameScopeId: string): void {
+function scopeFrameSvgIds(
+  frame: Element,
+  frameScopeId: string,
+  externalReferencedIds: ReadonlySet<string>,
+): void {
   const prefix = `${frameScopeId}-`;
   const svgIdElements = new Map<string, Element[]>();
   for (const el of frame.querySelectorAll('svg[id], svg [id]')) {
@@ -342,8 +350,10 @@ function scopeFrameSvgIds(frame: Element, frameScopeId: string): void {
   for (const styleEl of styleElements) {
     const css = styleEl.textContent;
     if (!css?.includes('#')) continue;
-    for (const match of css.matchAll(URL_HASH_RE)) {
-      if (match[2] && svgIdElements.has(match[2])) referencedIds.add(match[2]);
+    const urlIds = new Set<string>();
+    processCssBlock(css, 0, css.length, { collectUrlIds: urlIds });
+    for (const id of urlIds) {
+      if (svgIdElements.has(id)) referencedIds.add(id);
     }
   }
 
@@ -351,8 +361,10 @@ function scopeFrameSvgIds(frame: Element, frameScopeId: string): void {
 
   const idMap = new Map<string, string>();
   for (const id of referencedIds) {
+    if (externalReferencedIds.has(id)) continue;
     idMap.set(id, `${prefix}${id}`);
   }
+  if (idMap.size === 0) return;
 
   for (const [id, nextId] of idMap) {
     for (const el of svgIdElements.get(id) ?? []) {
@@ -400,6 +412,104 @@ function scopeFrameSvgIds(frame: Element, frameScopeId: string): void {
   }
 }
 
+interface NodeLike {
+  parentNode?: NodeLike | null;
+  parent?: NodeLike | null;
+  tagName?: string;
+  id?: string;
+  getAttribute?: (name: string) => string | null;
+  textContent?: string | null;
+}
+
+interface CssRuleLike {
+  cssText?: string;
+  styleSheet?: StyleSheetLike | null;
+}
+
+interface StyleSheetLike {
+  ownerNode?: NodeLike | null;
+  cssRules?: ArrayLike<CssRuleLike>;
+}
+
+interface DocumentLike {
+  head?: { querySelectorAll?: (selector: string) => Iterable<NodeLike> } | null;
+  body?: { querySelectorAll?: (selector: string) => Iterable<NodeLike> } | null;
+  querySelectorAll?: (selector: string) => Iterable<NodeLike>;
+  styleSheets?: ArrayLike<StyleSheetLike>;
+  adoptedStyleSheets?: ArrayLike<StyleSheetLike>;
+}
+
+// Keep ids referenced by document-level stylesheets unrenamed so external
+// url(#id) / #id rules still resolve to the prepended print DOM.
+function collectExternalCssReferencedIds(frames: readonly Element[]): Set<string> {
+  const doc = (frames[0]?.ownerDocument ??
+    (typeof document !== 'undefined' ? document : null)) as DocumentLike | null;
+  const ids = new Set<string>();
+  if (!doc) return ids;
+
+  const isIgnoredStyleNode = (node: NodeLike | null | undefined): boolean => {
+    if (!node) return false;
+    const ownId = node.getAttribute?.('id') ?? node.id;
+    if (ownId === PRINT_STYLE_ID) return true;
+    let cur: NodeLike | null | undefined = node;
+    while (cur) {
+      if (frames.some((frame) => (frame as unknown) === cur)) return true;
+      const curId = cur.getAttribute?.('id') ?? cur.id;
+      if (curId === 'root') return true;
+      if (cur.tagName?.toLowerCase() === 'svg') return true;
+      cur = cur.parentNode ?? cur.parent ?? null;
+    }
+    return false;
+  };
+
+  const collectCss = (css: string | null | undefined): void => {
+    if (!css?.includes('#')) return;
+    processCssBlock(css, 0, css.length, { collectUrlIds: ids, collectSelectorIds: ids });
+  };
+
+  const styleNodes =
+    typeof doc.querySelectorAll === 'function'
+      ? Array.from(doc.querySelectorAll('style'))
+      : [
+          ...Array.from(doc.head?.querySelectorAll?.('style') ?? []),
+          ...Array.from(doc.body?.querySelectorAll?.('style') ?? []),
+        ];
+  for (const styleEl of styleNodes) {
+    if (isIgnoredStyleNode(styleEl)) continue;
+    collectCss(styleEl.textContent);
+  }
+
+  const visitedSheets = new Set<StyleSheetLike>();
+  const collectSheet = (sheet: StyleSheetLike): void => {
+    if (visitedSheets.has(sheet)) return;
+    visitedSheets.add(sheet);
+    if (sheet.ownerNode && isIgnoredStyleNode(sheet.ownerNode)) return;
+    try {
+      const rules = sheet.cssRules;
+      if (!rules) return;
+      for (const rule of Array.from(rules)) {
+        if (rule.styleSheet) collectSheet(rule.styleSheet);
+        collectCss(rule.cssText);
+      }
+    } catch {
+      // Cross-origin stylesheets throw SecurityError on cssRules access.
+    }
+  };
+
+  if (doc.styleSheets) {
+    for (const sheet of Array.from(doc.styleSheets)) {
+      collectSheet(sheet);
+    }
+  }
+  if (doc.adoptedStyleSheets) {
+    for (const sheet of Array.from(doc.adoptedStyleSheets)) {
+      collectSheet(sheet);
+    }
+  }
+
+  return ids;
+}
+
 function isHrefAttribute(attr: Attr): boolean {
   return attr.localName === 'href' || attr.name === 'href' || attr.name === 'xlink:href';
 }
@@ -419,8 +529,9 @@ function rewriteUrlHashRefs(value: string, idMap: ReadonlyMap<string, string>): 
   });
 }
 
-const NESTED_AT_RULE_RE = /^@(?:media|supports|layer|container|scope)\b/i;
+const NESTED_AT_RULE_RE = /^@(?:media|supports|layer|container|scope|starting-style|document)\b/i;
 const TOP_LEVEL_PREAMBLE_AT_RULE_RE = /^@(?:charset|import|namespace|layer)\b/i;
+const CUSTOM_PROP_DECL_RE = /^--[a-zA-Z0-9_-]+\s*:/;
 const CSS_SELECTOR_ID_STOP_RE = /[\s.,:>~+[\](){};'"/]/;
 const CSS_IDENT_CHAR_RE = /[a-zA-Z0-9_-]/;
 const SELECTOR_FN_SUFFIX_RE = /(?:^|[^a-zA-Z0-9_-])selector$/i;
@@ -436,8 +547,7 @@ function splitLeadingCssPreamble(css: string): { preamble: string; body: string 
         continue;
       }
       if (css[i] === '/' && css[i + 1] === '*') {
-        const end = css.indexOf('*/', i + 2);
-        i = end === -1 ? css.length : end + 2;
+        i = skipCssComment(css, i, css.length);
         continue;
       }
       break;
@@ -453,17 +563,11 @@ function splitLeadingCssPreamble(css: string): { preamble: string; body: string 
     while (j < css.length) {
       const ch = css[j];
       if (ch === '/' && css[j + 1] === '*') {
-        const end = css.indexOf('*/', j + 2);
-        j = end === -1 ? css.length : end + 2;
+        j = skipCssComment(css, j, css.length);
         continue;
       }
       if (ch === '"' || ch === "'") {
-        j++;
-        while (j < css.length && css[j] !== ch) {
-          if (css[j] === '\\') j++;
-          j++;
-        }
-        j = Math.min(css.length, j + 1);
+        j = skipCssString(css, j, css.length);
         continue;
       }
       if (ch === '\\' && j + 1 < css.length) {
@@ -503,99 +607,217 @@ function splitLeadingCssPreamble(css: string): { preamble: string; body: string 
   };
 }
 
+interface CssTransformOptions {
+  idMap?: ReadonlyMap<string, string>;
+  rewriteRootToScope?: boolean;
+  collectUrlIds?: Set<string>;
+  collectSelectorIds?: Set<string>;
+}
+
 function rewriteStyleBlockIds(css: string, idMap: ReadonlyMap<string, string>): string {
-  const withUrls = rewriteUrlHashRefs(css, idMap);
-  return transformCssSelectors(withUrls, { idMap });
+  return processCssBlock(css, 0, css.length, { idMap });
 }
 
 function rewriteRootSelectorsToScope(css: string): string {
-  return transformCssSelectors(css, { rewriteRootToScope: true });
+  return processCssBlock(css, 0, css.length, { rewriteRootToScope: true });
 }
 
-function transformCssSelectors(
-  css: string,
-  options: { idMap?: ReadonlyMap<string, string>; rewriteRootToScope?: boolean },
-): string {
-  const { idMap, rewriteRootToScope = false } = options;
-  const blockStack: Array<'at-rule' | 'decl'> = [];
-  let inAtPrelude = false;
-  let isNestedAtRule = false;
-  let isScopeAtRule = false;
-  let preludeHasContent = false;
-  let parenDepth = 0;
-  const selectorParenDepths: number[] = [];
-  let out = '';
-  let i = 0;
+function skipCssComment(css: string, start: number, end: number): number {
+  const close = css.indexOf('*/', start + 2);
+  return close === -1 || close + 2 > end ? end : close + 2;
+}
 
-  while (i < css.length) {
+function skipCssString(css: string, start: number, end: number): number {
+  const quote = css[start];
+  let i = start + 1;
+  while (i < end && css[i] !== quote) {
+    if (css[i] === '\\' && i + 1 < end) i++;
+    i++;
+  }
+  return Math.min(end, i + 1);
+}
+
+function isUrlFnStart(css: string, i: number, end: number): boolean {
+  return (
+    URL_FN_AT_START_RE.test(css.slice(i, Math.min(end, i + 4))) &&
+    (i === 0 || !CSS_IDENT_CHAR_RE.test(css[i - 1] ?? ''))
+  );
+}
+
+function skipCssUrl(css: string, start: number, end: number): number {
+  let i = start + 4;
+  let depth = 1;
+  while (i < end && depth > 0) {
+    const ch = css[i];
+    if (ch === '"' || ch === "'") {
+      i = skipCssString(css, i, end);
+      continue;
+    }
+    if (ch === '\\' && i + 1 < end) {
+      i += 2;
+      continue;
+    }
+    if (ch === '(') depth++;
+    else if (ch === ')') depth--;
+    i++;
+  }
+  return i;
+}
+
+function unescapeCssIdent(raw: string): string {
+  return raw.replace(/\\(.)/g, '$1');
+}
+
+function escapeCssIdent(id: string): string {
+  return id.replace(/([^\x80-\uFFFF\w-])/g, '\\$1');
+}
+
+function findStatementDelimiter(
+  css: string,
+  start: number,
+  end: number,
+): { delim: '{' | ';' | '}' | 'eof'; pos: number } {
+  const isCustomProp = CUSTOM_PROP_DECL_RE.test(css.slice(start, end));
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let braceDepth = 0;
+  let i = start;
+
+  while (i < end) {
     const ch = css[i];
     if (ch === '/' && css[i + 1] === '*') {
-      const end = css.indexOf('*/', i + 2);
-      const next = end === -1 ? css.length : end + 2;
+      i = skipCssComment(css, i, end);
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      i = skipCssString(css, i, end);
+      continue;
+    }
+    if (isUrlFnStart(css, i, end)) {
+      i = skipCssUrl(css, i, end);
+      continue;
+    }
+    if (ch === '\\' && i + 1 < end) {
+      i += 2;
+      continue;
+    }
+    if (ch === '(') {
+      parenDepth++;
+    } else if (ch === ')') {
+      if (parenDepth > 0) parenDepth--;
+    } else if (ch === '[') {
+      bracketDepth++;
+    } else if (ch === ']') {
+      if (bracketDepth > 0) bracketDepth--;
+    } else if (parenDepth === 0 && bracketDepth === 0) {
+      if (isCustomProp) {
+        if (ch === '{') {
+          braceDepth++;
+        } else if (ch === '}') {
+          if (braceDepth > 0) braceDepth--;
+          else return { delim: '}', pos: i };
+        } else if (ch === ';' && braceDepth === 0) {
+          return { delim: ';', pos: i };
+        }
+      } else if (ch === '{' || ch === ';' || ch === '}') {
+        return { delim: ch, pos: i };
+      }
+    }
+    i++;
+  }
+
+  return { delim: 'eof', pos: end };
+}
+
+function findMatchingBrace(css: string, openBracePos: number, end: number): number {
+  let depth = 1;
+  let i = openBracePos + 1;
+  while (i < end) {
+    const ch = css[i];
+    if (ch === '/' && css[i + 1] === '*') {
+      i = skipCssComment(css, i, end);
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      i = skipCssString(css, i, end);
+      continue;
+    }
+    if (isUrlFnStart(css, i, end)) {
+      i = skipCssUrl(css, i, end);
+      continue;
+    }
+    if (ch === '\\' && i + 1 < end) {
+      i += 2;
+      continue;
+    }
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) return i;
+    }
+    i++;
+  }
+  return end;
+}
+
+function processCssSegment(
+  css: string,
+  start: number,
+  end: number,
+  context: 'selector' | 'at-prelude' | 'declaration',
+  options: CssTransformOptions,
+  isScopeAtRule = false,
+): string {
+  const { idMap, rewriteRootToScope = false, collectUrlIds, collectSelectorIds } = options;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  const selectorParenDepths: number[] = [];
+  let out = '';
+  let i = start;
+
+  while (i < end) {
+    const ch = css[i];
+    if (ch === '/' && css[i + 1] === '*') {
+      const next = skipCssComment(css, i, end);
       out += css.slice(i, next);
       i = next;
       continue;
     }
     if (ch === '"' || ch === "'") {
-      let j = i + 1;
-      while (j < css.length && css[j] !== ch) {
-        if (css[j] === '\\') j++;
-        j++;
-      }
-      const next = Math.min(css.length, j + 1);
+      const next = skipCssString(css, i, end);
       out += css.slice(i, next);
       i = next;
-      preludeHasContent = true;
+      continue;
+    }
+    if (isUrlFnStart(css, i, end)) {
+      const match = URL_HASH_AT_START_RE.exec(css.slice(i, end));
+      if (match) {
+        const [full, quote = '', id = ''] = match;
+        if (id) collectUrlIds?.add(id);
+        const nextId = idMap?.get(id);
+        out += nextId ? `url(${quote}#${nextId}${quote})` : full;
+        i += full.length;
+        continue;
+      }
+      const next = skipCssUrl(css, i, end);
+      out += css.slice(i, next);
+      i = next;
       continue;
     }
 
-    const inDecl = blockStack[blockStack.length - 1] === 'decl';
-    if (ch === '{') {
-      blockStack.push(!inDecl && isNestedAtRule ? 'at-rule' : 'decl');
-      inAtPrelude = false;
-      isNestedAtRule = false;
-      isScopeAtRule = false;
-      preludeHasContent = false;
-      parenDepth = 0;
-      selectorParenDepths.length = 0;
+    if (ch === '[') {
+      bracketDepth++;
       out += ch;
       i++;
       continue;
     }
-    if (ch === '}') {
-      blockStack.pop();
-      inAtPrelude = false;
-      isNestedAtRule = false;
-      isScopeAtRule = false;
-      preludeHasContent = false;
-      parenDepth = 0;
-      selectorParenDepths.length = 0;
+    if (ch === ']') {
+      if (bracketDepth > 0) bracketDepth--;
       out += ch;
       i++;
       continue;
     }
-    if (ch === ';' && !inDecl) {
-      inAtPrelude = false;
-      isNestedAtRule = false;
-      isScopeAtRule = false;
-      preludeHasContent = false;
-      parenDepth = 0;
-      selectorParenDepths.length = 0;
-      out += ch;
-      i++;
-      continue;
-    }
-    if (!inDecl && ch === '@' && !preludeHasContent) {
-      inAtPrelude = true;
-      const tail = css.slice(i);
-      isNestedAtRule = NESTED_AT_RULE_RE.test(tail);
-      isScopeAtRule = /^@scope\b/i.test(tail);
-      preludeHasContent = true;
-      out += ch;
-      i++;
-      continue;
-    }
-    if (!inDecl && inAtPrelude) {
+    if (context === 'at-prelude') {
       if (ch === '(') {
         const isSelectorFn = SELECTOR_FN_SUFFIX_RE.test(out);
         parenDepth++;
@@ -615,42 +837,138 @@ function transformCssSelectors(
       }
     }
 
-    const inScopePreludeSelector = isScopeAtRule && parenDepth > 0;
-    const inSelectorContext =
-      !inDecl && (!inAtPrelude || selectorParenDepths.length > 0 || inScopePreludeSelector);
-    if (idMap && ch === '#' && inSelectorContext) {
+    const inSelectorPosition =
+      bracketDepth === 0 &&
+      (context === 'selector' ||
+        (context === 'at-prelude' &&
+          (selectorParenDepths.length > 0 || (isScopeAtRule && parenDepth > 0))));
+
+    if (ch === '#' && inSelectorPosition && (idMap || collectSelectorIds)) {
       let j = i + 1;
-      while (j < css.length && !CSS_SELECTOR_ID_STOP_RE.test(css[j] ?? '')) {
+      while (j < end) {
+        if (css[j] === '\\' && j + 1 < end) {
+          j += 2;
+          continue;
+        }
+        if (CSS_SELECTOR_ID_STOP_RE.test(css[j] ?? '')) break;
         j++;
       }
-      const id = css.slice(i + 1, j);
-      const nextId = idMap.get(id);
-      out += nextId ? `#${nextId}` : `#${id}`;
+      const rawId = css.slice(i + 1, j);
+      const unescapedId = unescapeCssIdent(rawId);
+      if (unescapedId) collectSelectorIds?.add(unescapedId);
+      const nextId = idMap?.get(unescapedId);
+      out += nextId ? `#${escapeCssIdent(nextId)}` : `#${rawId}`;
       i = j;
-      preludeHasContent = true;
       continue;
     }
 
     if (
       rewriteRootToScope &&
+      context === 'selector' &&
+      bracketDepth === 0 &&
       ch === ':' &&
-      !inDecl &&
-      !inAtPrelude &&
       css.slice(i, i + 5).toLowerCase() === ':root' &&
-      (i === 0 || (!CSS_IDENT_CHAR_RE.test(css[i - 1] ?? '') && css[i - 1] !== ':')) &&
+      (i === start || (!CSS_IDENT_CHAR_RE.test(css[i - 1] ?? '') && css[i - 1] !== ':')) &&
       !CSS_IDENT_CHAR_RE.test(css[i + 5] ?? '')
     ) {
       out += ':scope';
       i += 5;
-      preludeHasContent = true;
       continue;
     }
 
-    if (ch && !/\s/.test(ch)) {
-      preludeHasContent = true;
+    if (ch === '\\' && i + 1 < end) {
+      out += css.slice(i, i + 2);
+      i += 2;
+      continue;
     }
+
     out += ch;
     i++;
+  }
+
+  return out;
+}
+
+function processCssBlock(
+  css: string,
+  start: number,
+  end: number,
+  options: CssTransformOptions,
+): string {
+  let out = '';
+  let i = start;
+
+  while (i < end) {
+    const wsStart = i;
+    while (i < end) {
+      if (/\s/.test(css[i] ?? '')) {
+        i++;
+        continue;
+      }
+      if (css[i] === '/' && css[i + 1] === '*') {
+        i = skipCssComment(css, i, end);
+        continue;
+      }
+      break;
+    }
+    if (i > wsStart) out += css.slice(wsStart, i);
+    if (i >= end) break;
+
+    if (css[i] === '}') {
+      out += '}';
+      i++;
+      continue;
+    }
+
+    const { delim, pos } = findStatementDelimiter(css, i, end);
+
+    if (css[i] === '@') {
+      const tail = css.slice(i, end);
+      const isNestedAtRule = NESTED_AT_RULE_RE.test(tail);
+      const isScopeAtRule = /^@scope\b/i.test(tail);
+      out += processCssSegment(css, i, pos, 'at-prelude', options, isScopeAtRule);
+      if (delim === '{') {
+        const closePos = findMatchingBrace(css, pos, end);
+        out += '{';
+        out += isNestedAtRule
+          ? processCssBlock(css, pos + 1, closePos, options)
+          : processCssSegment(css, pos + 1, closePos, 'declaration', options);
+        if (closePos < end) {
+          out += '}';
+          i = closePos + 1;
+        } else {
+          i = end;
+        }
+      } else if (delim === ';') {
+        out += ';';
+        i = pos + 1;
+      } else {
+        i = pos;
+      }
+      continue;
+    }
+
+    if (delim === '{') {
+      const closePos = findMatchingBrace(css, pos, end);
+      out += processCssSegment(css, i, pos, 'selector', options);
+      out += '{';
+      out += processCssBlock(css, pos + 1, closePos, options);
+      if (closePos < end) {
+        out += '}';
+        i = closePos + 1;
+      } else {
+        i = end;
+      }
+      continue;
+    }
+
+    out += processCssSegment(css, i, pos, 'declaration', options);
+    if (delim === ';') {
+      out += ';';
+      i = pos + 1;
+    } else {
+      i = pos;
+    }
   }
 
   return out;
