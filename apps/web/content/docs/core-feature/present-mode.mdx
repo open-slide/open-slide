@@ -23,7 +23,12 @@ presenter view in a second window:
 - **Current slide** at the size you'll show it.
 - **Next slide** preview.
 - **Speaker notes** for the current page.
-- **Timer** — elapsed time since you entered present mode.
+- **Timer** — elapsed time since you entered present mode. **Pause** freezes it
+  during a break; **Resume** picks up where it stopped.
+- **Slide time** — how long you've spent on the current page, measured
+  against its budget when the deck sets one.
+- **Schedule** — whether you're ahead of or behind the plan overall, when
+  the deck sets budgets.
 
 Keep it on the laptop screen while the deck mirrors to the projector.
 
@@ -39,3 +44,48 @@ export const notes = [
   'Pause here for questions. The chart is a hand-off.',
 ];
 ```
+
+## Time budget
+
+Plan how long each page should take and let the presenter view keep score.
+Export `durations` — seconds per page, index-aligned like `notes`:
+
+```tsx
+export const durations = [
+  30, // cover
+  undefined, // no budget for this page
+  120,
+];
+```
+
+The presenter view shows a per-page timer with a progress bar. When a page
+runs past its budget the bar and readout turn red, the current-slide frame
+gets a red border, and an overrun badge counts how far over you are.
+
+The clock for a page pauses when you leave it and resumes when you come
+back, so stepping backward to revisit a slide doesn't restart its budget.
+
+The top bar also shows an overall schedule readout — **Ahead by 00:40**,
+**Behind by 01:20**, or **On schedule**. It compares the budgets of the pages
+before the current one against the time you actually spent, so overrunning one
+page and making it up on the next nets out. Skipping a page counts its whole
+budget as time saved, and the current page counts against you as soon as it
+runs over. Pages without a budget don't count.
+
+**Reset** in the presenter view restarts the elapsed clock and every page
+timer on both windows — handy between rehearsal runs.
+
+## Embedding
+
+Open the link menu in the slide toolbar to share a playable copy of the deck:
+
+- **Copy embed link** — paste it into Notion (choose **Create embed**), Slack,
+  or any app that embeds links.
+- **Copy embed code** — a responsive 16:9 `<iframe>` for websites and blogs.
+
+The embed (`/s/<slide-id>/embed`) is a bare player: click the edges, swipe, or
+use the arrow keys to move through pages, with a small control bar for
+fullscreen and opening the full deck in a new tab. Add `?p=3` to start on a
+given page.
+
+Embeds need a deployed deck — a `localhost` link only works on your machine.

@@ -1,33 +1,38 @@
 'use client';
 
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { DemoPageContext } from './demo-page-context';
-import demoSlides from './demo-slide';
+import { type CSSProperties, type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { demoSlides } from './demo-slide';
 
 const CANVAS_W = 1920;
 const CANVAS_H = 1080;
 
-export const inlineSlideCount = demoSlides.length;
-
 type Props = {
   index: number;
+  leaving: number | null;
+  direction: 1 | -1;
+  paused: boolean;
+  onNavigate: (step: 1 | -1) => void;
   onIndexChange: (i: number) => void;
 };
 
-export function InlineSlidePlayer({ index, onIndexChange }: Props) {
-  const slides = demoSlides;
-  const rootRef = useRef<HTMLDivElement>(null);
+export function InlineSlidePlayer({
+  index,
+  leaving,
+  direction,
+  paused,
+  onNavigate,
+  onIndexChange,
+}: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
-
-  const count = slides.length;
-  const clamp = (i: number) => Math.max(0, Math.min(count - 1, i));
+  const count = demoSlides.length;
 
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
-      const { width, height } = el.getBoundingClientRect();
+    // Layout size, not the bounding rect: the stage's load-in transform would shrink the latter.
+    const ro = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
       if (width === 0 || height === 0) return;
       setScale(Math.min(width / CANVAS_W, height / CANVAS_H));
     });
@@ -40,10 +45,10 @@ export function InlineSlidePlayer({ index, onIndexChange }: Props) {
     const prev = new Set(['ArrowLeft', 'ArrowUp', 'PageUp']);
     if (next.has(e.key)) {
       e.preventDefault();
-      onIndexChange(clamp(index + 1));
+      onNavigate(1);
     } else if (prev.has(e.key)) {
       e.preventDefault();
-      onIndexChange(clamp(index - 1));
+      onNavigate(-1);
     } else if (e.key === 'Home') {
       e.preventDefault();
       onIndexChange(0);
@@ -53,46 +58,47 @@ export function InlineSlidePlayer({ index, onIndexChange }: Props) {
     }
   };
 
-  const Page = slides[index];
-  const scaledW = CANVAS_W * scale;
-  const scaledH = CANVAS_H * scale;
+  const layers = leaving === null || leaving === index ? [index] : [leaving, index];
 
   return (
     <div
-      ref={rootRef}
       role="group"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the player owns arrow-key navigation, so it must be reachable by keyboard
       tabIndex={0}
       onKeyDown={onKeyDown}
       aria-roledescription="slide player"
-      aria-label={`Slide ${index + 1} of ${count}`}
-      className="group relative h-full w-full outline-none"
+      aria-label={`Slide ${index + 1} of ${count}: ${demoSlides[index].label}`}
+      className="relative h-full w-full outline-none"
     >
       <div ref={stageRef} className="relative h-full w-full overflow-hidden">
-        <div
-          className="overflow-hidden bg-white"
-          style={{
-            width: scaledW,
-            height: scaledH,
-            position: 'absolute',
-            left: '50%',
-            top: '50%',
-            transform: 'translate(-50%, -50%)',
-          }}
-        >
-          <div
-            style={{
-              width: CANVAS_W,
-              height: CANVAS_H,
-              transform: `scale(${scale})`,
-              transformOrigin: 'top left',
-            }}
-          >
-            <DemoPageContext.Provider value={{ index, total: count }}>
-              {Page ? <Page /> : null}
-            </DemoPageContext.Provider>
-          </div>
-        </div>
+        {layers.map((i) => {
+          const { Page } = demoSlides[i];
+          const current = i === index;
+          const entering = current && leaving !== null;
+          return (
+            <div
+              key={i}
+              data-still={current ? undefined : ''}
+              data-paused={current && paused ? '' : undefined}
+              aria-hidden={current ? undefined : true}
+              className="absolute left-0 top-0 overflow-hidden"
+              style={{
+                width: CANVAS_W,
+                height: CANVAS_H,
+                transform: `scale(${scale})`,
+                transformOrigin: 'top left',
+                zIndex: current ? 1 : 0,
+              }}
+            >
+              <div
+                className={`h-full w-full ${entering ? 'stage-enter' : ''}`}
+                style={{ '--enter-x': `${direction * 1.4}%` } as CSSProperties}
+              >
+                <Page />
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

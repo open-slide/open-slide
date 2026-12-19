@@ -61,10 +61,6 @@ export default [Only] satisfies Page[];
     await expect(page.locator('[data-inspector-ready]')).toBeVisible();
     const block = editorCanvas(page).getByText('Resize block', { exact: true });
     await block.click();
-    await page
-      .locator('aside[data-inspector-ui]')
-      .getByRole('tab', { name: 'Arrange', exact: true })
-      .click();
     return block;
   }
 

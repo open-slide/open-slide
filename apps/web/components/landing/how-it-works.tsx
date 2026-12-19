@@ -70,32 +70,41 @@ function renderLine(line: string) {
 export function HowItWorks() {
   return (
     <section id="how-it-works">
-      <Container className="py-24 sm:py-32">
+      <Container className="pt-10 pb-24 sm:pt-14 sm:pb-32">
         <SectionHeading
-          eyebrow="How it works"
+          index={1}
+          label="How it works"
           title="Three steps to a live deck."
           lead="Scaffold once, prompt your agent, then iterate on the canvas. No config, no templates."
         />
 
         <ol className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {steps.map((s) => (
+          {steps.map((s, i) => (
             <li
               key={s.num}
               data-reveal
-              className="flex flex-col gap-6 rounded-2xl border border-[color:var(--color-rule-soft)] bg-[color:var(--color-panel)] p-6 transition-colors duration-300 hover:border-[color:var(--color-rule)] sm:p-7"
+              className="flex flex-col rounded-[20px] border border-[color:var(--color-rule-soft)] bg-[color:var(--color-panel)] p-6 transition-colors duration-300 hover:border-[color:var(--color-rule)] sm:p-7"
             >
-              <span className="inline-flex size-7 items-center justify-center rounded-full bg-[color:var(--color-panel-hi)] font-[family-name:var(--font-mono)] text-[11px] text-[color:var(--color-text-soft)]">
-                {s.num}
-              </span>
-
-              <div>
-                <h3 className="text-[18px] font-medium leading-[1.3] tracking-[-0.02em] sm:text-[19px]">
-                  {s.title}
-                </h3>
-                <p className="mt-2 max-w-[36ch] text-[14.5px] leading-[1.6] text-[color:var(--color-muted)]">
-                  {s.body}
-                </p>
+              <div className="flex items-center justify-between">
+                <span className="caption">
+                  Step <span className="text-[color:var(--color-text)]">{s.num}</span>
+                </span>
+                <span aria-hidden className="flex items-center gap-[5px]">
+                  {steps.map((other, j) => (
+                    <span
+                      key={other.num}
+                      className={`w-[15px] ${j === i ? 'slide-mark' : 'slide-mark-hollow'}`}
+                    />
+                  ))}
+                </span>
               </div>
+
+              <h3 className="display mt-12 text-[26px] leading-[1.1] sm:mt-14 sm:text-[28px]">
+                {s.title}
+              </h3>
+              <p className="mt-3 max-w-[36ch] pb-8 text-[14.5px] leading-[1.6] text-[color:var(--color-muted)]">
+                {s.body}
+              </p>
 
               <div className="mt-auto rounded-xl bg-[color:var(--color-panel-hi)] px-4 py-3.5 font-[family-name:var(--font-mono)] text-[13px]">
                 <div className="flex items-center gap-2">
@@ -104,7 +113,7 @@ export function HowItWorks() {
                     {renderLine(s.code.line)}
                   </span>
                 </div>
-                <div className="mt-3 text-[11px] uppercase tracking-[0.08em] text-[color:var(--color-muted)]">
+                <div className="mt-3 text-[10.5px] font-medium uppercase tracking-[0.14em] text-[color:var(--color-muted)]">
                   {s.code.tail}
                 </div>
               </div>

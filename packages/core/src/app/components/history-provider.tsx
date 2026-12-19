@@ -8,9 +8,11 @@ import {
   useState,
 } from 'react';
 
+// An undo or redo that settles later returns its promise; a rejection puts the
+// entry back where it was so the step can be retried.
 export type HistoryEntry = {
-  undo: () => void;
-  redo: () => void;
+  undo: () => unknown;
+  redo: () => unknown;
   coalesceKey?: string;
   pageIndex?: number;
   ts: number;
@@ -101,45 +103,76 @@ export function HistoryProvider({
     [syncAvailability],
   );
 
-  const undo = useCallback(() => {
-    if (suppressedRef.current) return;
-    const previous = stacksRef.current;
-    const top = previous.past.at(-1);
-    if (!top) return;
-    const next = { past: previous.past.slice(0, -1), future: [...previous.future, top] };
-    stacksRef.current = next;
-    suppressedRef.current = true;
-    try {
-      top.undo();
-    } catch (error) {
-      if (stacksRef.current === next) stacksRef.current = previous;
-      throw error;
-    } finally {
-      suppressedRef.current = false;
-      syncAvailability();
-    }
-    revealPage(top);
-  }, [syncAvailability, revealPage]);
+  const rollBackOnRejection = useCallback(
+    (result: unknown, entry: HistoryEntry, from: 'past' | 'future') => {
+      if (!(result instanceof Promise)) return;
+      result.catch(() => {
+        const { past, future } = stacksRef.current;
+        if (from === 'past' && future.at(-1) === entry) {
+          stacksRef.current = { past: [...past, entry], future: future.slice(0, -1) };
+        } else if (from === 'future' && past.at(-1) === entry) {
+          stacksRef.current = { past: past.slice(0, -1), future: [...future, entry] };
+        } else {
+          return;
+        }
+        syncAvailability();
+      });
+    },
+    [syncAvailability],
+  );
 
-  const redo = useCallback(() => {
-    if (suppressedRef.current) return;
-    const previous = stacksRef.current;
-    const top = previous.future.at(-1);
-    if (!top) return;
-    const next = { past: [...previous.past, top], future: previous.future.slice(0, -1) };
-    stacksRef.current = next;
-    suppressedRef.current = true;
-    try {
-      top.redo();
-    } catch (error) {
-      if (stacksRef.current === next) stacksRef.current = previous;
-      throw error;
-    } finally {
-      suppressedRef.current = false;
-      syncAvailability();
-    }
-    revealPage(top);
-  }, [syncAvailability, revealPage]);
+  const step = useCallback(
+    (direction: 'undo' | 'redo'): unknown => {
+      if (suppressedRef.current) return;
+      const previous = stacksRef.current;
+      const from = direction === 'undo' ? 'past' : 'future';
+      const top = previous[from].at(-1);
+      if (!top) return;
+      const next =
+        direction === 'undo'
+          ? { past: previous.past.slice(0, -1), future: [...previous.future, top] }
+          : { past: [...previous.past, top], future: previous.future.slice(0, -1) };
+      stacksRef.current = next;
+      suppressedRef.current = true;
+      let result: unknown;
+      try {
+        result = direction === 'undo' ? top.undo() : top.redo();
+        rollBackOnRejection(result, top, from);
+      } catch (error) {
+        if (stacksRef.current === next) stacksRef.current = previous;
+        throw error;
+      } finally {
+        suppressedRef.current = false;
+        syncAvailability();
+      }
+      revealPage(top);
+      return result;
+    },
+    [syncAvailability, revealPage, rollBackOnRejection],
+  );
+
+  // A step that settles later holds back the next one, so a rejection always
+  // rolls back the move it belongs to.
+  const inFlightRef = useRef<Promise<void> | null>(null);
+  const enqueue = useCallback(
+    (direction: 'undo' | 'redo') => {
+      const prior = inFlightRef.current;
+      const result = prior ? prior.then(() => step(direction)) : step(direction);
+      if (!(result instanceof Promise)) return;
+      const settled = result.then(
+        () => {},
+        () => {},
+      );
+      inFlightRef.current = settled;
+      void settled.then(() => {
+        if (inFlightRef.current === settled) inFlightRef.current = null;
+      });
+    },
+    [step],
+  );
+
+  const undo = useCallback(() => enqueue('undo'), [enqueue]);
+  const redo = useCallback(() => enqueue('redo'), [enqueue]);
 
   const clear = useCallback(() => {
     stacksRef.current = { past: [], future: [] };

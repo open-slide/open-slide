@@ -9,14 +9,33 @@ const sizes = {
   lg: 'h-11 pl-4 pr-3 text-[13.5px]',
 } as const;
 
+const tones = {
+  paper: {
+    shell:
+      'border border-[color:var(--color-rule)] bg-[color:var(--color-panel)] text-[color:var(--color-text)] hover:border-[color:var(--color-dim)]',
+    prompt: 'text-[color:var(--color-accent)]',
+    icon: 'text-[color:var(--color-muted)] group-hover:bg-[color:var(--color-panel-hi)] group-hover:text-[color:var(--color-text)]',
+    check: 'text-[color:var(--color-mint)]',
+  },
+  ember: {
+    shell:
+      'border border-[#8a2408] bg-[#a82d0a] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.14)] hover:bg-[#962709]',
+    prompt: 'text-white/60',
+    icon: 'text-white/70 group-hover:bg-white/15 group-hover:text-white',
+    check: 'text-white',
+  },
+} as const;
+
 export function CopyCommand({
   command,
   location,
   size = 'md',
+  tone = 'paper',
 }: {
   command: string;
   location: string;
   size?: keyof typeof sizes;
+  tone?: keyof typeof tones;
 }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -36,22 +55,22 @@ export function CopyCommand({
       type="button"
       onClick={onCopy}
       aria-label={`Copy ${command}`}
-      className={`group pressable inline-flex max-w-full items-center gap-2.5 rounded-full border border-[color:var(--color-rule)] bg-[color:var(--color-panel)] font-[family-name:var(--font-mono)] text-[color:var(--color-text)] hover:border-[color:var(--color-dim)] ${sizes[size]}`}
+      className={`group pressable inline-flex max-w-full items-center gap-2.5 rounded-full font-[family-name:var(--font-mono)] ${tones[tone].shell} ${sizes[size]}`}
     >
-      <span aria-hidden className="text-[color:var(--color-accent)]">
+      <span aria-hidden className={tones[tone].prompt}>
         $
       </span>
       <span className="truncate tracking-[-0.01em]">{command}</span>
       <span
         aria-hidden
-        className="ml-0.5 inline-flex size-6 items-center justify-center rounded-full text-[color:var(--color-muted)] transition-colors group-hover:bg-[color:var(--color-panel-hi)] group-hover:text-[color:var(--color-text)]"
+        className={`ml-0.5 inline-flex size-6 items-center justify-center rounded-full transition-colors ${tones[tone].icon}`}
       >
         <span className="relative inline-flex size-[14px] items-center justify-center">
           <CopyGlyph
             className={`absolute inset-0 transition-[opacity,scale,filter] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${copied ? 'scale-50 opacity-0 blur-[2px]' : 'scale-100 opacity-100 blur-0'}`}
           />
           <CheckGlyph
-            className={`absolute inset-0 text-[color:var(--color-mint)] transition-[opacity,scale,filter] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${copied ? 'scale-100 opacity-100 blur-0' : 'scale-50 opacity-0 blur-[2px]'}`}
+            className={`absolute inset-0 ${tones[tone].check} transition-[opacity,scale,filter] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${copied ? 'scale-100 opacity-100 blur-0' : 'scale-50 opacity-0 blur-[2px]'}`}
           />
         </span>
       </span>

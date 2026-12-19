@@ -10,6 +10,7 @@ import type { Page } from '../lib/sdk';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '../lib/sdk';
 import type { SlideTransition } from '../lib/transition';
 import { SlideCanvas } from './slide-canvas';
+import { SafePage } from './slide-error';
 
 const THUMB_W = 320;
 const THUMB_H = (THUMB_W * CANVAS_HEIGHT) / CANVAS_WIDTH;
@@ -112,7 +113,7 @@ export function OverviewGrid({
       aria-modal="true"
       aria-label={t.present.overviewDialogAria}
       className={cn(
-        'absolute inset-0 z-50 flex flex-col backdrop-blur-sm',
+        'absolute z-50 flex flex-col backdrop-blur-2xl backdrop-saturate-150',
         'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-150',
         styles.surface,
       )}
@@ -141,7 +142,7 @@ export function OverviewGrid({
           <div
             className="grid justify-center gap-5"
             style={{
-              gridTemplateColumns: `repeat(auto-fill, ${THUMB_W}px)`,
+              gridTemplateColumns: `repeat(auto-fill, calc(${THUMB_W}px + var(--spacing) * 3))`,
             }}
           >
             {pages.map((PageComp, i) => {
@@ -230,11 +231,11 @@ function OverviewThumb({
       <div
         ref={boxRef}
         className={cn(
-          'relative w-full overflow-hidden rounded-[4px] ring-1 transition-shadow',
+          'relative shrink-0 overflow-hidden rounded-[4px] ring-1 transition-shadow',
           styles.thumbSurface,
           isFocused ? 'ring-2 ring-[var(--brand,#e5484d)]' : styles.thumbRing,
         )}
-        style={{ height: THUMB_H }}
+        style={{ width: THUMB_W, height: THUMB_H }}
       >
         <SlideCanvas
           scale={THUMB_W / CANVAS_WIDTH}
@@ -244,7 +245,7 @@ function OverviewThumb({
           design={design}
         >
           <SlidePageProvider index={index} total={total}>
-            <PageComp />
+            <SafePage page={PageComp} />
           </SlidePageProvider>
         </SlideCanvas>
         {isCurrent && (
@@ -335,7 +336,7 @@ type OverviewStyles = {
 };
 
 const presentStyles = {
-  surface: 'bg-black/95',
+  surface: 'inset-0 bg-black/80',
   eyebrow: 'text-white/55',
   thumbFocused: 'bg-white/10',
   thumbHover: 'hover:bg-white/5',
@@ -349,7 +350,7 @@ const presentStyles = {
 } as const;
 
 const editorStyles = {
-  surface: 'bg-background/95',
+  surface: 'inset-x-0 -top-px bottom-0 border-t border-hairline bg-background/80',
   eyebrow: 'text-muted-foreground',
   thumbFocused: 'bg-muted',
   thumbHover: 'hover:bg-muted/60',

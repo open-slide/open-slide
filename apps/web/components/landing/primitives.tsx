@@ -15,7 +15,7 @@ import {
 } from 'react';
 import { highlight } from './code-highlight';
 
-const ACCENT = '#de3b3d';
+const ACCENT = '#fe5226';
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const MONO = 'var(--font-mono), ui-monospace, monospace';
 const NONE: readonly number[] = [];

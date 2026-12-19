@@ -1,8 +1,10 @@
 import config from 'virtual:open-slide/config';
 import {
+  AppWindow,
   Check,
   ChevronDown,
   ChevronLeft,
+  Code,
   Download,
   FileCode2,
   FileImage,
@@ -14,10 +16,12 @@ import {
   MoreHorizontal,
   Play,
   Presentation,
+  Share2,
   Sparkles,
   Terminal,
 } from 'lucide-react';
 import {
+  memo,
   type ReactElement,
   type RefObject,
   useCallback,
@@ -34,8 +38,10 @@ import { AgentPanel } from '@/components/agent/agent-panel';
 import { AgentPresence } from '@/components/agent/agent-presence';
 import { AssetView } from '@/components/asset-view';
 import { HistoryProvider } from '@/components/history-provider';
+import { CanvasContextMenu } from '@/components/inspector/canvas-context-menu';
 import { CommentLayer } from '@/components/inspector/comment-layer';
 import { InlineEditLayer } from '@/components/inspector/inline-text-editor';
+import { InsertToolbar } from '@/components/inspector/insert-toolbar';
 import { InspectOverlay } from '@/components/inspector/inspect-overlay';
 import {
   InspectModeSwitcher,
@@ -62,8 +68,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { setDockOpen, useAgentActivity, useAgentDock } from '@/lib/agent/use-agent';
+import {
+  setDockOpen,
+  useAgentActivity,
+  useAgentDock,
+  useSessionHandoff,
+} from '@/lib/agent/use-agent';
+import { openHomeInHost } from '@/lib/desktop';
 import { useFolders } from '@/lib/folders';
 import {
   hasModifier,
@@ -73,7 +84,6 @@ import {
   isTypingTarget,
 } from '@/lib/keys';
 import { readLastHomeLocation } from '@/lib/last-home-location';
-import { useAgentSocketConnected } from '@/lib/use-agent-socket';
 import { useClickPageNavigation } from '@/lib/use-click-page-navigation';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { useIsMobile } from '@/lib/use-is-mobile';
@@ -94,6 +104,7 @@ import {
   whenFullscreenSettled,
 } from '../components/present/curtain';
 import { SlideCanvas } from '../components/slide-canvas';
+import { SlideErrorBanner, SlideErrorScreen } from '../components/slide-error';
 import { isDeckWarmed, markDeckWarmed, SlidePreloadLayer } from '../components/slide-preload-layer';
 import { SlideTransitionLayer } from '../components/slide-transition-layer';
 import { type ThumbnailActions, ThumbnailRail } from '../components/thumbnail-rail';
@@ -104,14 +115,26 @@ import {
   exportSlideAsPptx,
   type PptxExportProgress,
 } from '../lib/export-pptx';
-import { remapNotesSessionCacheAfterReorder } from '../lib/inspector/use-notes';
+import { changeNotesPages } from '../lib/inspector/use-notes';
 import type { SlideModule } from '../lib/sdk';
+import { embedCode, embedUrl } from '../lib/share-links';
+import { getPageError, usePageErrorsVersion } from '../lib/slide-errors';
 import { usePrefersReducedMotion } from '../lib/use-prefers-reduced-motion';
 import { useSlideModule } from '../lib/use-slide-module';
 
 const { showSlideUi, showSlideBrowser, allowHtmlDownload } = config.build;
 
 const noop = () => {};
+
+// A page being added has no component until the rewritten module reloads.
+const NEW_PAGE = -1;
+const PendingPage: SlideModule['default'][number] = () => null;
+
+type PagePlan = {
+  order: number[];
+  request: string;
+  init: RequestInit;
+};
 
 export function Slide() {
   const { slideId = '' } = useParams();
@@ -120,6 +143,7 @@ export function Slide() {
   // react-router records its entry index in history.state; going back is only
   // safe when we actually pushed an entry, otherwise land on the last home view.
   const goBack = useCallback(() => {
+    if (openHomeInHost()) return;
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (idx > 0) {
       navigate(-1);
@@ -145,8 +169,10 @@ export function Slide() {
   const linkCopiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [designOpen, setDesignOpen] = useState(false);
   const [overviewOpen, setOverviewOpen] = useState(false);
+  const openOverview = useCallback(() => setOverviewOpen(true), []);
   const [commandOpen, setCommandOpen] = useState(false);
   const { open: agentOpen, toggle: toggleAgent } = useAgentDock();
+  useSessionHandoff(slideId);
   useLayoutEffect(() => {
     if (agentOpen) setDesignOpen(false);
   }, [agentOpen]);
@@ -221,14 +247,21 @@ export function Slide() {
     };
   }, [curtain, playMode]);
 
+  const routedRef = useRef(slideId);
+  routedRef.current = slideId;
   const modulePages = useMemo(() => slide?.default ?? [], [slide]);
-  const [pages, setPages] = useState<typeof modulePages>(modulePages);
+  // Tagged with its deck: right after a route change the old deck's module is
+  // still loaded under the new slideId.
+  const [deck, setDeck] = useState({ slideId, pages: modulePages });
   useEffect(() => {
-    setPages(modulePages);
+    setDeck({ slideId: routedRef.current, pages: modulePages });
   }, [modulePages]);
+  const pages = deck.pages;
   const pageCount = pages.length;
   const rawIndex = Number(searchParams.get('p') ?? '1') - 1;
   const index = Number.isFinite(rawIndex) ? Math.max(0, Math.min(pageCount - 1, rawIndex)) : 0;
+  usePageErrorsVersion();
+  const stageError = error ?? getPageError(pages[index], index) ?? null;
   const view = searchParams.get('view') === 'assets' ? 'assets' : 'slides';
 
   useEffect(() => {
@@ -250,19 +283,23 @@ export function Slide() {
     [navigate],
   );
 
-  const goTo = useCallback(
+  const showPage = useCallback(
     (i: number) => {
-      const clamped = Math.max(0, Math.min(pageCount - 1, i));
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
-          next.set('p', String(clamped + 1));
+          next.set('p', String(i + 1));
           return next;
         },
         { replace: true },
       );
     },
-    [pageCount, setSearchParams],
+    [setSearchParams],
+  );
+
+  const goTo = useCallback(
+    (i: number) => showPage(Math.max(0, Math.min(pageCount - 1, i))),
+    [pageCount, showPage],
   );
 
   // While an agent writes this deck page by page, jump to each page as it
@@ -275,115 +312,146 @@ export function Slide() {
     seenPageCount.current = pageCount;
   }, [agentWriting, pageCount, goTo]);
 
+  const deckRef = useRef(deck);
+  deckRef.current = deck;
+  const indexRef = useRef(index);
+  indexRef.current = index;
+
+  // Notes can be mid-save when a page op is asked for, so the op is planned from
+  // the pages and position current once those writes settle, and dropped if the
+  // route has moved to another deck by then.
+  const changePages = useCallback(
+    (plan: (order: number[]) => PagePlan | null) =>
+      changeNotesPages(slideId, () => {
+        const { slideId: owner, pages: before } = deckRef.current;
+        if (routedRef.current !== slideId || owner !== slideId) return null;
+        const at = indexRef.current;
+        const next = plan(before.map((_, i) => i));
+        if (!next) return null;
+        const moved = next.order.map((i) => before[i] ?? PendingPage);
+        const position = next.order.indexOf(at);
+        const nextIndex = position < 0 ? Math.min(at, next.order.length - 1) : position;
+        return {
+          order: next.order,
+          apply: async () => {
+            setDeck({ slideId, pages: moved });
+            if (nextIndex !== at) showPage(nextIndex);
+            const res = await fetch(next.request, next.init);
+            const body = (await res.json().catch(() => ({ error: res.statusText }))) as {
+              error?: string;
+              layout?: string;
+            };
+            if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+            return body.layout;
+          },
+          revert: () => {
+            setDeck((current) => (current.pages === moved ? { slideId, pages: before } : current));
+            if (nextIndex !== at && routedRef.current === slideId) showPage(at);
+          },
+        };
+      }),
+    [slideId, showPage],
+  );
+
   const reorderPage = useCallback(
     async (from: number, to: number) => {
       if (from === to) return;
-      const before = pages;
-      const nextPages = [...before];
-      const [moved] = nextPages.splice(from, 1);
-      nextPages.splice(to, 0, moved);
-      setPages(nextPages);
-
-      const order = before.map((_, i) => i);
-      const [movedIdx] = order.splice(from, 1);
-      order.splice(to, 0, movedIdx);
-
-      remapNotesSessionCacheAfterReorder(slideId, order);
-
-      // Keep the user looking at the same page they were on before the drag.
-      let nextIndex = index;
-      if (index === from) nextIndex = to;
-      else if (from < index && to >= index) nextIndex = index - 1;
-      else if (from > index && to <= index) nextIndex = index + 1;
-      if (nextIndex !== index) goTo(nextIndex);
-
       try {
-        const res = await fetch(`/__slides/${encodeURIComponent(slideId)}/reorder`, {
-          method: 'PUT',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ order }),
+        await changePages((order) => {
+          if (from < 0 || to < 0 || from >= order.length || to >= order.length) return null;
+          const [moved] = order.splice(from, 1);
+          order.splice(to, 0, moved);
+          return {
+            order,
+            request: `/__slides/${encodeURIComponent(slideId)}/reorder`,
+            init: {
+              method: 'PUT',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ order }),
+            },
+          };
         });
-        if (!res.ok) {
-          const detail = await res.json().catch(() => ({ error: res.statusText }));
-          throw new Error(detail.error ?? `HTTP ${res.status}`);
-        }
       } catch (err) {
-        setPages(before);
-        const inverse = order.map((_, i) => order.indexOf(i));
-        remapNotesSessionCacheAfterReorder(slideId, inverse);
         toast.error(`Reorder failed: ${String((err as Error).message ?? err)}`);
       }
     },
-    [pages, index, slideId, goTo],
+    [slideId, changePages],
   );
 
   const duplicatePage = useCallback(
     async (i: number) => {
-      const before = pages;
-      if (i < 0 || i >= before.length) return;
-      const nextPages = [...before];
-      nextPages.splice(i + 1, 0, before[i]);
-      setPages(nextPages);
-      if (index > i) goTo(index + 1);
-
       try {
-        const res = await fetch(`/__slides/${encodeURIComponent(slideId)}/pages/${i}/duplicate`, {
-          method: 'POST',
+        const changed = await changePages((order) => {
+          if (i < 0 || i >= order.length) return null;
+          order.splice(i + 1, 0, i);
+          return {
+            order,
+            request: `/__slides/${encodeURIComponent(slideId)}/pages/${i}/duplicate`,
+            init: { method: 'POST' },
+          };
         });
-        if (!res.ok) {
-          const detail = await res.json().catch(() => ({ error: res.statusText }));
-          throw new Error(detail.error ?? `HTTP ${res.status}`);
-        }
-        toast.success(format(t.thumbnailRail.toastDuplicated, { n: i + 1 }));
+        if (changed) toast.success(format(t.thumbnailRail.toastDuplicated, { n: i + 1 }));
       } catch (err) {
-        setPages(before);
         toast.error(
           `${t.thumbnailRail.toastDuplicateFailed}: ${String((err as Error).message ?? err)}`,
         );
       }
     },
-    [pages, index, slideId, goTo, t.thumbnailRail],
+    [slideId, changePages, t.thumbnailRail],
+  );
+
+  const addPage = useCallback(
+    async (i: number) => {
+      try {
+        const changed = await changePages((order) => {
+          if (i < 0 || i >= order.length) return null;
+          order.splice(i + 1, 0, NEW_PAGE);
+          return {
+            order,
+            request: `/__slides/${encodeURIComponent(slideId)}/pages/${i}/add`,
+            init: { method: 'POST' },
+          };
+        });
+        if (changed) showPage(i + 1);
+      } catch (err) {
+        toast.error(`${t.thumbnailRail.toastAddFailed}: ${String((err as Error).message ?? err)}`);
+      }
+    },
+    [slideId, changePages, showPage, t.thumbnailRail],
   );
 
   const deletePage = useCallback(
     async (i: number) => {
-      const before = pages;
-      if (i < 0 || i >= before.length || before.length <= 1) return;
-      const nextPages = before.slice(0, i).concat(before.slice(i + 1));
-      setPages(nextPages);
-      if (index >= i && index > 0) {
-        const target = index === i ? Math.min(index, nextPages.length - 1) : index - 1;
-        goTo(target);
-      }
-
       try {
-        const res = await fetch(`/__slides/${encodeURIComponent(slideId)}/pages/${i}`, {
-          method: 'DELETE',
+        const changed = await changePages((order) => {
+          if (i < 0 || i >= order.length || order.length <= 1) return null;
+          order.splice(i, 1);
+          return {
+            order,
+            request: `/__slides/${encodeURIComponent(slideId)}/pages/${i}`,
+            init: { method: 'DELETE' },
+          };
         });
-        if (!res.ok) {
-          const detail = await res.json().catch(() => ({ error: res.statusText }));
-          throw new Error(detail.error ?? `HTTP ${res.status}`);
-        }
-        toast.success(format(t.thumbnailRail.toastDeleted, { n: i + 1 }));
+        if (changed) toast.success(format(t.thumbnailRail.toastDeleted, { n: i + 1 }));
       } catch (err) {
-        setPages(before);
         toast.error(
           `${t.thumbnailRail.toastDeleteFailed}: ${String((err as Error).message ?? err)}`,
         );
       }
     },
-    [pages, index, slideId, goTo, t.thumbnailRail],
+    [slideId, changePages, t.thumbnailRail],
   );
 
   const thumbnailActions = useMemo<ThumbnailActions | undefined>(
     () =>
       import.meta.env.DEV
         ? {
+            onAdd: addPage,
             onDuplicate: duplicatePage,
             onDelete: deletePage,
           }
         : undefined,
-    [duplicatePage, deletePage],
+    [addPage, duplicatePage, deletePage],
   );
 
   useEffect(() => {
@@ -439,7 +507,7 @@ export function Slide() {
     return () => window.removeEventListener('keydown', onKey);
   }, [index, goTo, playMode, curtain, slideId, overviewOpen, toggleAgent, present]);
 
-  if (error) {
+  if (error && !slide) {
     return (
       <div className="mx-auto max-w-3xl px-8 py-16 text-muted-foreground">
         {showSlideBrowser && (
@@ -447,13 +515,7 @@ export function Slide() {
             ← {t.common.home}
           </Link>
         )}
-        <span className="mt-6 block eyebrow text-destructive/80">{t.common.loadFailed}</span>
-        <h2 className="mt-2 font-heading text-xl font-semibold tracking-tight text-foreground">
-          {t.common.failedToLoadSlide}
-        </h2>
-        <pre className="mt-4 overflow-auto rounded-[6px] border border-border bg-card p-4 text-[11.5px] leading-relaxed whitespace-pre-wrap shadow-edge">
-          {error}
-        </pre>
+        <SlideErrorScreen info={error} slideId={slideId} className="mt-6" />
       </div>
     );
   }
@@ -587,10 +649,10 @@ export function Slide() {
 
   const title = slide.meta?.title ?? slideId;
 
-  const copyLink = async () => {
+  const copyToClipboard = async (text: string, successMessage: string) => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
-      toast.success(t.slide.toastCopyLinkSuccess);
+      await navigator.clipboard.writeText(text);
+      toast.success(successMessage);
       setLinkCopied(true);
       if (linkCopiedTimerRef.current) clearTimeout(linkCopiedTimerRef.current);
       linkCopiedTimerRef.current = setTimeout(() => setLinkCopied(false), 1200);
@@ -599,6 +661,11 @@ export function Slide() {
       toast.error(t.slide.toastCopyLinkFailed);
     }
   };
+  const slideEmbedUrl = () => embedUrl(window.location.origin, import.meta.env.BASE_URL, slideId);
+  const copyLink = () => copyToClipboard(window.location.href, t.slide.toastCopyLinkSuccess);
+  const copyEmbedLink = () => copyToClipboard(slideEmbedUrl(), t.slide.toastCopyEmbedLinkSuccess);
+  const copyEmbedCode = () =>
+    copyToClipboard(embedCode(slideEmbedUrl(), title), t.slide.toastCopyEmbedCodeSuccess);
 
   const exportHtml = async () => {
     if (!slide || exporting) return;
@@ -702,6 +769,7 @@ export function Slide() {
       <InspectorProvider
         slideId={slideId}
         pageIndex={index}
+        revision={pages}
         panelHidden={designOpen || agentOpen}
         onPanelOpen={() => {
           setDesignOpen(false);
@@ -710,7 +778,7 @@ export function Slide() {
       >
         <SelectionReporter />
         <div className="flex h-dvh flex-col overflow-hidden bg-sidebar text-foreground">
-          <header className="grid min-h-12 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-2 py-2 md:px-3">
+          <header className="grid min-h-12 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-2 py-2 sm:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] md:px-3">
             <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-1.5 md:gap-2">
               {showSlideBrowser && (
                 <button
@@ -723,7 +791,6 @@ export function Slide() {
                   <ChevronLeft className="size-4" />
                 </button>
               )}
-              <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-hairline md:block" />
               {import.meta.env.DEV && (
                 <Tabs
                   value={view}
@@ -745,7 +812,7 @@ export function Slide() {
                   </TabsList>
                 </Tabs>
               )}
-              {import.meta.env.DEV && <AgentConnectedBadge />}
+              {view === 'slides' && !compactToolbar && <InsertToolbar />}
             </div>
 
             <div className="col-span-3 row-start-2 flex min-w-0 justify-center sm:col-span-1 sm:col-start-2 sm:row-start-1">
@@ -756,32 +823,46 @@ export function Slide() {
 
             <div className="col-start-3 row-start-1 flex items-center justify-end gap-1">
               {view === 'slides' && !narrowToolbar && <InspectModeSwitcher />}
-              {import.meta.env.DEV && view === 'slides' && !compactToolbar && (
-                <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-hairline md:block" />
-              )}
               {view === 'slides' && !compactToolbar && (
-                <button
-                  type="button"
-                  aria-label={t.slide.copyLink}
-                  title={t.slide.copyLink}
-                  className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
-                  onClick={copyLink}
-                >
-                  <span className="relative grid size-4 place-items-center">
-                    <Link2
-                      className={cn(
-                        'col-start-1 row-start-1 size-4 transition-opacity duration-200',
-                        linkCopied ? 'opacity-0' : 'opacity-100',
-                      )}
-                    />
-                    <Check
-                      className={cn(
-                        'col-start-1 row-start-1 size-4 transition-opacity duration-200',
-                        linkCopied ? 'opacity-100' : 'opacity-0',
-                      )}
-                    />
-                  </span>
-                </button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    type="button"
+                    aria-label={t.slide.share}
+                    title={t.slide.share}
+                    className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+                  >
+                    <span className="relative grid size-4 place-items-center">
+                      <Share2
+                        className={cn(
+                          'col-start-1 row-start-1 size-4 transition-opacity duration-200',
+                          linkCopied ? 'opacity-0' : 'opacity-100',
+                        )}
+                      />
+                      <Check
+                        className={cn(
+                          'col-start-1 row-start-1 size-4 transition-opacity duration-200',
+                          linkCopied ? 'opacity-100' : 'opacity-0',
+                        )}
+                      />
+                    </span>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-[200px]">
+                    <DropdownMenuGroup>
+                      <DropdownMenuItem onClick={copyLink}>
+                        <Link2 />
+                        {t.slide.copyLink}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={copyEmbedLink}>
+                        <AppWindow />
+                        {t.slide.copyEmbedLink}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={copyEmbedCode}>
+                        <Code />
+                        {t.slide.copyEmbedCode}
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
               {view === 'slides' && allowHtmlDownload && !compactToolbar && (
                 <DropdownMenu>
@@ -839,6 +920,14 @@ export function Slide() {
                         <Link2 />
                         {t.slide.copyLink}
                       </DropdownMenuItem>
+                      <DropdownMenuItem onClick={copyEmbedLink}>
+                        <AppWindow />
+                        {t.slide.copyEmbedLink}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={copyEmbedCode}>
+                        <Code />
+                        {t.slide.copyEmbedCode}
+                      </DropdownMenuItem>
                     </DropdownMenuGroup>
                     {allowHtmlDownload && <DropdownMenuSeparator />}
                     {allowHtmlDownload && exportMenuItems}
@@ -850,9 +939,8 @@ export function Slide() {
                 <DesignToggleButton active={designOpen} onToggle={() => setDesignOpen((v) => !v)} />
               )}
               {view === 'slides' && !narrowToolbar && <InspectPanelButton />}
-              <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-hairline md:block" />
               {view === 'slides' && (
-                <div className="inline-flex items-stretch">
+                <div className="inline-flex items-stretch md:ml-1">
                   <Button
                     size="sm"
                     variant="brand"
@@ -912,65 +1000,87 @@ export function Slide() {
           ) : (
             <DesignProvider slideId={slideId}>
               <div className="relative flex min-h-0 flex-1 flex-col">
-                <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-                  <ResizableRail
-                    pages={pages}
-                    design={slide.design}
-                    current={index}
-                    onSelect={goTo}
-                    onReorder={import.meta.env.DEV ? reorderPage : undefined}
-                    actions={thumbnailActions}
-                    moduleTransition={slide.transition}
-                    onOverview={() => setOverviewOpen(true)}
+                {stageError && (
+                  <SlideErrorBanner
+                    info={stageError}
+                    slideId={slideId}
+                    pageNumber={index + 1}
+                    stale={stageError === error}
                   />
-                  <main
-                    ref={slideViewportRef}
-                    data-inspector-root
-                    data-slide-id={slideId}
-                    data-agent-provider={agentActivity?.provider}
-                    className="relative min-h-0 min-w-0 flex-1 bg-background p-2 md:mx-2 md:mb-2 md:rounded-[10px] md:p-10 md:shadow-edge md:ring-1 md:ring-foreground/[0.06]"
-                  >
-                    <SlideViewportNavigation
-                      targetRef={slideViewportRef}
-                      onPrev={() => goTo(index - 1)}
-                      onNext={() => goTo(index + 1)}
-                      canPrev={index > 0}
-                      canNext={index < pageCount - 1}
-                    />
-                    <SlideCanvas design={slide.design}>
-                      <SlideTransitionLayer
-                        pages={pages}
-                        index={index}
-                        total={pageCount}
-                        moduleTransition={slide.transition}
-                        disabled={prefersReducedMotion}
-                      />
-                    </SlideCanvas>
-                    <InspectOverlay />
-                    <InlineEditLayer />
-                    <SaveBar />
-                    {import.meta.env.DEV && <CommentLayer />}
-                    {agentActivity && <AgentPresence activity={agentActivity} revision={pages} />}
-                  </main>
-                  {/* Mobile-only horizontal rail. Sits below the canvas and
-                    pads its bottom for the iOS home indicator / Safari URL bar. */}
-                  <div
-                    className="shrink-0 border-t border-hairline md:hidden"
-                    style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-                  >
-                    <ThumbnailRail
+                )}
+                <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+                  {!isMobile && (
+                    <ResizableRail
                       pages={pages}
                       design={slide.design}
                       current={index}
                       onSelect={goTo}
-                      orientation="horizontal"
+                      onReorder={import.meta.env.DEV ? reorderPage : undefined}
                       actions={thumbnailActions}
+                      moduleTransition={slide.transition}
+                      onOverview={openOverview}
                     />
-                  </div>
+                  )}
+                  <CanvasContextMenu>
+                    <main
+                      ref={slideViewportRef}
+                      data-inspector-root
+                      data-slide-id={slideId}
+                      data-agent-provider={agentActivity?.provider}
+                      className="relative min-h-0 min-w-0 flex-1 bg-background p-2 md:mx-2 md:mb-2 md:rounded-[10px] md:p-10 md:shadow-edge md:ring-1 md:ring-foreground/[0.06]"
+                    >
+                      <SlideViewportNavigation
+                        targetRef={slideViewportRef}
+                        onPrev={() => goTo(index - 1)}
+                        onNext={() => goTo(index + 1)}
+                        canPrev={index > 0}
+                        canNext={index < pageCount - 1}
+                      />
+                      <SlideCanvas design={slide.design}>
+                        <SlideTransitionLayer
+                          pages={pages}
+                          index={index}
+                          total={pageCount}
+                          moduleTransition={slide.transition}
+                          disabled={prefersReducedMotion}
+                        />
+                      </SlideCanvas>
+                      <InspectOverlay />
+                      <InlineEditLayer />
+                      <SaveBar />
+                      {import.meta.env.DEV && <CommentLayer />}
+                      {agentActivity && <AgentPresence activity={agentActivity} revision={pages} />}
+                    </main>
+                  </CanvasContextMenu>
+                  {/* Mobile-only horizontal rail. Sits below the canvas and
+                    pads its bottom for the iOS home indicator / Safari URL bar. */}
+                  {isMobile && (
+                    <div
+                      className="shrink-0 border-t border-hairline md:hidden"
+                      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+                    >
+                      <ThumbnailRail
+                        pages={pages}
+                        design={slide.design}
+                        current={index}
+                        onSelect={goTo}
+                        orientation="horizontal"
+                        actions={thumbnailActions}
+                      />
+                    </div>
+                  )}
                   <EditorSidebar
                     designOpen={designOpen}
                     onCloseDesign={() => setDesignOpen(false)}
                     agentOpen={agentOpen}
+                    page={{
+                      index,
+                      total: pageCount,
+                      component: pages[index],
+                      transition: pages[index]?.transition ?? slide.transition,
+                      inheritedTransition: !pages[index]?.transition && Boolean(slide.transition),
+                      themed: Boolean(slide.design),
+                    }}
                     agent={
                       import.meta.env.DEV && (
                         <SlideAgentDock
@@ -1020,6 +1130,8 @@ export function Slide() {
                   present('window');
                 },
                 onCopyLink: copyLink,
+                onCopyEmbedLink: copyEmbedLink,
+                onCopyEmbedCode: copyEmbedCode,
                 onOverview: () => setOverviewOpen(true),
                 onToggleDesignPanel: () => setDesignOpen((v) => !v),
                 onToggleAgentPanel: toggleAgent,
@@ -1043,7 +1155,7 @@ const DEFAULT_RAIL_WIDTH = 264;
 const MIN_RAIL_WIDTH = 200;
 const MAX_RAIL_WIDTH = 480;
 
-function ResizableRail(props: {
+const ResizableRail = memo(function ResizableRail(props: {
   pages: SlideModule['default'];
   design?: SlideModule['design'];
   current: number;
@@ -1076,7 +1188,7 @@ function ResizableRail(props: {
       />
     </div>
   );
-}
+});
 
 function EditorMenuItems({
   designOpen,
@@ -1150,47 +1262,6 @@ function SlideAgentDock({
     [slideId, slideTitle, pageNumber, totalPages, comments.length, selected],
   );
   return <AgentPanel context={context} onClose={() => setDockOpen(false)} />;
-}
-
-function AgentConnectedBadge() {
-  const t = useLocale();
-  const connected = useAgentSocketConnected();
-  return (
-    <TooltipProvider delay={200}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <button
-              type="button"
-              aria-label={connected ? t.slide.agentConnected : t.slide.agentDisconnected}
-              className="ml-1 flex shrink-0 cursor-help items-center gap-1.5 rounded-[3px] border border-hairline bg-card px-1.5 py-0.5 text-[10.5px] text-foreground/85 outline-none transition-colors duration-150 hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/30"
-            >
-              <span aria-hidden className="relative flex size-1.5 items-center justify-center">
-                {connected ? (
-                  <>
-                    <span className="absolute inline-flex size-full rounded-full bg-emerald-500 opacity-60 motion-safe:animate-ping" />
-                    <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
-                  </>
-                ) : (
-                  <span className="relative inline-flex size-1.5 rounded-full bg-rose-500" />
-                )}
-              </span>
-              <span className="hidden xl:inline">
-                {connected ? t.slide.agentConnected : t.slide.agentDisconnected}
-              </span>
-            </button>
-          }
-        />
-        <TooltipContent
-          side="bottom"
-          align="start"
-          className="w-max max-w-[min(520px,calc(100vw-2rem))] text-center leading-relaxed"
-        >
-          {connected ? t.slide.agentConnectedTooltip : t.slide.agentDisconnectedTooltip}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  );
 }
 
 function SelectionReporter() {

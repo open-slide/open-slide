@@ -31,10 +31,6 @@ export type Release = {
 
 export type Era = {
   id: string;
-  label: string;
-  title: string;
-  blurb: string;
-  span: string;
   releases: Release[];
 };
 
@@ -48,11 +44,75 @@ const shot = (name: string, height: number, alt: string): Shot => ({
 export const eras: Era[] = [
   {
     id: 'v2',
-    label: 'v2',
-    title: 'open-slide 2',
-    blurb: 'React 19, an editor that edits, and an agent that lives next to your slides.',
-    span: 'Sep – Nov 2026',
     releases: [
+      {
+        line: '2.6',
+        version: '2.6.0',
+        date: '2026-11-28',
+        kind: 'feature',
+        title: 'Browse themes by their colours',
+        summary:
+          'The Themes gallery shows every theme’s palette as swatches, and each theme’s page pairs its demo with a page filmstrip, the slides that use it, and a one-click Copy prompt for your agent. Theme demos are no longer limited to two or three pages.',
+        highlights: [
+          '`init` copies skills from the installed `@open-slide/core`, so new workspaces no longer start with outdated skills.',
+          'The deck header drops its dividers and centres the title across the full width.',
+          'The editor’s grid overview no longer clips thumbnails, and the asset manager’s toolbar padding is even on every side.',
+          'iCloud Passwords no longer offers AutoFill in the agent composer.',
+        ],
+        shot: shot(
+          'themes-gallery',
+          848,
+          'The Themes gallery with each theme’s palette shown as colour swatches beside its name',
+        ),
+        docs: { label: 'Themes docs', href: '/docs/core-feature/themes' },
+      },
+      {
+        line: '2.5',
+        version: '2.5.0',
+        date: '2026-11-27',
+        kind: 'feature',
+        title: 'Embed a deck, update in one click',
+        summary:
+          'Every deck now has an embeddable player at `/s/<slide-id>/embed`, and the link menu copies an embed link for Notion or Slack, or a responsive `<iframe>` for your site. When a new version ships, a sidebar card shows its cover and release notes, and one click installs it and restarts the dev server.',
+        highlights: [
+          '“What’s new” opens after every upgrade with the notes for each version you skipped.',
+          'The deck share menu has a share icon.',
+        ],
+        shot: shot(
+          'whats-new',
+          1334,
+          'The What’s new dialog offering an update, with the release cover, notes, and an Update now button',
+        ),
+        docs: { label: 'Embedding docs', href: '/docs/core-feature/present-mode#embedding' },
+      },
+      {
+        line: '2.4',
+        version: '2.4.0',
+        date: '2026-11-25',
+        kind: 'feature',
+        title: 'Choose how far the agent can go',
+        summary:
+          'The agent composer now holds the model picker, a reasoning slider, and four permission modes, from Supervised through Auto-accept edits and Auto to Full access, with Auto as the default. With nothing selected, the Format panel shows the current page’s background, transition, and step count, and lets you change the background when the page sets one.',
+        highlights: [
+          'Press Delete or Backspace in the visual editor to remove the selected elements. The removal is undoable and written on save.',
+          'Menus, popovers, dialogs, and toasts sit on a translucent, frosted material, with a checkmark beside the current language and theme.',
+          'Installs are about 70 MB smaller now that the `shadcn` CLI is no longer a runtime dependency.',
+          'Agent progress streams over the HMR socket, so many open tabs no longer stall the app, and conversations finish saving before the dev server exits.',
+          'Agent replies and speaker notes render nested lists, list start numbers, and `---` rules.',
+          'Speaker notes still being typed, theme edits after a failed save, and design edits made mid-save are no longer lost.',
+          'The Format panel reads oklch and other non-RGB colours.',
+          'Ready for the upcoming desktop app: decks open in its tabs, its window material shows through the chrome, and the language stays in sync across tabs.',
+        ],
+        docs: { label: 'Agent panel docs', href: '/docs/core-feature/agent' },
+        patches: [
+          {
+            version: '2.4.1',
+            date: '2026-11-26',
+            note: 'A broken slide shows its error, file location, and a “Copy fix prompt” button instead of a blank page, the Enter that confirms an IME candidate no longer sends an agent message in Safari, Codex follow-ups land below your latest message, PPTX exports keep inline links clickable and match the preview’s bullet spacing, and the Windows CLI no longer prints a deprecation warning.',
+          },
+        ],
+        contributors: ['maxmilian', 'jowitte', 'umeGe', 'SusieeTheLinuxUser'],
+      },
       {
         line: '2.3',
         version: '2.3.0',
@@ -165,11 +225,6 @@ export const eras: Era[] = [
   },
   {
     id: 'v1',
-    label: 'v1',
-    title: 'open-slide 1',
-    blurb:
-      'From a canvas and a skill file to themes, transitions, a real presenter, and a command menu.',
-    span: 'May – Aug 2026',
     releases: [
       {
         line: '1.19',
@@ -564,10 +619,6 @@ export const eras: Era[] = [
   },
   {
     id: 'preview',
-    label: '0.x',
-    title: 'Preview',
-    blurb: 'Sixteen releases in two weeks, built in the open.',
-    span: 'Apr 2026',
     releases: [
       {
         line: '0.0',
@@ -586,6 +637,15 @@ export const eras: Era[] = [
 export const latestVersion =
   eras[0].releases[0].patches?.at(-1)?.version ?? eras[0].releases[0].version;
 
-export const contributorCount = new Set(
-  eras.flatMap((era) => era.releases.flatMap((release) => release.contributors ?? [])),
-).size;
+export type Contributor = { handle: string; since: string };
+
+export const contributors: Contributor[] = (() => {
+  const seen = new Map<string, Contributor>();
+  const oldestFirst = eras.flatMap((era) => era.releases).reverse();
+  for (const release of oldestFirst) {
+    for (const handle of release.contributors ?? []) {
+      if (!seen.has(handle)) seen.set(handle, { handle, since: `v${release.line}` });
+    }
+  }
+  return [...seen.values()];
+})();

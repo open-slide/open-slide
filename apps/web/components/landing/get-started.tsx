@@ -1,30 +1,45 @@
 import { ButtonLink } from './button';
 import { CopyCommand } from './copy-command';
-import { Container } from './frame';
+import { Container, SectionFolio, SlideStop } from './frame';
 
 export function GetStarted() {
   return (
     <section id="install">
-      <Container className="pb-24 sm:pb-32">
+      <Container className="pb-20 sm:pb-24">
         <div
           data-reveal
-          className="flex flex-col items-center gap-8 rounded-[24px] border border-[color:var(--color-rule-soft)] bg-[color:var(--color-panel-hi)] px-6 py-20 text-center sm:py-28"
+          className="ember-slide flex flex-col rounded-[22px] px-6 py-6 sm:rounded-[36px] sm:px-10 sm:py-8 lg:aspect-[16/9] lg:px-14 lg:py-11"
         >
-          <div className="flex flex-col items-center gap-4">
-            <h2 className="text-balance text-[32px] font-medium leading-[1.08] tracking-[-0.03em] text-[color:var(--color-text)] sm:text-[44px] lg:text-[52px]">
-              Author a deck in the next minute.
-            </h2>
-            <p className="max-w-[46ch] text-pretty text-[16px] leading-[1.6] text-[color:var(--color-text-soft)] sm:text-[17px]">
-              One command, zero config. Free and open source under the MIT license. Your agent takes
-              it from here.
-            </p>
+          <SectionFolio index={5} label="Get started" />
+
+          <div className="flex flex-1 flex-col items-center justify-center gap-9 py-16 text-center sm:py-20 lg:py-0">
+            <div className="flex flex-col items-center gap-6">
+              <h2 className="display max-w-[14ch] text-balance text-[42px] leading-[1] sm:text-[64px] lg:text-[84px]">
+                Author a deck in the next minute
+                <SlideStop />
+              </h2>
+              <p className="max-w-[44ch] text-pretty text-[16px] leading-[1.55] text-white/90 sm:text-[18px]">
+                One command, zero config. Free and open source under the MIT license. Your agent
+                takes it from here.
+              </p>
+            </div>
+
+            <div className="flex flex-col items-center gap-3 sm:flex-row">
+              <ButtonLink href="/docs" size="lg" variant="paper" arrow>
+                Read the docs
+              </ButtonLink>
+              <CopyCommand
+                command="npx @open-slide/cli init"
+                location="footer-cta"
+                size="lg"
+                tone="ember"
+              />
+            </div>
           </div>
 
-          <div className="flex flex-col items-center gap-3 sm:flex-row">
-            <ButtonLink href="/docs" size="lg">
-              Read the docs
-            </ButtonLink>
-            <CopyCommand command="npx @open-slide/cli init" location="footer-cta" size="lg" />
+          <div aria-hidden className="caption flex items-center justify-between">
+            <span>MIT licensed</span>
+            <span>1920 × 1080</span>
           </div>
         </div>
       </Container>
