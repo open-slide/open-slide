@@ -576,7 +576,6 @@ export default [Only] satisfies Page[];
     const { first } = await openBlocks(page, request, 'visual-reset-position');
     await first.click({ position: { x: 10, y: 10 } });
     const panel = page.locator('aside[data-inspector-ui]');
-    await panel.getByRole('tab', { name: 'Arrange', exact: true }).click();
     const reset = panel.getByRole('button', { name: 'Reset position', exact: true });
     const options = panel.getByRole('button', { name: 'Reset options', exact: true });
     await expect(reset).toBeDisabled();
@@ -602,10 +601,10 @@ export default [Only] satisfies Page[];
     });
     const size = () =>
       first.evaluate((node) => ({ width: node.style.width, height: node.style.height }));
-    await page.keyboard.down('Alt');
+    await page.keyboard.down('Meta');
     await startDrag(page, page.locator('[data-resize-handle="se"]'), 80 * scale, 40 * scale);
     await page.mouse.up();
-    await page.keyboard.up('Alt');
+    await page.keyboard.up('Meta');
     await expect.poll(size).toEqual({ width: '320px', height: '200px' });
 
     await reset.click({ modifiers: ['Alt'] });
