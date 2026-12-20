@@ -413,7 +413,6 @@ export default [Only] satisfies Page[];
     const { third } = await openBlocks(page, request, 'visual-snap-thirds');
     await third.click();
     const panel = page.locator('aside[data-inspector-ui]');
-    await panel.getByRole('tab', { name: 'Arrange', exact: true }).click();
     await panel.getByRole('button', { name: 'Thirds', exact: true }).click();
     const before = await geometry(third);
     // The left edge starts at 1120; two thirds of 1920 is 1280, so 163 lands 3px past it.
