@@ -811,6 +811,27 @@ describe('applyEdit / set-text', () => {
     expect(r.source).toContain('<Card title="Edited" />');
   });
 
+  it('matches a call site whose prop holds a newline the DOM collapsed', () => {
+    const src = [
+      'const Card = ({ title }: { title: string }) => (',
+      '  <h2>{title}</h2>',
+      ');',
+      'export default [() => (',
+      '  <section>',
+      '    <Card title="First" />',
+      "    <Card title={'Line 1\\nLine 2'} />",
+      '  </section>',
+      ')];',
+      '',
+    ].join('\n');
+    const r = applyEdit(src, 2, 2, [
+      { kind: 'set-text', value: 'Edited', prevText: 'Line 1 Line 2' },
+    ]);
+    if (!r.ok) throw new Error(`expected ok, got ${r.error}`);
+    expect(r.source).toContain('<Card title="First" />');
+    expect(r.source).toContain('<Card title="Edited" />');
+  });
+
   it('escapes a prop value that needs an expression container', () => {
     const src = [
       'const Card = ({ label }: { label: string }) => (',

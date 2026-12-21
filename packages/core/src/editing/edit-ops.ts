@@ -1037,7 +1037,7 @@ function buildTextSplice(
   // Trim: JSX collapses surrounding whitespace at render time, so the
   // DOM `prevText` won't have leading/trailing space the source might.
   const norm = prevText.trim();
-  const matches = candidates.filter((c) => c.current === norm);
+  const matches = candidates.filter((c) => textMatchesExpected(c.current, norm));
   if (matches.length === 0) {
     return { error: 'no text candidate matches the current value' };
   }
