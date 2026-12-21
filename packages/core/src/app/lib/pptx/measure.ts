@@ -1059,7 +1059,7 @@ function collectTextAtoms(
   const style: RunStyle = {
     ...runStyle(ctx, cs, inherited),
     link: linkOf(node),
-    lang: langOf(node),
+    lang: langOf(node, ctx.frame),
   };
   const styleKey = JSON.stringify(style);
   const transform = cs.textTransform;
@@ -1100,10 +1100,10 @@ function linkOf(node: Text): string | null {
   return exportableHref(anchor.href, window.location.origin);
 }
 
-// The app's own `<html lang="en">` says nothing about the deck's language.
-function langOf(node: Text): string | null {
+// Only tags inside the measured page count: the host app's `lang` says nothing about the deck.
+export function langOf(node: Text, frame: Element): string | null {
   const el = node.parentElement?.closest('[lang]');
-  if (!el || el === document.documentElement) return null;
+  if (!el || !frame.contains(el)) return null;
   return el.getAttribute('lang')?.trim() || null;
 }
 
