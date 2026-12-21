@@ -236,6 +236,47 @@ describe('buildPptxFiles', () => {
     );
   });
 
+  it('tags runs with their language and defaults to en-US', () => {
+    const french: RunStyle = { ...style, lang: 'fr-FR' };
+    const langDeck: DeckScene = {
+      images: [],
+      slides: [
+        {
+          background: null,
+          notes: null,
+          nodes: [
+            {
+              kind: 'text',
+              name: 'Text: Bonjour',
+              box: { x: 0, y: 0, w: 600, h: 100 },
+              rotationDeg: 0,
+              flipV: false,
+              paragraphs: [
+                {
+                  lineSpacingPx: 48,
+                  align: 'l',
+                  bullet: null,
+                  marginLeftPx: 0,
+                  indentPx: 0,
+                  endSizePx: 40,
+                  lines: [
+                    { runs: [{ text: 'Hello ', style }], sizePx: 40 },
+                    { runs: [{ text: 'bonjour de France', style: french }], sizePx: 40 },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const slide = strFromU8(buildPptxFiles(langDeck)['ppt/slides/slide1.xml']);
+    expect(slide).toMatch(/<a:rPr lang="en-US" [^>]*>(?:(?!<a:t>).)*<a:t>Hello <\/a:t>/);
+    expect(slide).toMatch(/<a:rPr lang="fr-FR" [^>]*>(?:(?!<a:t>).)*<a:t>bonjour de France</);
+    expect(slide).toContain('<a:br><a:rPr lang="en-US"');
+    expect(slide).toContain('<a:endParaRPr lang="fr-FR"');
+  });
+
   it('strips control characters', () => {
     expect(escapeXml('a\u0000b\u0007c\td')).toBe('abc\td');
   });

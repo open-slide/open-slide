@@ -1056,7 +1056,11 @@ function collectTextAtoms(
   if (rects.length === 0) return;
   const whiteSpace = cs.whiteSpace;
   const preserve = whiteSpace.startsWith('pre') && whiteSpace !== 'pre-line';
-  const style: RunStyle = { ...runStyle(ctx, cs, inherited), link: linkOf(node) };
+  const style: RunStyle = {
+    ...runStyle(ctx, cs, inherited),
+    link: linkOf(node),
+    lang: langOf(node),
+  };
   const styleKey = JSON.stringify(style);
   const transform = cs.textTransform;
   const transformed = applyTextTransform(text, transform);
@@ -1094,6 +1098,13 @@ function linkOf(node: Text): string | null {
   const anchor = node.parentElement?.closest('a[href]');
   if (!(anchor instanceof HTMLAnchorElement)) return null;
   return exportableHref(anchor.href, window.location.origin);
+}
+
+// The app's own `<html lang="en">` says nothing about the deck's language.
+function langOf(node: Text): string | null {
+  const el = node.parentElement?.closest('[lang]');
+  if (!el || el === document.documentElement) return null;
+  return el.getAttribute('lang')?.trim() || null;
 }
 
 // Same-origin links (in-app routes, `#hash`) point at the dev server and would be dead in the file.
