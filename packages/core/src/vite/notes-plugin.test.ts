@@ -93,6 +93,30 @@ describe('applyNotesEdit / page notes', () => {
     },
   );
 
+  it.each([
+    'export function A() {}',
+    'export class A {}',
+    'export const A = () => null;',
+    'const A = () => null; export { A };',
+    'const A = () => null; export { A as Intro };',
+    'const A = () => null; export const Intro = A;',
+    'const A = () => null; const Alias = A; export { Alias as Intro };',
+  ])('isolates deck notes for a named export: %s', (binding) => {
+    const source = `${binding}\nexport default [A];\n`;
+    const saved = edit(source, 0, 'private');
+    expect(saved).not.toContain('A.notes');
+    expect(saved).toContain('export const notes: (string | undefined)[] = [\n  "private",\n];');
+    const own = `${source}A.notes = 'shared';\nexport const notes = ['stale'];\n`;
+    for (const text of ['replacement', '']) {
+      expect(applyNotesEdit(own, 0, text)).toMatchObject({ ok: false, status: 422 });
+    }
+  });
+
+  it('does not mistake a re-export from another module for the local page', () => {
+    const source = "const A = () => null;\nexport { A } from './other';\nexport default [A];";
+    expect(edit(source, 0, 'local')).toContain('A.notes = "local";');
+  });
+
   it('refuses to change an existing assignment on an imported object', () => {
     const source = "import A from './a';\nA.notes = 'shared';\nexport default [A];";
     for (const text of ['new', '']) {
@@ -377,6 +401,9 @@ describe('saveNotes', () => {
     "A.notes = 'old';\nexport default [...intro, A];\nexport const notes = ['stale'];",
     "import A from './a';\nexport default [A];\nexport const notes = ['stale'];",
     "import A from './a';\nexport default [A];",
+    'export function A() {}\nexport default [A];',
+    'const A = () => null;\nexport default [A, A];',
+    "class A { static notes = 'old'; }\nexport default [A];",
   ])('refuses masked writes without touching the file: %s', async (source) => {
     const file = await slideFile(source);
     for (const text of ['new', '']) {
@@ -388,6 +415,46 @@ describe('saveNotes', () => {
       });
     }
     expect(await fs.readFile(file, 'utf8')).toBe(source);
+  });
+
+  it.each(['', "export const notes = ['stale'];\n"])(
+    'accepts a lost clear response and a replacement with stale ownership: %s',
+    async (legacy) => {
+      const source = `const A = () => null;\nA.notes = 'old';\nexport default [A];\n${legacy}`;
+      const file = await slideFile(source);
+      const save = (text: string) => saveNotes(file, 0, text, undefined, { hasOwnNotes: true });
+      expect(await save('')).toEqual({ ok: true, changed: true });
+      expect(await save('')).toEqual({ ok: true, changed: false });
+      expect(await save('new')).toEqual({ ok: true, changed: true });
+      const saved = await fs.readFile(file, 'utf8');
+      expect(saved).toContain('"new"');
+      expect(saved).not.toContain('old');
+      expect(saved).not.toContain('stale');
+    },
+  );
+
+  it('accepts a replacement after a lost clear and a write to another page', async () => {
+    const file = await slideFile(
+      "function A() {}\nA.notes = 'old';\nfunction B() {}\nexport default [A, B];\n",
+    );
+    const hints = { hasOwnNotes: true };
+    expect((await saveNotes(file, 0, '', undefined, hints)).ok).toBe(true);
+    expect((await saveNotes(file, 1, 'other')).ok).toBe(true);
+    expect((await saveNotes(file, 0, 'replacement', undefined, hints)).ok).toBe(true);
+    const saved = await fs.readFile(file, 'utf8');
+    expect(saved).toContain('A.notes = "replacement";');
+    expect(saved).toContain('B.notes = "other";');
+  });
+
+  it('does not reuse a committed clear after a page is replaced outside the drawer', async () => {
+    const file = await slideFile("function A() {}\nA.notes = 'old';\nexport default [A];");
+    const hints = { hasOwnNotes: true };
+    expect((await saveNotes(file, 0, '', undefined, hints)).ok).toBe(true);
+    const imported = "import A from './other';\nexport default [A];";
+    await fs.writeFile(file, imported, 'utf8');
+    const result = await saveNotes(file, 0, 'replacement', undefined, hints);
+    expect(result).toMatchObject({ ok: false, status: 422 });
+    expect(await fs.readFile(file, 'utf8')).toBe(imported);
   });
 
   it('keeps every edit when saves to one file run in parallel', async () => {

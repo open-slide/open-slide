@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import * as t from '@babel/types';
@@ -165,11 +166,39 @@ function clearOwnNotes(source: string, index: number): ApplyNotesEditResult {
   }
 }
 
-function localPageEnd(ast: t.File, name: string): number | null {
+function namedExports(ast: t.File): Set<string> {
+  const exported = new Set<string>();
+  const aliases = new Map<string, string>();
   for (const statement of ast.program.body) {
+    if (t.isExportNamedDeclaration(statement)) {
+      if (statement.source || statement.exportKind === 'type') continue;
+      for (const specifier of statement.specifiers) {
+        if (t.isExportSpecifier(specifier) && specifier.exportKind !== 'type') {
+          exported.add(specifier.local.name);
+        }
+      }
+    }
     const declaration = t.isExportNamedDeclaration(statement) ? statement.declaration : statement;
+    if (!t.isVariableDeclaration(declaration)) continue;
+    for (const binding of declaration.declarations) {
+      const init = unwrapExpression(binding.init);
+      if (!t.isIdentifier(binding.id) || !t.isIdentifier(init)) continue;
+      aliases.set(binding.id.name, init.name);
+      if (t.isExportNamedDeclaration(statement)) exported.add(binding.id.name);
+    }
+  }
+  for (const name of exported) {
+    const target = aliases.get(name);
+    if (target) exported.add(target);
+  }
+  return exported;
+}
+
+function localPageEnd(ast: t.File, name: string): number | null {
+  if (namedExports(ast).has(name)) return null;
+  for (const declaration of ast.program.body) {
     if (t.isFunctionDeclaration(declaration) || t.isClassDeclaration(declaration)) {
-      if (declaration.id?.name === name) return statement.end ?? null;
+      if (declaration.id?.name === name) return declaration.end ?? null;
     }
     if (!t.isVariableDeclaration(declaration)) continue;
     for (const binding of declaration.declarations) {
@@ -180,7 +209,7 @@ function localPageEnd(ast: t.File, name: string): number | null {
         t.isFunctionExpression(init) ||
         t.isClassExpression(init)
       ) {
-        return statement.end ?? null;
+        return declaration.end ?? null;
       }
     }
   }
@@ -303,6 +332,10 @@ export type SaveNotesResult =
   | { ok: true; changed: boolean }
   | { ok: false; status: number; error: string; layout?: string };
 
+// A lost response leaves the drawer reporting the old owner. Only trust a clear
+// while the file still matches the last revision written by the notes service.
+const committedClears = new Map<string, { revision: string; indices: Set<number> }>();
+
 export function readPageLayout(file: string): Promise<string | null> {
   return withFileLock(file, async () => {
     const source = await readSlideSource(file);
@@ -331,12 +364,28 @@ export function saveNotes(
         };
       }
     }
-    const result = applyNotesEdit(source, index, text, hints);
+    let cleared = committedClears.get(file);
+    if (cleared && cleared.revision !== hash('sha256', source)) {
+      committedClears.delete(file);
+      cleared = undefined;
+    }
+    const result = applyNotesEdit(source, index, text, {
+      ...hints,
+      hasOwnNotes: hints.hasOwnNotes && !cleared?.indices.has(index),
+    });
     if (!result.ok) return result;
     const changed = result.source !== source;
     if (changed) {
       recordWrite(file);
       await fs.writeFile(file, result.source, 'utf8');
+      if (text === '' && hints.hasOwnNotes) {
+        cleared ??= { revision: '', indices: new Set<number>() };
+        cleared.indices.add(index);
+      }
+      if (cleared) {
+        cleared.revision = hash('sha256', result.source);
+        committedClears.set(file, cleared);
+      }
     }
     return { ok: true, changed };
   });

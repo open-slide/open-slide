@@ -45,10 +45,11 @@ const Chart: Page = () => <section>…</section>;
 Chart.notes = 'Pause here for questions. The chart is a hand-off.';
 ```
 
-For a component defined in the deck and listed once, the notes drawer under
-the canvas edits the same property. If an imported or repeated component
-already has notes, the drawer won't overwrite or clear them. Define a separate
-local page component for each occurrence that needs its own notes.
+For a private component defined in the deck and listed once, the notes drawer
+under the canvas edits the same property. If a component is imported, exposed
+as a named export, or listed more than once, the drawer won't overwrite or
+clear its own notes. Use a private wrapper for each occurrence that needs
+independent notes.
 
 <Callout type="warn" title="Deprecated: export const notes">
   Decks written before per-page notes export an array, index-aligned with the
@@ -60,7 +61,7 @@ local page component for each occurrence that needs its own notes.
 
   For pages without their own notes, the drawer saves to the deck's array if
   it already exists, the page list contains a spread, or the page is imported,
-  inline, or repeated. If the drawer can't locate an existing page note in
+  exported by name, inline, or repeated. If the drawer can't locate an existing page note in
   the deck source, it reports an error instead of saving a hidden array entry.
 </Callout>
 

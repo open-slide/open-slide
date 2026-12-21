@@ -29,6 +29,26 @@ describe('notes before the edited slide module reloads', () => {
     expect(drawerNotes(duplicated, 1).shared).toBe(false);
   });
 
+  it('drops sharing after deletion without changing the rollback deck or temporary copies', () => {
+    const A = () => null;
+    const B = () => null;
+    A.notes = 'one';
+    const before = editorDeck('deck', { default: [A, A, B] });
+    const copied = applyPageOrder(before, [0, 1, 2, 2]);
+    const removed = applyPageOrder(copied, [1, 2, 3]);
+    expect(drawerNotes(removed, 0)).toEqual({ initial: 'one', notesOwner: A, shared: false });
+    expect(drawerNotes(removed, 1).shared).toBe(false);
+    expect(drawerNotes(copied, 1).shared).toBe(true);
+    expect(drawerNotes(before, 0).shared).toBe(true);
+  });
+
+  it('keeps sharing while two original occurrences remain', () => {
+    const A = () => null;
+    const before = editorDeck('deck', { default: [A, A, A] });
+    const removed = applyPageOrder(before, [2, 0]);
+    expect(drawerNotes(removed, 0).shared).toBe(true);
+  });
+
   it('detects shared components even when different expressions produce them', () => {
     const Shared = () => null;
     Shared.notes = 'shared';
