@@ -1,6 +1,6 @@
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import http from 'node:http';
-import type { AddressInfo } from 'node:net';
+import net, { type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Connect, ViteDevServer } from 'vite';
@@ -84,6 +84,40 @@ function chunkedUpload(
   });
 }
 
+function rawChunkedUpload(port: number, bytes: number): Promise<string> {
+  return new Promise((resolve) => {
+    let response = '';
+    let sent = 0;
+    const socket = net.connect(port, '127.0.0.1', () => {
+      socket.write(
+        'POST /__assets/@global/big.bin HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\n\r\n',
+      );
+      pump();
+    });
+    const chunk = Buffer.concat([
+      Buffer.from('10000\r\n'),
+      Buffer.alloc(64 * 1024),
+      Buffer.from('\r\n'),
+    ]);
+    const pump = () => {
+      while (sent < bytes && !socket.destroyed) {
+        sent += 64 * 1024;
+        if (!socket.write(chunk)) {
+          socket.once('drain', pump);
+          return;
+        }
+      }
+      if (!socket.destroyed) socket.end('0\r\n\r\n');
+    };
+    socket.setEncoding('latin1');
+    socket.on('data', (c: string) => {
+      response += c;
+    });
+    socket.on('error', () => {});
+    socket.on('close', () => resolve(response));
+  });
+}
+
 describe('asset upload size limit', () => {
   it('answers 413 to an oversized upload without a content-length', async () => {
     const port = await listen();
@@ -94,4 +128,18 @@ describe('asset upload size limit', () => {
     expect(JSON.parse(result.body)).toEqual({ error: 'file too large' });
     await expect(readdir(ctx.globalAssetsRoot)).resolves.toEqual([]);
   }, 10_000);
+
+  it('stops reading an oversized upload that keeps sending after the 413', async () => {
+    const port = await listen();
+    let serverSocket: net.Socket | undefined;
+    server?.on('connection', (socket) => {
+      serverSocket = socket;
+    });
+
+    const response = await rawChunkedUpload(port, ASSET_MAX_BYTES * 6);
+
+    expect(response).toMatch(/^HTTP\/1\.1 413 /);
+    expect(response).toContain('{"error":"file too large"}');
+    expect(serverSocket?.bytesRead).toBeLessThan(ASSET_MAX_BYTES * 3);
+  }, 20_000);
 });
