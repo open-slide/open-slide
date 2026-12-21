@@ -9,7 +9,7 @@ export type NoteSaveStatus =
 
 const DEBOUNCE_MS = 600;
 
-type Target = { slideId: string; index: number };
+type Target = { slideId: string; index: number; hasOwnNotes?: boolean };
 type Detached = Target & { text: string; seq: number };
 type Editor = { target: { current: Target }; drop: () => void };
 type WriteResult = { kind: 'saved' } | { kind: 'skipped' } | { kind: 'error'; message: string };
@@ -116,7 +116,13 @@ async function sendNotes(target: Target, text: string): Promise<WriteResult> {
     const res = await fetch('/__notes', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ slideId: slot.slideId, index: slot.index, text, layout }),
+      body: JSON.stringify({
+        slideId: slot.slideId,
+        index: slot.index,
+        hasOwnNotes: slot.hasOwnNotes,
+        text,
+        layout,
+      }),
       signal: ctl.signal,
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string; layout?: unknown };
@@ -147,6 +153,7 @@ export function detachNotes(target: Target, text: string): void {
   let entry = findDetached(target);
   if (entry) {
     entry.text = text;
+    entry.hasOwnNotes = target.hasOwnNotes;
     entry.seq = ++seq;
   } else {
     entry = { ...target, text, seq: ++seq };
@@ -274,7 +281,7 @@ export async function changeNotesPages(
   }
 }
 
-export function useNotes(slideId: string, index: number, initial: string | undefined) {
+export function useNotes({ slideId, index, hasOwnNotes }: Target, initial: string | undefined) {
   const initialText = cachedNotes(slideId, index) ?? initial ?? '';
   const [value, setValueState] = useState(initialText);
   const [status, setStatus] = useState<NoteSaveStatus>({ kind: 'idle' });
@@ -283,7 +290,7 @@ export function useNotes(slideId: string, index: number, initial: string | undef
   const lastSavedRef = useRef(initialText);
   const dirtyRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const targetRef = useRef<Target>({ slideId, index });
+  const targetRef = useRef<Target>({ slideId, index, hasOwnNotes });
   const valueRef = useRef(value);
   valueRef.current = value;
 
@@ -333,18 +340,19 @@ export function useNotes(slideId: string, index: number, initial: string | undef
     const targetChanged = !sameTarget(targetRef.current, { slideId, index });
     if (targetChanged) {
       detachDirty();
-      targetRef.current = { slideId, index };
-    } else if (initialText === lastSavedRef.current) {
+      targetRef.current = { slideId, index, hasOwnNotes };
+    } else {
+      targetRef.current.hasOwnNotes = hasOwnNotes;
       // A save updates the cache `initialText` reads; adopting that echo would
       // drop text typed while the save was in flight.
-      return;
+      if (initialText === lastSavedRef.current) return;
     }
     cancelTimer();
     setValueState(initialText);
     lastSavedRef.current = initialText;
     dirtyRef.current = false;
     setStatus({ kind: 'idle' });
-  }, [slideId, index, initialText, dropped, detachDirty, cancelTimer]);
+  }, [slideId, index, hasOwnNotes, initialText, dropped, detachDirty, cancelTimer]);
 
   useEffect(() => {
     const editor: Editor = {

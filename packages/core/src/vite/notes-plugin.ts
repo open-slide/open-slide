@@ -6,7 +6,7 @@ import { parseSource } from '../editing/babel-walk.ts';
 import { applySplices, type Splice, spliceRange } from '../editing/edit-ops.ts';
 import { staticAssignments } from '../editing/page-ops.ts';
 import { pageLayoutOfSource, resolveSlideEntry } from '../editing/slide-ops.ts';
-import { defaultExportArray } from '../editing/structure-ops.ts';
+import { defaultExportArray, unwrapExpression } from '../editing/structure-ops.ts';
 import { validateMutationRequest } from '../http/request-guard.ts';
 import { withFileLock } from './file-lock.ts';
 import { hasRecentWrite, recordWrite } from './recent-writes.ts';
@@ -17,6 +17,7 @@ type NotesBody = {
   index?: number;
   text?: string;
   layout?: string;
+  hasOwnNotes?: boolean;
 };
 
 export type ApplyNotesEditResult =
@@ -93,20 +94,28 @@ type PageRef = {
   statics: t.ExpressionStatement[];
 };
 
+function expandPageSpreads(array: t.ArrayExpression): t.ArrayExpression['elements'] {
+  return array.elements.flatMap((element) => {
+    if (!t.isSpreadElement(element)) return [element];
+    const argument = unwrapExpression(element.argument);
+    return t.isArrayExpression(argument) ? expandPageSpreads(argument) : [element];
+  });
+}
+
 function findPageRef(ast: t.File, index: number): PageRef | null {
-  const elements = defaultExportArray(ast)?.elements;
-  if (!elements) return null;
-  // A spread puts an unknown number of pages ahead of the entries after it,
-  // so only the entries before it sit at their page index. What it spreads is
-  // unknown too, so any page might be in there a second time.
-  const firstSpread = elements.findIndex((el) => t.isSpreadElement(el));
-  if (firstSpread !== -1 && index >= firstSpread) return null;
-  const entry = elements[index];
+  const array = defaultExportArray(ast);
+  if (!array) return null;
+  const hasSpread = array.elements.some((el) => t.isSpreadElement(el));
+  const elements = hasSpread ? expandPageSpreads(array) : array.elements;
+  if (elements.some((el, i) => i <= index && t.isSpreadElement(el))) return null;
+  const entry = unwrapExpression(elements[index]);
   if (!t.isIdentifier(entry)) return null;
   const { name } = entry;
   return {
     name,
-    shared: firstSpread !== -1 || elements.filter((el) => t.isIdentifier(el, { name })).length > 1,
+    shared:
+      hasSpread ||
+      elements.some((el, i) => i !== index && t.isIdentifier(unwrapExpression(el), { name })),
     statics: staticAssignments(ast, name),
   };
 }
@@ -197,7 +206,12 @@ function clearNotesArraySlot(source: string, index: number): ApplyNotesEditResul
  * the page already carries its own. The array is also the fallback for a page
  * that is not a single named entry in the default export.
  */
-export function applyNotesEdit(source: string, index: number, text: string): ApplyNotesEditResult {
+export function applyNotesEdit(
+  source: string,
+  index: number,
+  text: string,
+  hasOwnNotes = false,
+): ApplyNotesEditResult {
   if (!Number.isInteger(index) || index < 0) {
     return { ok: false, status: 400, error: 'invalid index' };
   }
@@ -212,10 +226,17 @@ export function applyNotesEdit(source: string, index: number, text: string): App
     return { ok: false, status: 422, error: found.error };
   }
 
-  const literal = renderNoteLiteral(text);
   const page = findPageRef(ast, index);
-  const own = page && findOwnNotes(page);
+  if (!page && hasOwnNotes) {
+    return {
+      ok: false,
+      status: 422,
+      error: 'Cannot locate page notes. Edit them in the slide source.',
+    };
+  }
 
+  const literal = renderNoteLiteral(text);
+  const own = page && findOwnNotes(page);
   if (own) {
     const edited =
       text === ''
@@ -295,6 +316,7 @@ export function saveNotes(
   index: number,
   text: string,
   layout?: string,
+  hasOwnNotes = false,
 ): Promise<SaveNotesResult> {
   return withFileLock(file, async () => {
     const source = await readSlideSource(file);
@@ -310,7 +332,7 @@ export function saveNotes(
         };
       }
     }
-    const result = applyNotesEdit(source, index, text);
+    const result = applyNotesEdit(source, index, text, hasOwnNotes);
     if (!result.ok) return result;
     const changed = result.source !== source;
     if (changed) {
@@ -369,7 +391,13 @@ export function notesPlugin(opts: NotesPluginOptions): Plugin {
             return json(res, 400, { error: 'invalid layout' });
           }
 
-          const result = await saveNotes(file, body.index, body.text, body.layout);
+          const result = await saveNotes(
+            file,
+            body.index,
+            body.text,
+            body.layout,
+            body.hasOwnNotes === true,
+          );
           if (!result.ok) {
             return json(res, result.status, { error: result.error, layout: result.layout });
           }

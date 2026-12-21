@@ -103,6 +103,42 @@ describe('applyNotesEdit / page notes', () => {
     );
   });
 
+  it.each([
+    ['[...[], A]', 0],
+    ['[...[B, C], A]', 2],
+    ['[B, ...([C, ...[A]] as const), ...tail]', 2],
+  ] as const)('edits and clears existing page notes in %s', (pages, index) => {
+    const source = `const A = () => null;\nA.notes = 'old';\nexport default ${pages};\n`;
+    expect(edit(source, index, 'new')).toBe(source.replace("'old'", '"new"'));
+    expect(edit(source, index, '')).toBe(source.replace("A.notes = 'old';\n", ''));
+  });
+
+  it('clears stale array notes at the expanded index without touching adjacent pages', () => {
+    const source = [
+      "A.notes = 'own';",
+      'export default [...[B, C], A];',
+      'export const notes = ["first", "second", "stale"];',
+    ].join('\n');
+    expect(edit(source, 2, '')).toBe(
+      'export default [...[B, C], A];\nexport const notes = [\n  "first",\n  "second",\n];',
+    );
+  });
+
+  it('keeps new notes local to one occurrence of a spread page', () => {
+    const source = 'export default [...[A], A];\n';
+    const next = edit(source, 1, 'second');
+    expect(next).not.toContain('A.notes');
+    expect(next).toContain('  undefined,\n  "second",');
+  });
+
+  it('keeps the array fallback for pages without notes after a nested dynamic spread', () => {
+    const source = "A.notes = 'own';\nexport default [...[A, ...intro], B];\n";
+    const next = edit(source, 2, 'body');
+    expect(next).toContain("A.notes = 'own';");
+    expect(next).not.toContain('B.notes');
+    expect(next).toContain('  undefined,\n  undefined,\n  "body",');
+  });
+
   it('still edits the notes of a page listed before a spread', () => {
     const source = "const A = () => null;\nA.notes = 'old';\n\nexport default [A, ...tail];\n";
     expect(edit(source, 0, 'new')).toContain('A.notes = "new";');
@@ -299,6 +335,21 @@ describe('saveNotes', () => {
     await fs.writeFile(file, source, 'utf8');
     return file;
   }
+
+  it('refuses masked writes when a dynamic spread hides the page with notes', async () => {
+    const source =
+      "A.notes = 'old';\nexport default [...intro, A];\nexport const notes = ['stale'];";
+    const file = await slideFile(source);
+    for (const text of ['new', '']) {
+      const result = await saveNotes(file, 0, text, undefined, true);
+      expect(result).toMatchObject({
+        ok: false,
+        status: 422,
+        error: expect.stringContaining('notes'),
+      });
+    }
+    expect(await fs.readFile(file, 'utf8')).toBe(source);
+  });
 
   it('keeps every edit when saves to one file run in parallel', async () => {
     const file = await slideFile('export default [A, B, C];\n');

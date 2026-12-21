@@ -13,15 +13,16 @@ type Props = {
   index: number;
   total: number;
   initial: string | undefined;
+  hasOwnNotes: boolean;
 };
 
-export function NotesDrawer({ slideId, index, total, initial }: Props) {
+export function NotesDrawer({ slideId, index, total, initial, hasOwnNotes }: Props) {
   const t = useLocale();
   const [open, setOpen] = useState(() => {
     if (typeof window === 'undefined') return false;
     return window.localStorage.getItem(STORAGE_KEY) === '1';
   });
-  const { value, setValue, status, flush } = useNotes(slideId, index, initial);
+  const { value, setValue, status, flush } = useNotes({ slideId, index, hasOwnNotes }, initial);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const { mounted, animVisible } = usePanelMount(open);
 

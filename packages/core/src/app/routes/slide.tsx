@@ -1099,6 +1099,7 @@ export function Slide() {
                     index={index}
                     total={pageCount}
                     initial={pageNotes(slide, index)}
+                    hasOwnNotes={typeof slide.default?.[index]?.notes === 'string'}
                   />
                 )}
                 <OverviewGrid

@@ -79,6 +79,17 @@ async function retry() {
 }
 
 describe('notes across page changes', () => {
+  it('retains page note precedence when retrying a detached edit', async () => {
+    detachNotes({ slideId, index: 1, hasOwnNotes: true }, 'second');
+    await tick();
+    noteCalls()[0].reply(false);
+    await tick();
+    await change([1, 0]);
+    expect(await retry()).toEqual([
+      { slideId, index: 0, hasOwnNotes: true, text: 'second', layout: 'L1' },
+    ]);
+  });
+
   it('retries a failed write on the page it was left on after a reorder', async () => {
     await failDetached(1, 'second');
     await change([1, 0]);
