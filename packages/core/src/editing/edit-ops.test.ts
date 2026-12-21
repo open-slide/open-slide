@@ -832,6 +832,27 @@ describe('applyEdit / set-text', () => {
     expect(r.source).toContain('<Card title="Edited" />');
   });
 
+  it('keeps word boundaries when matching prop call sites', () => {
+    const src = [
+      'const Card = ({ title }: { title: string }) => (',
+      '  <h2>{title}</h2>',
+      ');',
+      'export default [() => (',
+      '  <section>',
+      '    <Card title="Hello world" />',
+      '    <Card title="Helloworld" />',
+      '  </section>',
+      ')];',
+      '',
+    ].join('\n');
+    const r = applyEdit(src, 2, 2, [
+      { kind: 'set-text', value: 'Edited', prevText: 'Hello world' },
+    ]);
+    if (!r.ok) throw new Error(`expected ok, got ${r.error}`);
+    expect(r.source).toContain('<Card title="Edited" />');
+    expect(r.source).toContain('<Card title="Helloworld" />');
+  });
+
   it('escapes a prop value that needs an expression container', () => {
     const src = [
       'const Card = ({ label }: { label: string }) => (',
