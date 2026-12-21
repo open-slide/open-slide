@@ -75,6 +75,7 @@ import {
   useSessionHandoff,
 } from '@/lib/agent/use-agent';
 import { openHomeInHost } from '@/lib/desktop';
+import { applyPageOrder, drawerNotes, editorDeck, NEW_PAGE } from '@/lib/editor-deck';
 import { useFolders } from '@/lib/folders';
 import {
   hasModifier,
@@ -116,7 +117,7 @@ import {
   type PptxExportProgress,
 } from '../lib/export-pptx';
 import { changeNotesPages } from '../lib/inspector/use-notes';
-import { pageNotes, type SlideModule } from '../lib/sdk';
+import type { SlideModule } from '../lib/sdk';
 import { embedCode, embedUrl } from '../lib/share-links';
 import { getPageError, usePageErrorsVersion } from '../lib/slide-errors';
 import { usePrefersReducedMotion } from '../lib/use-prefers-reduced-motion';
@@ -125,10 +126,6 @@ import { useSlideModule } from '../lib/use-slide-module';
 const { showSlideUi, showSlideBrowser, allowHtmlDownload } = config.build;
 
 const noop = () => {};
-
-// A page being added has no component until the rewritten module reloads.
-const NEW_PAGE = -1;
-const PendingPage: SlideModule['default'][number] = () => null;
 
 type PagePlan = {
   order: number[];
@@ -249,14 +246,13 @@ export function Slide() {
 
   const routedRef = useRef(slideId);
   routedRef.current = slideId;
-  const modulePages = useMemo(() => slide?.default ?? [], [slide]);
   // Tagged with its deck: right after a route change the old deck's module is
   // still loaded under the new slideId.
-  const [deck, setDeck] = useState({ slideId, pages: modulePages });
+  const [deck, setDeck] = useState(() => editorDeck(slideId, slide));
   useEffect(() => {
-    setDeck({ slideId: routedRef.current, pages: modulePages });
-  }, [modulePages]);
-  const pages = deck.pages;
+    setDeck(editorDeck(routedRef.current, slide));
+  }, [slide]);
+  const pages = deck.default;
   const pageCount = pages.length;
   const rawIndex = Number(searchParams.get('p') ?? '1') - 1;
   const index = Number.isFinite(rawIndex) ? Math.max(0, Math.min(pageCount - 1, rawIndex)) : 0;
@@ -323,18 +319,18 @@ export function Slide() {
   const changePages = useCallback(
     (plan: (order: number[]) => PagePlan | null) =>
       changeNotesPages(slideId, () => {
-        const { slideId: owner, pages: before } = deckRef.current;
-        if (routedRef.current !== slideId || owner !== slideId) return null;
+        const before = deckRef.current;
+        if (routedRef.current !== slideId || before.slideId !== slideId) return null;
         const at = indexRef.current;
-        const next = plan(before.map((_, i) => i));
+        const next = plan(before.default.map((_, i) => i));
         if (!next) return null;
-        const moved = next.order.map((i) => before[i] ?? PendingPage);
+        const moved = applyPageOrder(before, next.order);
         const position = next.order.indexOf(at);
         const nextIndex = position < 0 ? Math.min(at, next.order.length - 1) : position;
         return {
           order: next.order,
           apply: async () => {
-            setDeck({ slideId, pages: moved });
+            setDeck(moved);
             if (nextIndex !== at) showPage(nextIndex);
             const res = await fetch(next.request, next.init);
             const body = (await res.json().catch(() => ({ error: res.statusText }))) as {
@@ -345,7 +341,7 @@ export function Slide() {
             return body.layout;
           },
           revert: () => {
-            setDeck((current) => (current.pages === moved ? { slideId, pages: before } : current));
+            setDeck((current) => (current === moved ? before : current));
             if (nextIndex !== at && routedRef.current === slideId) showPage(at);
           },
         };
@@ -1098,8 +1094,7 @@ export function Slide() {
                     slideId={slideId}
                     index={index}
                     total={pageCount}
-                    initial={pageNotes(slide, index)}
-                    hasOwnNotes={typeof slide.default?.[index]?.notes === 'string'}
+                    {...drawerNotes(deck, index)}
                   />
                 )}
                 <OverviewGrid
