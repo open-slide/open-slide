@@ -74,6 +74,7 @@ Pause for questions before moving on.`;
 ```
 
 - Assign `notes` right under the page component it belongs to. The script travels with the page, so adding, removing, or reordering pages never shifts it.
+- Never assign deck-specific notes to an imported component. Wrap it in a local page component and assign the notes to the wrapper so other decks keep their own notes.
 - Notes are **plain text** — line breaks are preserved, markdown is not rendered. Use a template literal for multi-line notes, a normal string for one-liners.
 - A page with no notes simply has no assignment.
 - Write notes as something to *say*, not a summary of what's on screen: openers, transitions, numbers to cite, timing cues.

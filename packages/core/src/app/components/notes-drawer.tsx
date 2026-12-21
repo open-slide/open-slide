@@ -2,6 +2,7 @@ import { ChevronDown, ChevronUp, NotebookPen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { PANEL_TRANSITION_MS, usePanelMount } from '@/components/panel/panel-shell';
 import { useNotes } from '@/lib/inspector/use-notes';
+import type { Page } from '@/lib/sdk';
 import { format, useLocale } from '@/lib/use-locale';
 import { cn } from '@/lib/utils';
 
@@ -13,16 +14,20 @@ type Props = {
   index: number;
   total: number;
   initial: string | undefined;
-  hasOwnNotes: boolean;
+  notesOwner?: Page;
+  shared: boolean;
 };
 
-export function NotesDrawer({ slideId, index, total, initial, hasOwnNotes }: Props) {
+export function NotesDrawer({ slideId, index, total, initial, notesOwner, shared }: Props) {
   const t = useLocale();
   const [open, setOpen] = useState(() => {
     if (typeof window === 'undefined') return false;
     return window.localStorage.getItem(STORAGE_KEY) === '1';
   });
-  const { value, setValue, status, flush } = useNotes({ slideId, index, hasOwnNotes }, initial);
+  const { value, setValue, status, flush } = useNotes(
+    { slideId, index, notesOwner, shared },
+    initial,
+  );
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const { mounted, animVisible } = usePanelMount(open);
 

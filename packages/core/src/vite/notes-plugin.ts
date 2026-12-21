@@ -12,12 +12,13 @@ import { withFileLock } from './file-lock.ts';
 import { hasRecentWrite, recordWrite } from './recent-writes.ts';
 import { json, readBody, readSlideSource } from './routes/context.ts';
 
-type NotesBody = {
+type PageHints = { hasOwnNotes?: boolean; shared?: boolean };
+
+type NotesBody = PageHints & {
   slideId?: string;
   index?: number;
   text?: string;
   layout?: string;
-  hasOwnNotes?: boolean;
 };
 
 export type ApplyNotesEditResult =
@@ -89,8 +90,8 @@ function findInsertionOffset(ast: t.File, source: string): number {
 
 type PageRef = {
   name: string;
-  // May be listed more than once in the default export, so its notes would be shared.
-  shared: boolean;
+  hasSpread: boolean;
+  repeated: boolean;
   statics: t.ExpressionStatement[];
 };
 
@@ -113,9 +114,10 @@ function findPageRef(ast: t.File, index: number): PageRef | null {
   const { name } = entry;
   return {
     name,
-    shared:
-      hasSpread ||
-      elements.some((el, i) => i !== index && t.isIdentifier(unwrapExpression(el), { name })),
+    hasSpread,
+    repeated: elements.some(
+      (el, i) => i !== index && t.isIdentifier(unwrapExpression(el), { name }),
+    ),
     statics: staticAssignments(ast, name),
   };
 }
@@ -163,30 +165,32 @@ function clearOwnNotes(source: string, index: number): ApplyNotesEditResult {
   }
 }
 
-function declarationEnd(ast: t.File, name: string): number | null {
+function localPageEnd(ast: t.File, name: string): number | null {
   for (const statement of ast.program.body) {
     const declaration = t.isExportNamedDeclaration(statement) ? statement.declaration : statement;
-    const declares =
-      (t.isFunctionDeclaration(declaration) && declaration.id?.name === name) ||
-      (t.isVariableDeclaration(declaration) &&
-        declaration.declarations.some((d) => t.isIdentifier(d.id, { name })));
-    if (declares) return statement.end ?? null;
+    if (t.isFunctionDeclaration(declaration) || t.isClassDeclaration(declaration)) {
+      if (declaration.id?.name === name) return statement.end ?? null;
+    }
+    if (!t.isVariableDeclaration(declaration)) continue;
+    for (const binding of declaration.declarations) {
+      if (!t.isIdentifier(binding.id, { name })) continue;
+      const init = unwrapExpression(binding.init);
+      if (
+        t.isArrowFunctionExpression(init) ||
+        t.isFunctionExpression(init) ||
+        t.isClassExpression(init)
+      ) {
+        return statement.end ?? null;
+      }
+    }
   }
   return null;
 }
 
-// New notes sit with the page's other static assignments, or right under its
-// declaration. An imported page has neither, so they go above the default export.
-function insertOwnNotesSplice(ast: t.File, page: PageRef, literal: string): Splice {
+function insertOwnNotesSplice(end: number, page: PageRef, literal: string): Splice {
   const assignment = `${page.name}.notes = ${literal};`;
-  const at = Math.max(
-    declarationEnd(ast, page.name) ?? -1,
-    ...page.statics.map((statement) => statement.end ?? -1),
-  );
-  if (at >= 0) return { from: at, to: at, text: `\n${assignment}` };
-  const exported = ast.program.body.find((statement) => t.isExportDefaultDeclaration(statement));
-  const before = exported?.start ?? 0;
-  return { from: before, to: before, text: `${assignment}\n\n` };
+  const at = Math.max(end, ...page.statics.map((statement) => statement.end ?? end));
+  return { from: at, to: at, text: `\n${assignment}` };
 }
 
 function clearNotesArraySlot(source: string, index: number): ApplyNotesEditResult {
@@ -198,19 +202,11 @@ function clearNotesArraySlot(source: string, index: number): ApplyNotesEditResul
   return editNotesArray(source, found, index, '');
 }
 
-/**
- * Write the speaker notes of the page at `index`.
- *
- * Notes live on the page component (`Cover.notes = '…'`). A deck that still
- * has the deprecated `export const notes` array keeps its notes there, unless
- * the page already carries its own. The array is also the fallback for a page
- * that is not a single named entry in the default export.
- */
 export function applyNotesEdit(
   source: string,
   index: number,
   text: string,
-  hasOwnNotes = false,
+  hints: PageHints = {},
 ): ApplyNotesEditResult {
   if (!Number.isInteger(index) || index < 0) {
     return { ok: false, status: 400, error: 'invalid index' };
@@ -227,16 +223,17 @@ export function applyNotesEdit(
   }
 
   const page = findPageRef(ast, index);
-  if (!page && hasOwnNotes) {
+  const own = page && findOwnNotes(page);
+  const localEnd = page && !page.repeated && !hints.shared ? localPageEnd(ast, page.name) : null;
+  if ((own && localEnd === null) || (hints.hasOwnNotes && !own)) {
     return {
       ok: false,
       status: 422,
-      error: 'Cannot locate page notes. Edit them in the slide source.',
+      error: 'Cannot edit these notes independently. Use a separate local page component.',
     };
   }
 
   const literal = renderNoteLiteral(text);
-  const own = page && findOwnNotes(page);
   if (own) {
     const edited =
       text === ''
@@ -249,7 +246,9 @@ export function applyNotesEdit(
 
   if (found) return editNotesArray(source, found, index, text);
   if (text === '') return { ok: true, source };
-  if (page && !page.shared) return applySplices(source, [insertOwnNotesSplice(ast, page, literal)]);
+  if (page && !page.hasSpread && localEnd !== null) {
+    return applySplices(source, [insertOwnNotesSplice(localEnd, page, literal)]);
+  }
 
   const padding = Array.from({ length: index }, () => 'undefined');
   const items = [...padding, literal];
@@ -316,7 +315,7 @@ export function saveNotes(
   index: number,
   text: string,
   layout?: string,
-  hasOwnNotes = false,
+  hints: PageHints = {},
 ): Promise<SaveNotesResult> {
   return withFileLock(file, async () => {
     const source = await readSlideSource(file);
@@ -332,7 +331,7 @@ export function saveNotes(
         };
       }
     }
-    const result = applyNotesEdit(source, index, text, hasOwnNotes);
+    const result = applyNotesEdit(source, index, text, hints);
     if (!result.ok) return result;
     const changed = result.source !== source;
     if (changed) {
@@ -391,13 +390,10 @@ export function notesPlugin(opts: NotesPluginOptions): Plugin {
             return json(res, 400, { error: 'invalid layout' });
           }
 
-          const result = await saveNotes(
-            file,
-            body.index,
-            body.text,
-            body.layout,
-            body.hasOwnNotes === true,
-          );
+          const result = await saveNotes(file, body.index, body.text, body.layout, {
+            hasOwnNotes: body.hasOwnNotes === true,
+            shared: body.shared === true,
+          });
           if (!result.ok) {
             return json(res, result.status, { error: result.error, layout: result.layout });
           }

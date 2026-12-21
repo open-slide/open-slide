@@ -80,14 +80,35 @@ async function retry() {
 
 describe('notes across page changes', () => {
   it('retains page note precedence when retrying a detached edit', async () => {
-    detachNotes({ slideId, index: 1, hasOwnNotes: true }, 'second');
+    detachNotes({ slideId, index: 1, notesOwner: () => null, shared: true }, 'second');
     await tick();
     noteCalls()[0].reply(false);
     await tick();
     await change([1, 0]);
     expect(await retry()).toEqual([
-      { slideId, index: 0, hasOwnNotes: true, text: 'second', layout: 'L1' },
+      { slideId, index: 0, hasOwnNotes: true, shared: true, text: 'second', layout: 'L1' },
     ]);
+  });
+
+  it('ignores stale component notes only after a successful clear and until reload', async () => {
+    const target = { slideId, index: 0, notesOwner: () => null };
+    detachNotes(target, '');
+    await tick();
+    noteCalls()[0].reply(false);
+    await tick();
+    expect(await retry()).toMatchObject([{ hasOwnNotes: true }]);
+
+    detachNotes(target, 'replacement');
+    await tick();
+    expect(noteCalls()[2].body).toMatchObject({ hasOwnNotes: false });
+    noteCalls()[2].reply(true);
+    await tick();
+
+    detachNotes({ ...target, notesOwner: () => null }, 'after reload');
+    await tick();
+    expect(noteCalls()[3].body).toMatchObject({ hasOwnNotes: true });
+    noteCalls()[3].reply(true);
+    await tick();
   });
 
   it('retries a failed write on the page it was left on after a reorder', async () => {

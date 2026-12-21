@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Page } from '@/lib/sdk';
 import { forgetWrite, onAbandon, trackWrite, useUnsavedSource } from '@/lib/unsaved';
 
 export type NoteSaveStatus =
@@ -9,7 +10,7 @@ export type NoteSaveStatus =
 
 const DEBOUNCE_MS = 600;
 
-type Target = { slideId: string; index: number; hasOwnNotes?: boolean };
+type Target = { slideId: string; index: number; notesOwner?: Page; shared?: boolean };
 type Detached = Target & { text: string; seq: number };
 type Editor = { target: { current: Target }; drop: () => void };
 type WriteResult = { kind: 'saved' } | { kind: 'skipped' } | { kind: 'error'; message: string };
@@ -18,6 +19,8 @@ type WriteResult = { kind: 'saved' } | { kind: 'skipped' } | { kind: 'error'; me
 // stays stale across navigation. Cache last-saved text per target so
 // switching slides and back doesn't surface the old value.
 const sessionCache = new Map<string, string>();
+// A successful clear removes the assignment on disk, but not on the still-loaded component.
+const clearedOwners = new WeakSet<Page>();
 // Text left on a page whose write is still landing or failed, shown on return
 // instead of the older text on disk. Each entry is also its tracked write's key,
 // so a retry follows its page when pages move.
@@ -119,7 +122,8 @@ async function sendNotes(target: Target, text: string): Promise<WriteResult> {
       body: JSON.stringify({
         slideId: slot.slideId,
         index: slot.index,
-        hasOwnNotes: slot.hasOwnNotes,
+        hasOwnNotes: slot.notesOwner && !clearedOwners.has(slot.notesOwner),
+        shared: slot.shared,
         text,
         layout,
       }),
@@ -133,6 +137,7 @@ async function sendNotes(target: Target, text: string): Promise<WriteResult> {
       if (layouts.get(slot.slideId) === layout) layouts.set(slot.slideId, body.layout);
     }
     if (!res.ok) throw new Error(body.error ?? `PUT /__notes → ${res.status}`);
+    if (text === '' && slot.notesOwner) clearedOwners.add(slot.notesOwner);
     sessionCache.set(key, text);
     for (const left of detached) {
       if (!sameTarget(left, slot) || left.seq > startSeq) continue;
@@ -153,7 +158,8 @@ export function detachNotes(target: Target, text: string): void {
   let entry = findDetached(target);
   if (entry) {
     entry.text = text;
-    entry.hasOwnNotes = target.hasOwnNotes;
+    entry.notesOwner = target.notesOwner;
+    entry.shared = target.shared;
     entry.seq = ++seq;
   } else {
     entry = { ...target, text, seq: ++seq };
@@ -281,7 +287,10 @@ export async function changeNotesPages(
   }
 }
 
-export function useNotes({ slideId, index, hasOwnNotes }: Target, initial: string | undefined) {
+export function useNotes(
+  { slideId, index, notesOwner, shared }: Target,
+  initial: string | undefined,
+) {
   const initialText = cachedNotes(slideId, index) ?? initial ?? '';
   const [value, setValueState] = useState(initialText);
   const [status, setStatus] = useState<NoteSaveStatus>({ kind: 'idle' });
@@ -290,7 +299,7 @@ export function useNotes({ slideId, index, hasOwnNotes }: Target, initial: strin
   const lastSavedRef = useRef(initialText);
   const dirtyRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const targetRef = useRef<Target>({ slideId, index, hasOwnNotes });
+  const targetRef = useRef<Target>({ slideId, index, notesOwner, shared });
   const valueRef = useRef(value);
   valueRef.current = value;
 
@@ -340,9 +349,10 @@ export function useNotes({ slideId, index, hasOwnNotes }: Target, initial: strin
     const targetChanged = !sameTarget(targetRef.current, { slideId, index });
     if (targetChanged) {
       detachDirty();
-      targetRef.current = { slideId, index, hasOwnNotes };
+      targetRef.current = { slideId, index, notesOwner, shared };
     } else {
-      targetRef.current.hasOwnNotes = hasOwnNotes;
+      targetRef.current.notesOwner = notesOwner;
+      targetRef.current.shared = shared;
       // A save updates the cache `initialText` reads; adopting that echo would
       // drop text typed while the save was in flight.
       if (initialText === lastSavedRef.current) return;
@@ -352,7 +362,7 @@ export function useNotes({ slideId, index, hasOwnNotes }: Target, initial: strin
     lastSavedRef.current = initialText;
     dirtyRef.current = false;
     setStatus({ kind: 'idle' });
-  }, [slideId, index, hasOwnNotes, initialText, dropped, detachDirty, cancelTimer]);
+  }, [slideId, index, notesOwner, shared, initialText, dropped, detachDirty, cancelTimer]);
 
   useEffect(() => {
     const editor: Editor = {

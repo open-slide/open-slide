@@ -66,11 +66,47 @@ describe('applyNotesEdit / page notes', () => {
     );
   });
 
-  it('assigns above the default export for an imported page', () => {
-    const source = "import Cover from './cover';\n\nexport default [Cover];\n";
-    expect(edit(source, 0, 'hello')).toBe(
-      'import Cover from \'./cover\';\n\nCover.notes = "hello";\n\nexport default [Cover];\n',
-    );
+  it.each([
+    "import Cover from './cover';",
+    "import { Intro as Cover } from './cover';",
+    "import Intro from './cover';\nconst Cover = Intro;",
+  ])('keeps notes in the consuming deck for %s', (declaration) => {
+    const source = `${declaration}\nexport default [Cover];\n`;
+    const next = edit(source, 0, 'hello');
+    expect(next).not.toContain('Cover.notes');
+    expect(next).toContain('export const notes: (string | undefined)[] = [\n  "hello",\n];');
+    expect(edit(next, 0, '')).toContain('export const notes: (string | undefined)[] = [];');
+  });
+
+  it.each(['[A, A]', '[A, ...[A]]', '[A, A as Page]'])(
+    'refuses edits and clears of a shared assignment in %s',
+    (pages) => {
+      const source = [
+        'const A = () => null;',
+        "A.notes = 'shared';",
+        `export default ${pages};`,
+        'export const notes = ["first", "last"];',
+      ].join('\n');
+      for (const text of ['new', '']) {
+        expect(applyNotesEdit(source, 1, text)).toMatchObject({ ok: false, status: 422 });
+      }
+    },
+  );
+
+  it('refuses to change an existing assignment on an imported object', () => {
+    const source = "import A from './a';\nA.notes = 'shared';\nexport default [A];";
+    for (const text of ['new', '']) {
+      expect(applyNotesEdit(source, 0, text)).toMatchObject({ ok: false, status: 422 });
+    }
+  });
+
+  it('uses runtime identity for a component repeated inside a dynamic spread', () => {
+    const source = "const A = () => null;\nA.notes = 'shared';\nexport default [A, ...tail];";
+    const result = applyNotesEdit(source, 0, 'new', { shared: true, hasOwnNotes: true });
+    expect(result).toMatchObject({ ok: false, status: 422 });
+    const bare = source.replace("A.notes = 'shared';", '');
+    const next = applyNotesEdit(bare, 0, 'new', { shared: true });
+    expect(next).toMatchObject({ ok: true, source: expect.stringContaining('export const notes') });
   });
 
   it('rewrites existing notes in place', () => {
@@ -115,12 +151,13 @@ describe('applyNotesEdit / page notes', () => {
 
   it('clears stale array notes at the expanded index without touching adjacent pages', () => {
     const source = [
+      'const A = () => null;',
       "A.notes = 'own';",
       'export default [...[B, C], A];',
       'export const notes = ["first", "second", "stale"];',
     ].join('\n');
     expect(edit(source, 2, '')).toBe(
-      'export default [...[B, C], A];\nexport const notes = [\n  "first",\n  "second",\n];',
+      'const A = () => null;\nexport default [...[B, C], A];\nexport const notes = [\n  "first",\n  "second",\n];',
     );
   });
 
@@ -336,12 +373,14 @@ describe('saveNotes', () => {
     return file;
   }
 
-  it('refuses masked writes when a dynamic spread hides the page with notes', async () => {
-    const source =
-      "A.notes = 'old';\nexport default [...intro, A];\nexport const notes = ['stale'];";
+  it.each([
+    "A.notes = 'old';\nexport default [...intro, A];\nexport const notes = ['stale'];",
+    "import A from './a';\nexport default [A];\nexport const notes = ['stale'];",
+    "import A from './a';\nexport default [A];",
+  ])('refuses masked writes without touching the file: %s', async (source) => {
     const file = await slideFile(source);
     for (const text of ['new', '']) {
-      const result = await saveNotes(file, 0, text, undefined, true);
+      const result = await saveNotes(file, 0, text, undefined, { hasOwnNotes: true });
       expect(result).toMatchObject({
         ok: false,
         status: 422,
@@ -352,7 +391,9 @@ describe('saveNotes', () => {
   });
 
   it('keeps every edit when saves to one file run in parallel', async () => {
-    const file = await slideFile('export default [A, B, C];\n');
+    const file = await slideFile(
+      'function A() {}\nfunction B() {}\nfunction C() {}\nexport default [A, B, C];\n',
+    );
     const results = await Promise.all([
       saveNotes(file, 0, 'zero'),
       saveNotes(file, 1, 'one'),
