@@ -208,10 +208,12 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
           let oversized = false;
           await new Promise<void>((resolve, reject) => {
             req.on('data', (c: Buffer) => {
+              if (oversized) return;
               total += c.length;
               if (total > ASSET_MAX_BYTES) {
                 oversized = true;
-                req.destroy();
+                chunks.length = 0;
+                resolve();
                 return;
               }
               chunks.push(c);
@@ -219,6 +221,8 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
             req.on('end', () => resolve());
             req.on('error', reject);
           });
+          // The rest of an oversized body keeps draining through the data handler; destroying
+          // the socket instead resets the connection before the client can read the 413.
           if (oversized) return json(res, 413, { error: 'file too large' });
 
           await fs.writeFile(file, Buffer.concat(chunks));
