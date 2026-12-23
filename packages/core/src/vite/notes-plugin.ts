@@ -1,4 +1,3 @@
-import { hash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import * as t from '@babel/types';
@@ -93,6 +92,8 @@ type PageRef = {
   name: string;
   hasSpread: boolean;
   repeated: boolean;
+  imported: boolean;
+  exported: boolean;
   statics: t.ExpressionStatement[];
 };
 
@@ -113,13 +114,29 @@ function findPageRef(ast: t.File, index: number): PageRef | null {
   const entry = unwrapExpression(elements[index]);
   if (!t.isIdentifier(entry)) return null;
   const { name } = entry;
+  const { aliases, imported, exported } = pageBindings(ast);
+  const root = (id: string) => {
+    const seen = new Set<string>();
+    while (aliases.has(id) && !seen.has(id)) {
+      seen.add(id);
+      id = aliases.get(id) ?? id;
+    }
+    return id;
+  };
+  const original = root(name);
+  const names = [original, ...Array.from(aliases.keys()).filter((id) => root(id) === original)];
   return {
     name,
     hasSpread,
-    repeated: elements.some(
-      (el, i) => i !== index && t.isIdentifier(unwrapExpression(el), { name }),
-    ),
-    statics: staticAssignments(ast, name),
+    imported: imported.has(original),
+    exported: names.some((id) => exported.has(id)),
+    repeated: elements.some((el, i) => {
+      const other = unwrapExpression(el);
+      return i !== index && t.isIdentifier(other) && names.includes(other.name);
+    }),
+    statics: names
+      .flatMap((id) => staticAssignments(ast, id))
+      .sort((a, b) => (a.start ?? 0) - (b.start ?? 0)),
   };
 }
 
@@ -129,24 +146,36 @@ function isNotesProperty(left: t.MemberExpression): boolean {
     : t.isIdentifier(left.property, { name: 'notes' });
 }
 
-type OwnNotes = { statement: t.ExpressionStatement; value: t.Expression };
+type OwnNotes = { statement: t.ExpressionStatement; expression: t.AssignmentExpression };
 
 // The last `Name.notes = …` is the one the runtime ends up with.
 function findOwnNotes(page: PageRef): OwnNotes | null {
   let found: OwnNotes | null = null;
   for (const statement of page.statics) {
     const expression = statement.expression;
-    if (!t.isAssignmentExpression(expression, { operator: '=' })) continue;
+    if (!t.isAssignmentExpression(expression)) continue;
     const left = expression.left;
     if (!t.isMemberExpression(left) || !isNotesProperty(left)) continue;
-    found = { statement, value: expression.right };
+    found = { statement, expression };
   }
   return found;
 }
 
-function removeStatementSplice(source: string, statement: t.Statement): Splice {
+function removeStatementSplice(source: string, ast: t.File, statement: t.Statement): Splice {
   const from = statement.start ?? 0;
   let to = statement.end ?? 0;
+  const at = ast.program.body.indexOf(statement);
+  const previousEnd = ast.program.body[at - 1]?.end;
+  const nextStart = ast.program.body[at + 1]?.start;
+  // Without the separator, a following call or template can bind to the previous expression.
+  if (
+    previousEnd &&
+    source[previousEnd - 1] !== ';' &&
+    nextStart &&
+    !/[\w$]/.test(source[nextStart])
+  ) {
+    return { from, to, text: ';' };
+  }
   if (source[to] === '\n') to++;
   if (source.slice(0, from).endsWith('\n\n') && source[to] === '\n') to++;
   return { from, to, text: '' };
@@ -157,19 +186,25 @@ function clearOwnNotes(source: string, index: number): ApplyNotesEditResult {
   let current = source;
   for (;;) {
     const ast = parseSource(current);
-    const page = ast && findPageRef(ast, index);
+    if (!ast) return { ok: false, status: 422, error: 'could not parse source' };
+    const page = findPageRef(ast, index);
     const own = page && findOwnNotes(page);
     if (!own) return { ok: true, source: current };
-    const edited = applySplices(current, [removeStatementSplice(current, own.statement)]);
+    const edited = applySplices(current, [removeStatementSplice(current, ast, own.statement)]);
     if (!edited.ok) return edited;
     current = edited.source;
   }
 }
 
-function namedExports(ast: t.File): Set<string> {
+function pageBindings(ast: t.File) {
+  const imported = new Set<string>();
   const exported = new Set<string>();
   const aliases = new Map<string, string>();
   for (const statement of ast.program.body) {
+    if (t.isImportDeclaration(statement)) {
+      for (const specifier of statement.specifiers) imported.add(specifier.local.name);
+      continue;
+    }
     if (t.isExportNamedDeclaration(statement)) {
       if (statement.source || statement.exportKind === 'type') continue;
       for (const specifier of statement.specifiers) {
@@ -187,15 +222,10 @@ function namedExports(ast: t.File): Set<string> {
       if (t.isExportNamedDeclaration(statement)) exported.add(binding.id.name);
     }
   }
-  for (const name of exported) {
-    const target = aliases.get(name);
-    if (target) exported.add(target);
-  }
-  return exported;
+  return { aliases, imported, exported };
 }
 
 function localPageEnd(ast: t.File, name: string): number | null {
-  if (namedExports(ast).has(name)) return null;
   for (const declaration of ast.program.body) {
     if (t.isFunctionDeclaration(declaration) || t.isClassDeclaration(declaration)) {
       if (declaration.id?.name === name) return declaration.end ?? null;
@@ -214,6 +244,35 @@ function localPageEnd(ast: t.File, name: string): number | null {
     }
   }
   return null;
+}
+
+// A lost clear can leave the drawer reporting notes after a reorder or server restart.
+function canConfirmClear(ast: t.File, page: PageRef): boolean {
+  for (const statement of ast.program.body) {
+    let candidate: t.Node = statement;
+    if (t.isExportDefaultDeclaration(statement)) continue;
+    if (t.isFunctionDeclaration(statement) && statement.id?.name === page.name) continue;
+    if (t.isVariableDeclaration(statement) && statement.declarations.length === 1) {
+      const binding = statement.declarations[0];
+      const init = unwrapExpression(binding.init);
+      if (
+        t.isIdentifier(binding.id, { name: page.name }) &&
+        (t.isArrowFunctionExpression(init) || t.isFunctionExpression(init))
+      ) {
+        continue;
+      }
+    }
+    if (t.isExpressionStatement(statement) && t.isAssignmentExpression(statement.expression)) {
+      const { left, right } = statement.expression;
+      if (t.isMemberExpression(left) && !left.computed && !isNotesProperty(left)) candidate = right;
+    }
+    let uncertain = false;
+    t.traverseFast(candidate, (node) => {
+      if (t.isIdentifier(node, { name: page.name })) uncertain = true;
+    });
+    if (uncertain) return false;
+  }
+  return true;
 }
 
 function insertOwnNotesSplice(end: number, page: PageRef, literal: string): Splice {
@@ -251,10 +310,28 @@ export function applyNotesEdit(
     return { ok: false, status: 422, error: found.error };
   }
 
+  if (found?.elements.some((el, i) => i <= index && t.isSpreadElement(el))) {
+    return {
+      ok: false,
+      status: 422,
+      error: 'Cannot locate notes inside or after an array spread.',
+    };
+  }
+
   const page = findPageRef(ast, index);
-  const own = page && findOwnNotes(page);
-  const localEnd = page && !page.repeated && !hints.shared ? localPageEnd(ast, page.name) : null;
-  if ((own && localEnd === null) || (hints.hasOwnNotes && !own)) {
+  const last = page && findOwnNotes(page);
+  const own =
+    last?.expression.operator === '=' &&
+    t.isIdentifier(unwrapExpression(last.expression.right), { name: 'undefined' })
+      ? null
+      : last;
+  const localEnd =
+    page && !page.repeated && !page.exported && !hints.shared ? localPageEnd(ast, page.name) : null;
+  if (
+    (page?.imported && hints.hasOwnNotes === undefined) ||
+    (own && localEnd === null) ||
+    (hints.hasOwnNotes && !own && (!page || localEnd === null || !canConfirmClear(ast, page)))
+  ) {
     return {
       ok: false,
       status: 422,
@@ -264,10 +341,13 @@ export function applyNotesEdit(
 
   const literal = renderNoteLiteral(text);
   if (own) {
-    const edited =
-      text === ''
-        ? clearOwnNotes(source, index)
-        : applySplices(source, [spliceRange(own.value, literal)]);
+    const { operator, left, right } = own.expression;
+    const key = source.slice(left.start ?? 0, left.end ?? 0);
+    const replacement =
+      operator === '='
+        ? spliceRange(right, literal)
+        : spliceRange(own.expression, `${key} = ${literal}`);
+    const edited = text === '' ? clearOwnNotes(source, index) : applySplices(source, [replacement]);
     // The page's own notes win at runtime, so an entry left in the array
     // would resurface once they are cleared.
     return edited.ok && found ? clearNotesArraySlot(edited.source, index) : edited;
@@ -332,10 +412,6 @@ export type SaveNotesResult =
   | { ok: true; changed: boolean }
   | { ok: false; status: number; error: string; layout?: string };
 
-// A lost response leaves the drawer reporting the old owner. Only trust a clear
-// while the file still matches the last revision written by the notes service.
-const committedClears = new Map<string, { revision: string; indices: Set<number> }>();
-
 export function readPageLayout(file: string): Promise<string | null> {
   return withFileLock(file, async () => {
     const source = await readSlideSource(file);
@@ -364,28 +440,12 @@ export function saveNotes(
         };
       }
     }
-    let cleared = committedClears.get(file);
-    if (cleared && cleared.revision !== hash('sha256', source)) {
-      committedClears.delete(file);
-      cleared = undefined;
-    }
-    const result = applyNotesEdit(source, index, text, {
-      ...hints,
-      hasOwnNotes: hints.hasOwnNotes && !cleared?.indices.has(index),
-    });
+    const result = applyNotesEdit(source, index, text, hints);
     if (!result.ok) return result;
     const changed = result.source !== source;
     if (changed) {
       recordWrite(file);
       await fs.writeFile(file, result.source, 'utf8');
-      if (text === '' && hints.hasOwnNotes) {
-        cleared ??= { revision: '', indices: new Set<number>() };
-        cleared.indices.add(index);
-      }
-      if (cleared) {
-        cleared.revision = hash('sha256', result.source);
-        committedClears.set(file, cleared);
-      }
     }
     return { ok: true, changed };
   });
@@ -440,7 +500,7 @@ export function notesPlugin(opts: NotesPluginOptions): Plugin {
           }
 
           const result = await saveNotes(file, body.index, body.text, body.layout, {
-            hasOwnNotes: body.hasOwnNotes === true,
+            hasOwnNotes: typeof body.hasOwnNotes === 'boolean' ? body.hasOwnNotes : undefined,
             shared: body.shared === true,
           });
           if (!result.ok) {

@@ -329,6 +329,7 @@ export function Slide() {
         const nextIndex = position < 0 ? Math.min(at, next.order.length - 1) : position;
         return {
           order: next.order,
+          sharing: { before: before.shared, after: moved.shared },
           apply: async () => {
             setDeck(moved);
             if (nextIndex !== at) showPage(nextIndex);

@@ -61,8 +61,9 @@ independent notes.
 
   For pages without their own notes, the drawer saves to the deck's array if
   it already exists, the page list contains a spread, or the page is imported,
-  exported by name, inline, or repeated. If the drawer can't locate an existing page note in
-  the deck source, it reports an error instead of saving a hidden array entry.
+  exported by name, inline, or repeated. If the drawer can't locate an existing
+  page note or a spread in the notes array obscures the selected slot, it reports
+  an error instead of writing to the wrong place.
 </Callout>
 
 ## Time budget

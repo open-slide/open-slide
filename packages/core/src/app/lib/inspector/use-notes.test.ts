@@ -79,6 +79,31 @@ async function retry() {
 }
 
 describe('notes across page changes', () => {
+  it.each([
+    { after: [false, false], fail: false, expected: false },
+    { after: [true, true], fail: false, expected: true },
+    { after: [false, false], fail: true, expected: true },
+  ])('refreshes a detached target on deletion: %o', async ({ after, fail, expected }) => {
+    detachNotes({ slideId, index: 1, notesOwner: () => null, shared: true }, 'draft');
+    await tick();
+    noteCalls()[0].reply(false);
+    await tick();
+    const changed = changeNotesPages(slideId, () => ({
+      order: [1, 2],
+      sharing: { before: [true, true, after[1]], after },
+      apply: async () => {
+        if (fail) throw new Error('failed');
+        return 'L1';
+      },
+      revert: () => {},
+    }));
+    if (fail) await expect(changed).rejects.toThrow('failed');
+    else await changed;
+    expect(await retry()).toMatchObject([
+      { index: fail ? 1 : 0, shared: expected, hasOwnNotes: true, text: 'draft' },
+    ]);
+  });
+
   it('retains page note precedence when retrying a detached edit', async () => {
     detachNotes({ slideId, index: 1, notesOwner: () => null, shared: true }, 'second');
     await tick();
@@ -116,7 +141,9 @@ describe('notes across page changes', () => {
     await change([1, 0]);
     expect(cachedNotes(slideId, 0)).toBe('second');
     expect(cachedNotes(slideId, 1)).toBeUndefined();
-    expect(await retry()).toEqual([{ slideId, index: 0, text: 'second', layout: 'L1' }]);
+    expect(await retry()).toEqual([
+      { slideId, index: 0, hasOwnNotes: false, text: 'second', layout: 'L1' },
+    ]);
   });
 
   it('drops a failed write whose page was deleted', async () => {
@@ -130,7 +157,9 @@ describe('notes across page changes', () => {
   it('shifts later pages down after a delete', async () => {
     await failDetached(2, 'third');
     await change([0, 2]);
-    expect(await retry()).toEqual([{ slideId, index: 1, text: 'third', layout: 'L1' }]);
+    expect(await retry()).toEqual([
+      { slideId, index: 1, hasOwnNotes: false, text: 'third', layout: 'L1' },
+    ]);
   });
 
   it('copies saved notes to a duplicated page and shifts later retries', async () => {
@@ -144,7 +173,9 @@ describe('notes across page changes', () => {
     expect(cachedNotes(slideId, 0)).toBe('first');
     expect(cachedNotes(slideId, 1)).toBe('first');
     expect(cachedNotes(slideId, 2)).toBe('second');
-    expect(await retry()).toEqual([{ slideId, index: 2, text: 'second', layout: 'L1' }]);
+    expect(await retry()).toEqual([
+      { slideId, index: 2, hasOwnNotes: false, text: 'second', layout: 'L1' },
+    ]);
   });
 
   it('restores retries and cached notes when the page change fails', async () => {
@@ -157,14 +188,18 @@ describe('notes across page changes', () => {
     await expect(change([0], 'failed')).rejects.toThrow('page op failed');
     expect(cachedNotes(slideId, 0)).toBe('kept');
     expect(cachedNotes(slideId, 1)).toBe('second');
-    expect(await retry()).toEqual([{ slideId, index: 1, text: 'second', layout: 'L0' }]);
+    expect(await retry()).toEqual([
+      { slideId, index: 1, hasOwnNotes: false, text: 'second', layout: 'L0' },
+    ]);
   });
 
   it('keeps retries on the moved pages when a failed page change landed anyway', async () => {
     await failDetached(1, 'second');
     expect(await change([1, 0], 'lost')).toBe(true);
     expect(cachedNotes(slideId, 0)).toBe('second');
-    expect(await retry()).toEqual([{ slideId, index: 0, text: 'second', layout: 'L1' }]);
+    expect(await retry()).toEqual([
+      { slideId, index: 0, hasOwnNotes: false, text: 'second', layout: 'L1' },
+    ]);
   });
 
   it('sends a write held by a page change against the changed page list', async () => {
@@ -176,7 +211,13 @@ describe('notes across page changes', () => {
     await change([1, 0]);
     detachNotes({ slideId, index: 1 }, 'again');
     await tick();
-    expect(noteCalls()[1].body).toEqual({ slideId, index: 1, text: 'again', layout: 'L1' });
+    expect(noteCalls()[1].body).toEqual({
+      slideId,
+      index: 1,
+      hasOwnNotes: false,
+      text: 'again',
+      layout: 'L1',
+    });
   });
 
   it('keeps text unsaved when the server refuses it for a changed page list', async () => {
@@ -189,7 +230,9 @@ describe('notes across page changes', () => {
       );
     await tick();
     expect(unsavedStatus().pending).toBe(true);
-    expect(await retry()).toEqual([{ slideId, index: 0, text: 'typed', layout: 'L9' }]);
+    expect(await retry()).toEqual([
+      { slideId, index: 0, hasOwnNotes: false, text: 'typed', layout: 'L9' },
+    ]);
   });
 
   it('waits for a write in flight before planning the change', async () => {
@@ -230,7 +273,7 @@ describe('notes across page changes', () => {
     await first;
     await tick();
     expect(noteCalls().map((call) => call.body)).toEqual([
-      { slideId, index: 1, text: 'typed', layout: 'L1' },
+      { slideId, index: 1, hasOwnNotes: false, text: 'typed', layout: 'L1' },
     ]);
     expect(plan).not.toHaveBeenCalled();
 

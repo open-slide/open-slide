@@ -122,7 +122,7 @@ async function sendNotes(target: Target, text: string): Promise<WriteResult> {
       body: JSON.stringify({
         slideId: slot.slideId,
         index: slot.index,
-        hasOwnNotes: slot.notesOwner && !clearedOwners.has(slot.notesOwner),
+        hasOwnNotes: !!slot.notesOwner && !clearedOwners.has(slot.notesOwner),
         shared: slot.shared,
         text,
         layout,
@@ -174,7 +174,7 @@ export function detachNotes(target: Target, text: string): void {
 
 // `order[i]` is the original page index that lands at new position `i`; a
 // duplicated page appears twice and a deleted one not at all.
-function movePages(slideId: string, order: number[]) {
+function movePages(slideId: string, { order, sharing }: NotesPageChange) {
   const moved = new Map<number, number>();
   order.forEach((from, to) => {
     if (!moved.has(from)) moved.set(from, to);
@@ -204,6 +204,7 @@ function movePages(slideId: string, order: number[]) {
     const to = moved.get(target.index);
     if (to === undefined) removed.push([target, target.index]);
     target.index = to ?? -1;
+    if (sharing && to !== undefined) target.shared = sharing.after[to];
   }
 
   return {
@@ -223,7 +224,9 @@ function movePages(slideId: string, order: number[]) {
         ...waiting,
       ];
       for (const target of current) {
-        if (target.slideId === slideId && target.index >= 0) target.index = order[target.index];
+        if (target.slideId !== slideId || target.index < 0) continue;
+        target.index = order[target.index];
+        if (sharing) target.shared = sharing.before[target.index];
       }
       for (const [target, index] of removed) target.index = index;
     },
@@ -232,6 +235,7 @@ function movePages(slideId: string, order: number[]) {
 
 export type NotesPageChange = {
   order: number[];
+  sharing?: { before: boolean[]; after: boolean[] };
   // Resolves to the server's page-list fingerprint after the change.
   apply: () => Promise<string | undefined>;
   revert: () => void;
@@ -265,7 +269,7 @@ export async function changeNotesPages(
     layouts.set(slideId, before);
     const next = plan();
     if (!next) return false;
-    const moved = movePages(slideId, next.order);
+    const moved = movePages(slideId, next);
     let after: string | undefined;
     try {
       after = await next.apply();

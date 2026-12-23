@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parseSource } from '../editing/babel-walk.ts';
 import {
   pageLayoutOfSource,
   reorderDefaultExportPagesInSource,
@@ -30,8 +31,8 @@ describe('renderNoteLiteral', () => {
 });
 
 describe('applyNotesEdit / page notes', () => {
-  const edit = (source: string, index: number, text: string) => {
-    const result = applyNotesEdit(source, index, text);
+  const edit = (source: string, index: number, text: string, hasOwnNotes?: boolean) => {
+    const result = applyNotesEdit(source, index, text, { hasOwnNotes });
     if (!result.ok) throw new Error(result.error);
     return result.source;
   };
@@ -72,10 +73,10 @@ describe('applyNotesEdit / page notes', () => {
     "import Intro from './cover';\nconst Cover = Intro;",
   ])('keeps notes in the consuming deck for %s', (declaration) => {
     const source = `${declaration}\nexport default [Cover];\n`;
-    const next = edit(source, 0, 'hello');
+    const next = edit(source, 0, 'hello', false);
     expect(next).not.toContain('Cover.notes');
     expect(next).toContain('export const notes: (string | undefined)[] = [\n  "hello",\n];');
-    expect(edit(next, 0, '')).toContain('export const notes: (string | undefined)[] = [];');
+    expect(edit(next, 0, '', false)).toContain('export const notes: (string | undefined)[] = [];');
   });
 
   it.each(['[A, A]', '[A, ...[A]]', '[A, A as Page]'])(
@@ -138,6 +139,55 @@ describe('applyNotesEdit / page notes', () => {
     const next = edit(source, 0, 'new');
     expect(next).toContain('Cover.notes = "new";\n\nexport default');
     expect(next).not.toContain('old');
+  });
+
+  it.each(['||=', '??=', '+=', '&&='])('clears %s along with plain assignments', (op) => {
+    const source = [
+      'function A() {}',
+      "A.notes = 'old';",
+      `A['notes'] ${op} 'fallback';`,
+      "A[key] = 'keep';",
+      'export default [A];',
+    ].join('\n');
+    expect(edit(source, 0, '')).toBe("function A() {}\nA[key] = 'keep';\nexport default [A];");
+    expect(edit(source, 0, 'new')).toContain('A[\'notes\'] = "new";');
+  });
+
+  it.each(['(setup())', '[1].map(setup)', 'setup()', '/* keep */ (setup())', '`hello`'])(
+    'preserves the statement boundary before %s',
+    (next) => {
+      const source = `const A = () => null\nA.notes = 'old';\n${next}\nexport default [A];`;
+      const cleared = edit(source, 0, '');
+      expect(parseSource(cleared)?.program.body.map((stmt) => stmt.type)).toEqual([
+        'VariableDeclaration',
+        'ExpressionStatement',
+        'ExportDefaultDeclaration',
+      ]);
+      expect(cleared).not.toContain('A.notes');
+    },
+  );
+
+  it('uses separate legacy slots when a shared assignment ends in undefined', () => {
+    const source = [
+      'function A() {}',
+      "A.notes = 'masked';",
+      'A.notes = undefined;',
+      'export default [A, A];',
+      'export const notes = ["first", "second"];',
+    ].join('\n');
+    const saved = edit(source, 1, 'new');
+    expect(saved).toContain('A.notes = undefined;');
+    expect(saved).toContain('  "first",\n  "new",');
+    expect(edit(saved, 1, '')).toContain('export const notes = [\n  "first",\n];');
+  });
+
+  it('refuses both occurrences of an aliased component without client hints', () => {
+    const source = "function A() {}\nA.notes = 'old';\nconst B = A;\nexport default [A, B];";
+    for (const index of [0, 1]) {
+      for (const text of ['new', '']) {
+        expect(applyNotesEdit(source, index, text)).toMatchObject({ ok: false, status: 422 });
+      }
+    }
   });
 
   it('removes the assignment when the notes are cleared', () => {
@@ -404,6 +454,8 @@ describe('saveNotes', () => {
     'export function A() {}\nexport default [A];',
     'const A = () => null;\nexport default [A, A];',
     "class A { static notes = 'old'; }\nexport default [A];",
+    "function A() {}\nObject.assign(A, { notes: 'old' });\nexport default [A];",
+    "function A() {}\nA[key] = 'old';\nexport default [A];",
   ])('refuses masked writes without touching the file: %s', async (source) => {
     const file = await slideFile(source);
     for (const text of ['new', '']) {
@@ -415,6 +467,47 @@ describe('saveNotes', () => {
       });
     }
     expect(await fs.readFile(file, 'utf8')).toBe(source);
+  });
+
+  it('refuses direct imported page writes without an explicit ownership hint', async () => {
+    const source = "import A from './a';\nexport default [A];\nexport const notes = ['legacy'];";
+    const file = await slideFile(source);
+    for (const text of ['new', '']) {
+      expect(await saveNotes(file, 0, text)).toMatchObject({ ok: false, status: 422 });
+    }
+    expect(await fs.readFile(file, 'utf8')).toBe(source);
+    expect(await saveNotes(file, 0, 'new', undefined, { hasOwnNotes: false })).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it('does not expose a fallback hidden inside a spread on clear', async () => {
+    const source = [
+      'function A() {}',
+      "A.notes = 'old';",
+      'export default [B, C, A];',
+      "export const notes = [...['one', 'two', 'stale']];",
+    ].join('\n');
+    const file = await slideFile(source);
+    expect(await saveNotes(file, 2, '')).toMatchObject({ ok: false, status: 422 });
+    expect(await fs.readFile(file, 'utf8')).toBe(source);
+  });
+
+  it('recovers a lost clear after reorder without relying on server memory', async () => {
+    const source = "function A() {}\nA.notes = 'old';\nfunction B() {}\nexport default [A, B];";
+    const file = await slideFile(source);
+    const hints = { hasOwnNotes: true };
+    expect((await saveNotes(file, 0, '', undefined, hints)).ok).toBe(true);
+    const cleared = await fs.readFile(file, 'utf8');
+    const moved = reorderDefaultExportPagesInSource(cleared, [1, 0]);
+    if (!moved) throw new Error('reorder failed');
+    await fs.writeFile(file, moved, 'utf8');
+    for (const path of [file, await slideFile(moved)]) {
+      const layout = pageLayoutOfSource(moved);
+      expect(await saveNotes(path, 1, '', layout, hints)).toEqual({ ok: true, changed: false });
+      expect(await saveNotes(path, 1, 'new', layout, hints)).toEqual({ ok: true, changed: true });
+      expect(await fs.readFile(path, 'utf8')).toContain('A.notes = "new";');
+    }
   });
 
   it.each(['', "export const notes = ['stale'];\n"])(
