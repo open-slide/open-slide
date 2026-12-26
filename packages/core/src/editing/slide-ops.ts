@@ -334,7 +334,7 @@ export function updateMetaTitleInSource(source: string, title: string): string |
     const titleRe = /(^|[\s,{])(title\s*:\s*)(['"`])((?:\\.|(?!\3).)*)\3/;
     const match = body.match(titleRe);
     if (match) {
-      const newBody = body.replace(titleRe, `${match[1]}${match[2]}${newLiteral}`);
+      const newBody = body.replace(titleRe, () => `${match[1]}${match[2]}${newLiteral}`);
       return source.slice(0, openBrace + 1) + newBody + source.slice(closeBrace);
     }
 
