@@ -78,6 +78,8 @@ export type RunStyle = {
   outline: { width: number; color: Rgba } | null;
   /** Target of the enclosing `<a href>`, emitted as a run-level click hyperlink. */
   link?: string | null;
+  /** BCP 47 tag from the nearest `lang` attribute inside the slide; unset means en-US. */
+  lang?: string | null;
 };
 
 export type Run = { text: string; style: RunStyle };

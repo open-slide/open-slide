@@ -1056,7 +1056,11 @@ function collectTextAtoms(
   if (rects.length === 0) return;
   const whiteSpace = cs.whiteSpace;
   const preserve = whiteSpace.startsWith('pre') && whiteSpace !== 'pre-line';
-  const style: RunStyle = { ...runStyle(ctx, cs, inherited), link: linkOf(node) };
+  const style: RunStyle = {
+    ...runStyle(ctx, cs, inherited),
+    link: linkOf(node),
+    lang: langOf(node, ctx.frame),
+  };
   const styleKey = JSON.stringify(style);
   const transform = cs.textTransform;
   const transformed = applyTextTransform(text, transform);
@@ -1094,6 +1098,13 @@ function linkOf(node: Text): string | null {
   const anchor = node.parentElement?.closest('a[href]');
   if (!(anchor instanceof HTMLAnchorElement)) return null;
   return exportableHref(anchor.href, window.location.origin);
+}
+
+// Only tags inside the measured page count: the host app's `lang` says nothing about the deck.
+export function langOf(node: Text, frame: Element): string | null {
+  const el = node.parentElement?.closest('[lang]');
+  if (!el || !frame.contains(el)) return null;
+  return el.getAttribute('lang')?.trim() || null;
 }
 
 // Same-origin links (in-app routes, `#hash`) point at the dev server and would be dead in the file.
