@@ -67,7 +67,7 @@ export function ModelMenu({
         side="top"
         align="start"
         sideOffset={8}
-        className="w-[272px] p-1.5"
+        className="w-[300px] p-1.5"
         data-agent-model-menu
       >
         {providers.length > 1 && (
@@ -80,7 +80,7 @@ export function ModelMenu({
                 aria-selected={p.id === shownId}
                 onClick={() => setTab(p.id)}
                 className={cn(
-                  'flex h-7 flex-1 items-center justify-center gap-1.5 rounded-[5px] text-[12px] font-medium text-muted-foreground outline-none transition-colors duration-100 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30',
+                  'flex h-7 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[5px] text-[12px] font-medium text-muted-foreground outline-none transition-colors duration-100 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30',
                   p.id === shownId && 'bg-background text-foreground shadow-edge',
                 )}
               >
@@ -94,7 +94,7 @@ export function ModelMenu({
         {shown && !shown.ready ? (
           <div className="flex flex-col items-start gap-2 px-2 py-2.5">
             <p className="text-[12px] leading-relaxed text-muted-foreground">
-              {shown.cliFound
+              {shown.cliFound && shown.sdkPackage
                 ? format(t.agent.connectInstallHint, {
                     pkg: shown.sdkPackage,
                     pm: status?.packageManager ?? 'npm',

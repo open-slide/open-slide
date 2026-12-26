@@ -24,7 +24,8 @@ vi.mock('../../agent/providers/index.ts', () => {
     models: async () => [],
     run: (opts) => fixture.run(opts),
   };
-  return { createProviders: () => ({ claude: provider, codex: provider }) };
+  const copilot: AgentProvider = { ...provider, id: 'copilot', sdkPackage: null };
+  return { createProviders: () => ({ claude: provider, codex: provider, copilot }) };
 });
 
 type Handler = (req: Connect.IncomingMessage, res: ServerResponse, next: () => void) => unknown;
@@ -190,5 +191,15 @@ describe('agent routes on close', () => {
     const [stored] = await saved();
     expect(stored?.slideId).toBe('untitled');
     expect(existsSync(deck)).toBe(true);
+  });
+});
+
+describe('agent install route', () => {
+  it('refuses a provider that has no SDK package to install', async () => {
+    const { close, post } = setup();
+    const response = await post('/install', { provider: 'copilot' });
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe('nothing to install for this provider');
+    await close();
   });
 });
