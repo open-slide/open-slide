@@ -65,11 +65,11 @@ const PRINT_STYLES = `
     transform: scale(0.5);
     transform-origin: top left;
   }
-  /* Chromium serializes box-shadow and CSS gradients as PDF transparency
-     groups / soft masks. macOS Preview re-composites those on every page
-     turn, causing 0.5–2s per-page lag. Strip them in the print container
-     only — gradients on pseudo-elements via CSS (DOM walk can't reach them),
-     inline-style gradients via neutralizeGradientBackgrounds() below. */
+  /* Chromium serializes box-shadow and translucent CSS gradients as PDF
+     transparency groups / soft masks. macOS Preview re-composites those on
+     every page turn, causing 0.5–2s per-page lag. Strip shadows and
+     pseudo-element backgrounds via CSS (DOM walk can't reach pseudos), and
+     translucent gradient layers via neutralizeGradientBackgrounds() below. */
   #${PRINT_ROOT_ID} *,
   #${PRINT_ROOT_ID} *::before,
   #${PRINT_ROOT_ID} *::after {
@@ -199,8 +199,9 @@ export async function exportSlideAsPdf(
   }
 }
 
-// Strip inline-style gradients from background-image so Chromium does not
-// emit them as PDF soft masks. url(...) backgrounds are preserved.
+// Strip translucent gradients from background-image so Chromium does not emit
+// them as PDF soft masks. Opaque gradients (pure PDF axial/radial shadings
+// without /SMask) and url(...) backgrounds are preserved.
 function neutralizeGradientBackgrounds(root: HTMLElement): void {
   const elements = root.querySelectorAll<HTMLElement>('*');
   for (const el of elements) {
@@ -209,13 +210,14 @@ function neutralizeGradientBackgrounds(root: HTMLElement): void {
     if (!bg?.includes('gradient(')) continue;
 
     const result = removeGradientBackgroundLayers(bg);
+    if (result.keptIndices.length === result.layerCount) continue;
+
     const size = styles.backgroundSize;
     const position = styles.backgroundPosition;
     const repeat = styles.backgroundRepeat;
 
     el.style.backgroundImage = result.backgroundImage;
-    if (result.keptIndices.length === 0 || result.keptIndices.length === result.layerCount)
-      continue;
+    if (result.keptIndices.length === 0) continue;
 
     el.style.backgroundSize = reindexBackgroundLayerValues(size, result.keptIndices);
     el.style.backgroundPosition = reindexBackgroundLayerValues(position, result.keptIndices);
@@ -223,7 +225,79 @@ function neutralizeGradientBackgrounds(root: HTMLElement): void {
   }
 }
 
-function removeGradientBackgroundLayers(backgroundImage: string): {
+const GRADIENT_FUNC_RE = /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/i;
+const COLOR_FUNC_START_RE = /\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/gi;
+const HEX_ALPHA_RE = /#([0-9a-f]{4}|[0-9a-f]{8})\b/gi;
+
+function parseAlphaToken(token: string): number {
+  const trimmed = token.trim();
+  if (trimmed.endsWith('%')) return Number.parseFloat(trimmed.slice(0, -1)) / 100;
+  return Number.parseFloat(trimmed);
+}
+
+function readBalancedArgs(input: string, openParenIndex: number): string | null {
+  let depth = 0;
+  for (let i = openParenIndex; i < input.length; i++) {
+    if (input[i] === '(') depth++;
+    else if (input[i] === ')') {
+      depth--;
+      if (depth === 0) return input.slice(openParenIndex + 1, i);
+    }
+  }
+  return null;
+}
+
+function findTopLevelChar(input: string, target: string): number {
+  let depth = 0;
+  for (let i = 0; i < input.length; i++) {
+    if (input[i] === '(') depth++;
+    else if (input[i] === ')') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && input[i] === target) return i;
+  }
+  return -1;
+}
+
+function hasTranslucentColor(layer: string): boolean {
+  if (/\btransparent\b/i.test(layer) || /\bcolor-mix\(/i.test(layer)) return true;
+
+  for (const match of layer.matchAll(HEX_ALPHA_RE)) {
+    const hex = match[1];
+    if (!hex) continue;
+    const alphaHex = hex.length === 4 ? `${hex[3]}${hex[3]}` : hex.slice(6, 8);
+    if (Number.parseInt(alphaHex, 16) < 255) return true;
+  }
+
+  for (const match of layer.matchAll(COLOR_FUNC_START_RE)) {
+    const name = match[1]?.toLowerCase();
+    const openParen = (match.index ?? 0) + match[0].length - 1;
+    const args = readBalancedArgs(layer, openParen);
+    if (args === null) return true;
+
+    const slashIdx = findTopLevelChar(args, '/');
+    if (slashIdx !== -1) {
+      const alpha = parseAlphaToken(args.slice(slashIdx + 1));
+      if (Number.isNaN(alpha) || alpha < 1) return true;
+      continue;
+    }
+
+    if (name === 'rgba' || name === 'hsla') {
+      const parts = splitBackgroundImageLayers(args);
+      if (parts.length >= 4 && parts[3] !== undefined) {
+        const alpha = parseAlphaToken(parts[3]);
+        if (Number.isNaN(alpha) || alpha < 1) return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+export function isOpaqueGradientLayer(layer: string): boolean {
+  if (!GRADIENT_FUNC_RE.test(layer)) return false;
+  return !hasTranslucentColor(layer);
+}
+
+export function removeGradientBackgroundLayers(backgroundImage: string): {
   backgroundImage: string;
   keptIndices: number[];
   layerCount: number;
@@ -236,7 +310,8 @@ function removeGradientBackgroundLayers(backgroundImage: string): {
     const layer = layers[i];
     if (!layer) continue;
     const value = layer.trim();
-    if (value.startsWith('url(') && !value.includes('gradient(')) {
+    const isRasterUrl = value.startsWith('url(') && !value.includes('gradient(');
+    if (isRasterUrl || isOpaqueGradientLayer(value)) {
       keptLayers.push(value);
       keptIndices.push(i);
     }
