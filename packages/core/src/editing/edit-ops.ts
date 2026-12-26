@@ -1037,7 +1037,12 @@ function buildTextSplice(
   // Trim: JSX collapses surrounding whitespace at render time, so the
   // DOM `prevText` won't have leading/trailing space the source might.
   const norm = prevText.trim();
-  const matches = candidates.filter((c) => c.current === norm);
+  const exact = candidates.filter((c) => c.current === norm);
+  // Outside `pre-*` the DOM collapses whitespace runs, so a source value holding
+  // `\n` shows as a space; collapsing instead of stripping keeps words apart.
+  const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
+  const matches =
+    exact.length > 0 ? exact : candidates.filter((c) => collapse(c.current) === collapse(norm));
   if (matches.length === 0) {
     return { error: 'no text candidate matches the current value' };
   }
