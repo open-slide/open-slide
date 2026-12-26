@@ -48,6 +48,7 @@ import { SafePage, SlideErrorScreen } from '../components/slide-error';
 import { isDeckWarmed, markDeckWarmed, SlidePreloadLayer } from '../components/slide-preload-layer';
 import { SlidePageProvider } from '../lib/page-context';
 import { CANVAS_HEIGHT, CANVAS_WIDTH, type SlideModule } from '../lib/sdk';
+import { adjacentPresentedIndex, skippedPages } from '../lib/skip';
 import { loadSlide, slideIds } from '../lib/slides';
 import { useSlideModule } from '../lib/use-slide-module';
 
@@ -193,6 +194,10 @@ export function Presenter() {
   const pages = slide.default;
   const total = pages.length;
   const index = Math.max(0, Math.min(total - 1, state?.index ?? 0));
+  const skipped = skippedPages(pages);
+  const nextPresented = adjacentPresentedIndex(skipped, index, 1);
+  // A skipped page is never reached in order, so its budget is not part of the plan.
+  const plannedDurations = slide.durations?.map((d, i) => (skipped[i] ? undefined : d));
   const note = slide.notes?.[index];
   const blackout = state?.blackout ?? null;
   const startedAt = ownStart ?? state?.startedAt ?? localStart;
@@ -221,9 +226,9 @@ export function Presenter() {
   const stepCount = Math.max(0, state?.stepCount ?? 0);
 
   const stepsRemaining = stepIndex < stepCount;
-  const hasNextSlide = index < total - 1;
+  const hasNextSlide = nextPresented !== null;
   const hasNext = stepsRemaining || hasNextSlide;
-  const nextPageIndex = stepsRemaining ? index : Math.min(total - 1, index + 1);
+  const nextPageIndex = stepsRemaining ? index : (nextPresented ?? index);
   const nextRevealed = stepsRemaining ? stepIndex + 1 : 0;
 
   const CurrentPage = pages[index];
@@ -262,8 +267,8 @@ export function Presenter() {
         connected={hasProjection}
         onSwitchDeck={switchDeck}
         scheduleDelta={
-          slide.durations && (
-            <ScheduleDelta pageTimes={pageTimes} durations={slide.durations} index={index} />
+          plannedDurations && (
+            <ScheduleDelta pageTimes={pageTimes} durations={plannedDurations} index={index} />
           )
         }
       />
@@ -281,7 +286,7 @@ export function Presenter() {
               showBudget={slide.durations !== undefined}
             >
               <SlideCanvas flat design={slide.design}>
-                <SlidePageProvider index={index} total={total}>
+                <SlidePageProvider index={index} total={total} pages={pages}>
                   <PreviewStepHost revealed={stepIndex}>
                     <SafePage page={CurrentPage} />
                   </PreviewStepHost>
@@ -307,7 +312,7 @@ export function Presenter() {
                 total={total}
                 stepIndex={stepIndex}
                 stepCount={stepCount}
-                canPrev={index > 0 || stepIndex > 0}
+                canPrev={adjacentPresentedIndex(skipped, index, -1) !== null || stepIndex > 0}
                 canNext={hasNext}
                 blackout={blackout}
                 startedAt={startedAt}
@@ -337,7 +342,7 @@ export function Presenter() {
                 >
                   {NextPage ? (
                     <SlideCanvas flat freezeMotion design={slide.design}>
-                      <SlidePageProvider index={nextPageIndex} total={total}>
+                      <SlidePageProvider index={nextPageIndex} total={total} pages={pages}>
                         <PreviewStepHost revealed={nextRevealed}>
                           <SafePage page={NextPage} />
                         </PreviewStepHost>
