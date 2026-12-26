@@ -47,7 +47,7 @@ import { SlideCanvas } from '../components/slide-canvas';
 import { SafePage, SlideErrorScreen } from '../components/slide-error';
 import { isDeckWarmed, markDeckWarmed, SlidePreloadLayer } from '../components/slide-preload-layer';
 import { SlidePageProvider } from '../lib/page-context';
-import { CANVAS_HEIGHT, CANVAS_WIDTH, type SlideModule } from '../lib/sdk';
+import { CANVAS_HEIGHT, CANVAS_WIDTH, pageNotes, type SlideModule } from '../lib/sdk';
 import { loadSlide, slideIds } from '../lib/slides';
 import { useSlideModule } from '../lib/use-slide-module';
 
@@ -193,7 +193,9 @@ export function Presenter() {
   const pages = slide.default;
   const total = pages.length;
   const index = Math.max(0, Math.min(total - 1, state?.index ?? 0));
-  const note = slide.notes?.[index];
+  const note = pageNotes(slide, index);
+  const budgets = pages.map((page) => pageBudget(page));
+  const hasBudgets = budgets.some((budget) => budget !== undefined);
   const blackout = state?.blackout ?? null;
   const startedAt = ownStart ?? state?.startedAt ?? localStart;
   const pageTimes = state?.pageTimes ?? localPageTimes;
@@ -262,9 +264,7 @@ export function Presenter() {
         connected={hasProjection}
         onSwitchDeck={switchDeck}
         scheduleDelta={
-          slide.durations && (
-            <ScheduleDelta pageTimes={pageTimes} durations={slide.durations} index={index} />
-          )
+          hasBudgets && <ScheduleDelta pageTimes={pageTimes} budgets={budgets} index={index} />
         }
       />
 
@@ -277,8 +277,8 @@ export function Presenter() {
             <NowShowing
               pageTimes={pageTimes}
               index={index}
-              budget={pageBudget(slide.durations, index)}
-              showBudget={slide.durations !== undefined}
+              budget={budgets[index]}
+              showBudget={hasBudgets}
             >
               <SlideCanvas flat design={slide.design}>
                 <SlidePageProvider index={index} total={total}>
@@ -439,18 +439,18 @@ function NowShowing({
 
 function ScheduleDelta({
   pageTimes,
-  durations,
+  budgets,
   index,
 }: {
   pageTimes: PageTimes;
-  durations: (number | undefined)[];
+  budgets: (number | undefined)[];
   index: number;
 }) {
   const t = useLocale();
   const now = useNow();
   // Truncate like the page timer's whole seconds so an overrun reads the same
   // here as in the slide's `+mm:ss` badge.
-  const delta = Math.trunc(scheduleDeltaMs(pageTimes, durations, index, now) / 1000);
+  const delta = Math.trunc(scheduleDeltaMs(pageTimes, budgets, index, now) / 1000);
   const time = formatClock(Math.abs(delta));
   const label =
     delta > 0
@@ -1000,7 +1000,7 @@ function SpeakerNotes({ index, note }: { index: number; note: string | undefined
           <span className="text-muted-foreground">
             {t.presenter.noNotesPrefix}
             <code className="rounded-[3px] bg-muted px-1 py-0.5 font-mono text-[0.9em]">
-              export const notes = […]
+              Page.notes = '…'
             </code>
             {t.presenter.noNotesSuffix}
           </span>

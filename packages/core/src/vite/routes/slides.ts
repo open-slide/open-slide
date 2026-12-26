@@ -4,13 +4,11 @@ import { addPageInSource, duplicatePageInSource } from '../../editing/page-ops.t
 import {
   createBlankSlideDir,
   duplicateSlideDir,
-  PAGE_ALIGNED_EXPORTS,
-  type PageAlignedExport,
   pageLayoutOfSource,
-  removePageAlignedElementInSource,
+  removeNotesElementInSource,
   removePageFromDefaultExportInSource,
   reorderDefaultExportPagesInSource,
-  reorderPageAlignedArrayInSource,
+  reorderNotesArrayInSource,
   resolveSlideEntry,
   rmSlideDir,
   SLIDE_ID_RE,
@@ -51,19 +49,6 @@ function editSlideSource(entry: string, edit: (source: string) => SourceEdit): P
   });
 }
 type SlidePatchBody = { name?: unknown };
-
-function alignPageExports(
-  source: string,
-  align: (source: string, exportName: PageAlignedExport) => string | null,
-): { source: string } | { invalid: PageAlignedExport } {
-  let next = source;
-  for (const exportName of PAGE_ALIGNED_EXPORTS) {
-    const aligned = align(next, exportName);
-    if (aligned === null) return { invalid: exportName };
-    next = aligned;
-  }
-  return { source: next };
-}
 
 export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): void {
   server.middlewares.use('/__slides', async (req, res, next) => {
@@ -112,17 +97,15 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
               error: 'could not reorder pages — order must be a permutation of the existing array',
             };
           }
-          const aligned = alignPageExports(reordered, (src, exportName) =>
-            reorderPageAlignedArrayInSource(src, exportName, order),
-          );
-          if ('invalid' in aligned) {
+          const withNotes = reorderNotesArrayInSource(reordered, order);
+          if (withNotes === null) {
             return {
               ok: false,
               status: 422,
-              error: `could not reorder pages — \`${aligned.invalid}\` export has an unexpected shape`,
+              error: 'could not reorder pages — `notes` export has an unexpected shape',
             };
           }
-          return { ok: true, source: aligned.source };
+          return { ok: true, source: withNotes };
         });
         if (!result.ok) return json(res, result.status, { error: result.error });
         return json(res, 200, {
@@ -163,7 +146,7 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
             return {
               ok: false,
               status: 422,
-              error: `could not ${isAdd ? 'add' : 'duplicate'} page — index out of range, or the default export or a page-aligned export has an unexpected shape`,
+              error: `could not ${isAdd ? 'add' : 'duplicate'} page — index out of range, or the default export or the \`notes\` export has an unexpected shape`,
             };
           }
           const updated = removePageFromDefaultExportInSource(source, pageIndex);
@@ -174,17 +157,15 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
               error: 'could not delete page — index out of range or default export is not an array',
             };
           }
-          const aligned = alignPageExports(updated, (src, exportName) =>
-            removePageAlignedElementInSource(src, exportName, pageIndex),
-          );
-          if ('invalid' in aligned) {
+          const withNotes = removeNotesElementInSource(updated, pageIndex);
+          if (withNotes === null) {
             return {
               ok: false,
               status: 422,
-              error: `could not delete page — \`${aligned.invalid}\` export has an unexpected shape`,
+              error: 'could not delete page — `notes` export has an unexpected shape',
             };
           }
-          return { ok: true, source: aligned.source };
+          return { ok: true, source: withNotes };
         });
         if (!result.ok) return json(res, result.status, { error: result.error });
         return json(res, 200, {

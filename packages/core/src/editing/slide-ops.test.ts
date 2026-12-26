@@ -4,14 +4,14 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   createBlankSlideDir,
-  duplicatePageAlignedElementInSource,
+  duplicateNotesElementInSource,
   duplicatePageInDefaultExportInSource,
   duplicateSlideDir,
-  removePageAlignedElementInSource,
+  removeNotesElementInSource,
   removePageFromDefaultExportInSource,
   renameSlideDir,
   reorderDefaultExportPagesInSource,
-  reorderPageAlignedArrayInSource,
+  reorderNotesArrayInSource,
   slugifyTitle,
   updateMetaTitleInSource,
   validateSlideName,
@@ -298,10 +298,10 @@ export default [A, B, C];
   });
 });
 
-describe('reorderPageAlignedArrayInSource', () => {
+describe('reorderNotesArrayInSource', () => {
   it('returns the source unchanged when there is no notes export', () => {
     const source = `export default [];\n`;
-    expect(reorderPageAlignedArrayInSource(source, 'notes', [])).toBe(source);
+    expect(reorderNotesArrayInSource(source, [])).toBe(source);
   });
 
   it('reorders notes alongside pages', () => {
@@ -314,7 +314,7 @@ describe('reorderPageAlignedArrayInSource', () => {
       'export default [A, B, C];',
       '',
     ].join('\n');
-    const out = reorderPageAlignedArrayInSource(source, 'notes', [2, 0, 1]);
+    const out = reorderNotesArrayInSource(source, [2, 0, 1]);
     expect(out).not.toBeNull();
     expect(out).toContain(
       'export const notes: (string | undefined)[] = [\n  "third",\n  "first",\n  "second",\n];',
@@ -331,14 +331,14 @@ describe('reorderPageAlignedArrayInSource', () => {
       'export default [A, B];',
       '',
     ].join('\n');
-    const out = reorderPageAlignedArrayInSource(source, 'notes', [1, 0]);
+    const out = reorderNotesArrayInSource(source, [1, 0]);
     expect(out).not.toBeNull();
     expect(out).toContain('export const notes = [\n  "second",\n  `multi\nline`,\n];');
   });
 
   it('pads with undefined when notes is shorter than pages', () => {
     const source = ['export const notes = ["only"];', 'export default [A, B, C];', ''].join('\n');
-    const out = reorderPageAlignedArrayInSource(source, 'notes', [2, 0, 1]);
+    const out = reorderNotesArrayInSource(source, [2, 0, 1]);
     expect(out).not.toBeNull();
     expect(out).toContain('export const notes = [\n  undefined,\n  "only",\n];');
   });
@@ -353,7 +353,7 @@ describe('reorderPageAlignedArrayInSource', () => {
       'export default [A, B, C];',
       '',
     ].join('\n');
-    const out = reorderPageAlignedArrayInSource(source, 'notes', [2, 0, 1]);
+    const out = reorderNotesArrayInSource(source, [2, 0, 1]);
     expect(out).not.toBeNull();
     expect(out).toContain('export const notes = [\n  undefined,\n  undefined,\n  "kept",\n];');
   });
@@ -362,81 +362,69 @@ describe('reorderPageAlignedArrayInSource', () => {
     const source = ['export const notes = [', '  "x",', '];', 'export default [A, B];', ''].join(
       '\n',
     );
-    const out = reorderPageAlignedArrayInSource(source, 'notes', [1, 1]);
+    const out = reorderNotesArrayInSource(source, [1, 1]);
     expect(out).not.toBeNull();
     expect(out).toContain('export const notes = [];');
   });
 
   it('returns the source unchanged for an identity-like reorder of an empty notes array', () => {
     const source = `export const notes = [];\nexport default [A, B];\n`;
-    expect(reorderPageAlignedArrayInSource(source, 'notes', [0, 1])).toBe(source);
+    expect(reorderNotesArrayInSource(source, [0, 1])).toBe(source);
   });
 
   it('returns null on out-of-range indices', () => {
     const source = `export const notes = ["a", "b"];\nexport default [A, B];\n`;
-    expect(reorderPageAlignedArrayInSource(source, 'notes', [-1, 0])).toBeNull();
+    expect(reorderNotesArrayInSource(source, [-1, 0])).toBeNull();
   });
 
   it('reorders an array wrapped in `satisfies` or `as const`, keeping the wrapper', () => {
     const satisfies = [
-      'export const durations = [30, 60, 90] satisfies (number | undefined)[];',
+      'export const notes = ["30", "60", "90"] satisfies (string | undefined)[];',
       'export default [A, B, C];',
       '',
     ].join('\n');
-    expect(reorderPageAlignedArrayInSource(satisfies, 'durations', [2, 0, 1])).toContain(
-      'export const durations = [\n  90,\n  30,\n  60,\n] satisfies (number | undefined)[];',
+    expect(reorderNotesArrayInSource(satisfies, [2, 0, 1])).toContain(
+      'export const notes = [\n  "90",\n  "30",\n  "60",\n] satisfies (string | undefined)[];',
     );
 
     const asConst = [
-      'export const durations = [30, 60] as const;',
+      'export const notes = ["30", "60"] as const;',
       'export default [A, B];',
       '',
     ].join('\n');
-    expect(reorderPageAlignedArrayInSource(asConst, 'durations', [1, 0])).toContain(
-      'export const durations = [\n  60,\n  30,\n] as const;',
+    expect(reorderNotesArrayInSource(asConst, [1, 0])).toContain(
+      'export const notes = [\n  "60",\n  "30",\n] as const;',
     );
   });
 
   it('returns null when notes is not an array literal', () => {
     const source = `export const notes = "oops";\nexport default [A];\n`;
-    expect(reorderPageAlignedArrayInSource(source, 'notes', [0])).toBeNull();
-  });
-
-  it('reorders durations and leaves notes to its own pass', () => {
-    const source = [
-      'export const notes = ["a", "b"];',
-      'export const durations: (number | undefined)[] = [30, 60];',
-      'export default [A, B];',
-      '',
-    ].join('\n');
-    const out = reorderPageAlignedArrayInSource(source, 'durations', [1, 0]);
-    expect(out).toContain('export const notes = ["a", "b"];');
-    expect(out).toContain('export const durations: (number | undefined)[] = [\n  60,\n  30,\n];');
+    expect(reorderNotesArrayInSource(source, [0])).toBeNull();
   });
 
   it('moves same-line and own-line comments with their entry', () => {
     const source = [
-      'export const durations = [',
+      'export const notes = [',
       '  // Part 1',
-      '  30, // Cover',
+      '  "30", // Cover',
       '  undefined, // Agenda',
       '  // Part 2',
       '  /* wrap-up */',
-      '  90 /* mid */, // Closing',
+      '  "90" /* mid */, // Closing',
       '  // end of talk',
       '];',
       'export default [Cover, Agenda, Closing];',
       '',
     ].join('\n');
-    const out = reorderPageAlignedArrayInSource(source, 'durations', [2, 0, 1]);
+    const out = reorderNotesArrayInSource(source, [2, 0, 1]);
     expect(out).toContain(
       [
-        'export const durations = [',
+        'export const notes = [',
         '  // Part 2',
         '  /* wrap-up */',
-        '  90, /* mid */ // Closing',
+        '  "90", /* mid */ // Closing',
         '  // Part 1',
-        '  30, // Cover',
+        '  "30", // Cover',
         '  undefined, // Agenda',
         '  // end of talk',
         '];',
@@ -453,37 +441,37 @@ describe('reorderPageAlignedArrayInSource', () => {
       'export default [A, B];',
       '',
     ].join('\n');
-    const out = reorderPageAlignedArrayInSource(source, 'notes', [1, 0]);
+    const out = reorderNotesArrayInSource(source, [1, 0]);
     expect(out).toContain('export const notes = [\n  t(/* inline */ "second"),\n  `first`,\n];');
   });
 
   it('keeps a commented trailing undefined', () => {
     const source = [
-      'export const durations = [',
-      '  30,',
-      '  // TODO: budget the demo',
+      'export const notes = [',
+      '  "30",',
+      '  // TODO: script the demo',
       '  undefined,',
       '];',
       'export default [A, B];',
       '',
     ].join('\n');
-    const out = reorderPageAlignedArrayInSource(source, 'durations', [1, 0]);
+    const out = reorderNotesArrayInSource(source, [1, 0]);
     expect(out).toContain(
-      'export const durations = [\n  // TODO: budget the demo\n  undefined,\n  30,\n];',
+      'export const notes = [\n  // TODO: script the demo\n  undefined,\n  "30",\n];',
     );
   });
 
   it('is a no-op for an identity reorder of a commented array', () => {
     const source = [
-      'export const durations = [',
+      'export const notes = [',
       '  // Part 1',
-      '  30, // Cover',
-      '  45, // Agenda',
+      '  "30", // Cover',
+      '  "45", // Agenda',
       '];',
       'export default [Cover, Agenda];',
       '',
     ].join('\n');
-    expect(reorderPageAlignedArrayInSource(source, 'durations', [0, 1])).toBe(source);
+    expect(reorderNotesArrayInSource(source, [0, 1])).toBe(source);
   });
 });
 
@@ -593,10 +581,10 @@ export default [
   });
 });
 
-describe('removePageAlignedElementInSource', () => {
+describe('removeNotesElementInSource', () => {
   it('returns the source unchanged when there is no notes export', () => {
     const source = `export default [A, B];\n`;
-    expect(removePageAlignedElementInSource(source, 'notes', 0)).toBe(source);
+    expect(removeNotesElementInSource(source, 0)).toBe(source);
   });
 
   it('removes the note aligned with the deleted page', () => {
@@ -609,83 +597,83 @@ describe('removePageAlignedElementInSource', () => {
       'export default [A, B, C];',
       '',
     ].join('\n');
-    const out = removePageAlignedElementInSource(source, 'notes', 1);
+    const out = removeNotesElementInSource(source, 1);
     expect(out).not.toBeNull();
     expect(out).toContain('export const notes = [\n  "first",\n  "third",\n];');
   });
 
   it('leaves notes untouched when the deleted page is past the recorded notes', () => {
     const source = ['export const notes = ["only"];', 'export default [A, B, C];', ''].join('\n');
-    expect(removePageAlignedElementInSource(source, 'notes', 2)).toBe(source);
+    expect(removeNotesElementInSource(source, 2)).toBe(source);
   });
 
   it('collapses to [] when the last remaining note is removed', () => {
     const source = ['export const notes = ["x"];', 'export default [A, B];', ''].join('\n');
-    const out = removePageAlignedElementInSource(source, 'notes', 0);
+    const out = removeNotesElementInSource(source, 0);
     expect(out).not.toBeNull();
     expect(out).toContain('export const notes = [];');
   });
 
   it('returns null on a negative index', () => {
     const source = `export const notes = ["a", "b"];\nexport default [A, B];\n`;
-    expect(removePageAlignedElementInSource(source, 'notes', -1)).toBeNull();
+    expect(removeNotesElementInSource(source, -1)).toBeNull();
   });
 
   it('returns null when notes is not an array literal', () => {
     const source = `export const notes = "oops";\nexport default [A];\n`;
-    expect(removePageAlignedElementInSource(source, 'notes', 0)).toBeNull();
+    expect(removeNotesElementInSource(source, 0)).toBeNull();
   });
 
   it('removes a duration and its comment', () => {
     const source = [
-      'export const durations = [',
-      '  30, // Cover',
-      '  45, // Agenda',
-      '  90, // Demo',
+      'export const notes = [',
+      '  "30", // Cover',
+      '  "45", // Agenda',
+      '  "90", // Demo',
       '];',
       'export default [Cover, Agenda, Demo];',
       '',
     ].join('\n');
-    const out = removePageAlignedElementInSource(source, 'durations', 1);
-    expect(out).toContain('export const durations = [\n  30, // Cover\n  90, // Demo\n];');
+    const out = removeNotesElementInSource(source, 1);
+    expect(out).toContain('export const notes = [\n  "30", // Cover\n  "90", // Demo\n];');
   });
 
   it('hands own-line comments of the removed entry to the next one', () => {
     const source = [
-      'export const durations = [',
-      '  30, // Cover',
+      'export const notes = [',
+      '  "30", // Cover',
       '  // Part 2',
-      '  45, // Agenda',
-      '  90, // Demo',
+      '  "45", // Agenda',
+      '  "90", // Demo',
       '];',
       'export default [Cover, Agenda, Demo];',
       '',
     ].join('\n');
-    const out = removePageAlignedElementInSource(source, 'durations', 1);
+    const out = removeNotesElementInSource(source, 1);
     expect(out).toContain(
-      'export const durations = [\n  30, // Cover\n  // Part 2\n  90, // Demo\n];',
+      'export const notes = [\n  "30", // Cover\n  // Part 2\n  "90", // Demo\n];',
     );
   });
 
   it('keeps own-line comments of a removed last entry at the end', () => {
     const source = [
-      'export const durations = [',
-      '  30,',
+      'export const notes = [',
+      '  "30",',
       '  // Closing',
-      '  90,',
+      '  "90",',
       '];',
       'export default [A, B];',
       '',
     ].join('\n');
-    const out = removePageAlignedElementInSource(source, 'durations', 1);
-    expect(out).toContain('export const durations = [\n  30,\n  // Closing\n];');
+    const out = removeNotesElementInSource(source, 1);
+    expect(out).toContain('export const notes = [\n  "30",\n  // Closing\n];');
   });
 });
 
-describe('duplicatePageAlignedElementInSource', () => {
+describe('duplicateNotesElementInSource', () => {
   it('returns the source unchanged when there is no notes export', () => {
     const source = `export default [A, B];\n`;
-    expect(duplicatePageAlignedElementInSource(source, 'notes', 0)).toBe(source);
+    expect(duplicateNotesElementInSource(source, 0)).toBe(source);
   });
 
   it('inserts a copy of the duplicated page note right after it', () => {
@@ -698,7 +686,7 @@ describe('duplicatePageAlignedElementInSource', () => {
       'export default [A, B, C];',
       '',
     ].join('\n');
-    const out = duplicatePageAlignedElementInSource(source, 'notes', 1);
+    const out = duplicateNotesElementInSource(source, 1);
     expect(out).not.toBeNull();
     expect(out).toContain(
       'export const notes = [\n  "first",\n  "second",\n  "second",\n  "third",\n];',
@@ -715,7 +703,7 @@ describe('duplicatePageAlignedElementInSource', () => {
       'export default [A, B];',
       '',
     ].join('\n');
-    const out = duplicatePageAlignedElementInSource(source, 'notes', 0);
+    const out = duplicateNotesElementInSource(source, 0);
     expect(out).not.toBeNull();
     expect(out).toContain(
       'export const notes = [\n  `multi\nline`,\n  `multi\nline`,\n  "second",\n];',
@@ -724,46 +712,46 @@ describe('duplicatePageAlignedElementInSource', () => {
 
   it('leaves notes untouched when the duplicated page is past the recorded notes', () => {
     const source = ['export const notes = ["only"];', 'export default [A, B, C];', ''].join('\n');
-    expect(duplicatePageAlignedElementInSource(source, 'notes', 2)).toBe(source);
+    expect(duplicateNotesElementInSource(source, 2)).toBe(source);
   });
 
   it('returns null on a negative index', () => {
     const source = `export const notes = ["a", "b"];\nexport default [A, B];\n`;
-    expect(duplicatePageAlignedElementInSource(source, 'notes', -1)).toBeNull();
+    expect(duplicateNotesElementInSource(source, -1)).toBeNull();
   });
 
   it('returns null when notes is not an array literal', () => {
     const source = `export const notes = "oops";\nexport default [A];\n`;
-    expect(duplicatePageAlignedElementInSource(source, 'notes', 0)).toBeNull();
+    expect(duplicateNotesElementInSource(source, 0)).toBeNull();
   });
 
   it('duplicates a duration along with its comment', () => {
     const source = [
-      'export const durations = [',
-      '  30, // Cover',
-      '  90, // Demo',
+      'export const notes = [',
+      '  "30", // Cover',
+      '  "90", // Demo',
       '];',
       'export default [Cover, Demo];',
       '',
     ].join('\n');
-    const out = duplicatePageAlignedElementInSource(source, 'durations', 1);
+    const out = duplicateNotesElementInSource(source, 1);
     expect(out).toContain(
-      'export const durations = [\n  30, // Cover\n  90, // Demo\n  90, // Demo\n];',
+      'export const notes = [\n  "30", // Cover\n  "90", // Demo\n  "90", // Demo\n];',
     );
   });
 
   it('does not copy own-line comments onto the duplicate', () => {
     const source = [
-      'export const durations = [',
+      'export const notes = [',
       '  // Part 1',
-      '  30, // Cover',
+      '  "30", // Cover',
       '];',
       'export default [Cover];',
       '',
     ].join('\n');
-    const out = duplicatePageAlignedElementInSource(source, 'durations', 0);
+    const out = duplicateNotesElementInSource(source, 0);
     expect(out).toContain(
-      'export const durations = [\n  // Part 1\n  30, // Cover\n  30, // Cover\n];',
+      'export const notes = [\n  // Part 1\n  "30", // Cover\n  "30", // Cover\n];',
     );
   });
 });

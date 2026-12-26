@@ -134,8 +134,7 @@ test.describe('dev server http api', () => {
     expect((await res.json()) as { ok: boolean }).toMatchObject({ ok: true });
 
     const source = await readSlideSource('api-notes');
-    expect(source).toContain('export const notes');
-    expect(source).toContain('API speaker note');
+    expect(source).toContain('Only.notes = "API speaker note";');
   });
 
   test('design endpoint creates and resets a design declaration', async ({ request }) => {

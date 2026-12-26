@@ -2,11 +2,9 @@ import * as t from '@babel/types';
 import { parseSource } from './babel-walk.ts';
 import { applySplices, type Splice } from './edit-ops.ts';
 import {
-  duplicatePageAlignedElementInSource,
+  duplicateNotesElementInSource,
   duplicatePageInDefaultExportInSource,
-  insertPageAlignedElementInSource,
-  PAGE_ALIGNED_EXPORTS,
-  type PageAlignedExport,
+  insertNotesElementInSource,
 } from './slide-ops.ts';
 import {
   defaultExportArray,
@@ -18,18 +16,6 @@ import {
 
 const BLANK_ROOT =
   "<div style={{ width: '100%', height: '100%', background: 'var(--osd-bg, #ffffff)', color: 'var(--osd-text, #111111)' }} />";
-
-function alignPageExports(
-  source: string,
-  align: (source: string, exportName: PageAlignedExport) => string | null,
-): string | null {
-  let next: string | null = source;
-  for (const exportName of PAGE_ALIGNED_EXPORTS) {
-    if (next === null) return null;
-    next = align(next, exportName);
-  }
-  return next;
-}
 
 function uniqueName(taken: Set<string>, base: string, first: number): string {
   for (let suffix = first; ; suffix++) {
@@ -76,7 +62,7 @@ function blankRoot(ast: t.File, source: string, page: PageComponent | null): str
 }
 
 // Static assignments such as `Cover.transition = …` belong to the component.
-function staticAssignments(ast: t.File, name: string): t.ExpressionStatement[] {
+export function staticAssignments(ast: t.File, name: string): t.ExpressionStatement[] {
   return ast.program.body.filter(
     (statement): statement is t.ExpressionStatement =>
       t.isExpressionStatement(statement) &&
@@ -133,11 +119,7 @@ export function addPageInSource(source: string, index: number): string | null {
     arrayInsertSplice(source, array, index, name),
   ];
   const result = applySplices(source, splices);
-  return result.ok
-    ? alignPageExports(result.source, (src, exportName) =>
-        insertPageAlignedElementInSource(src, exportName, index + 1),
-      )
-    : null;
+  return result.ok ? insertNotesElementInSource(result.source, index + 1) : null;
 }
 
 /**
@@ -148,11 +130,7 @@ export function addPageInSource(source: string, index: number): string | null {
 export function duplicatePageInSource(source: string, index: number): string | null {
   const repeated = () => {
     const updated = duplicatePageInDefaultExportInSource(source, index);
-    return updated === null
-      ? null
-      : alignPageExports(updated, (src, exportName) =>
-          duplicatePageAlignedElementInSource(src, exportName, index),
-        );
+    return updated === null ? null : duplicateNotesElementInSource(updated, index);
   };
   const ast = parseSource(source);
   const array = ast && defaultExportArray(ast);
@@ -193,9 +171,5 @@ export function duplicatePageInSource(source: string, index: number): string | n
     });
   }
   const result = applySplices(source, splices);
-  return result.ok
-    ? alignPageExports(result.source, (src, exportName) =>
-        duplicatePageAlignedElementInSource(src, exportName, index),
-      )
-    : repeated();
+  return result.ok ? duplicateNotesElementInSource(result.source, index) : repeated();
 }

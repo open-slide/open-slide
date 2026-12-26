@@ -260,7 +260,7 @@ export function unresolvedNames(ast: t.File, node: t.Node, extra?: Iterable<stri
   return [...freeIdentifiers(node)].filter((name) => !known.has(name) && !VALUE_GLOBALS.has(name));
 }
 
-function unwrapExpression(node: t.Node | null | undefined): t.Node | null {
+export function unwrapExpression(node: t.Node | null | undefined): t.Node | null {
   let current = node ?? null;
   while (
     current &&

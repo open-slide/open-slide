@@ -624,6 +624,10 @@ const Cover: Page = () => (
     <MetaCell x={col(8)} label="Date" value="Oct 21, 2026 · 9:30 PT" />
   </Stage>
 );
+Cover.notes = `Walk on while the room settles. Wait for quiet.
+"Good morning, San Francisco. Welcome to Pier 48, and welcome to Ship '26."
+"We have a lot to show you today, and one thing we've been building for two years."
+Click.`;
 
 const Spark = ({ data, step = false }: { data: number[]; step?: boolean }) => {
   const gid = `lt-spark-${useId().replace(/:/g, '')}`;
@@ -766,6 +770,10 @@ const Year: Page = () => (
     />
   </Stage>
 );
+Year.notes = `"First, a look back at the year."
+Left to right: "Four point eight million deployments every week, up sixty-two percent. One point two trillion requests served. Six new compute regions, eighteen in total."
+Land on the last cell: "And the median cold start is down a third, to two hundred and ten milliseconds."
+Beat. "We're proud of that number. But it's not the one that hurts most." Click.`;
 
 const NODE_Y = 536;
 const NODE_W = 192;
@@ -1120,6 +1128,11 @@ const Problem: Page = () => (
     <RouteScene fabric={false} />
   </Stage>
 );
+Problem.notes = `"Here's the one that hurts."
+"Your users are everywhere. Your data usually lives in one place."
+Trace the diagram: "A shopper in Singapore. The edge is four milliseconds away. The function runs right there. Then it needs Postgres, in Virginia."
+"Three queries. Three trips across the Pacific and back. Six hundred and thirty-six milliseconds of waiting."
+Point at the bar: "Eight hundred and sixty-two milliseconds before the first byte. Most of it is the ocean." Click.`;
 
 const WithFabric: Page = () => (
   <Stage section="The fix">
@@ -1139,6 +1152,11 @@ const WithFabric: Page = () => (
     <RouteScene fabric />
   </Stage>
 );
+WithFabric.notes = `Let the function glide across before you speak.
+"Now move the function instead."
+"One trip across. The three queries now happen inside the same data center: one point three milliseconds each."
+"The cold start drops from two-ten to eighteen, because there's a snapshot waiting."
+"Same page. Two hundred and fifty milliseconds." Pause. Click.`;
 
 const ISO_CX = (col(7) + FR) / 2;
 const ISO_TOP = 262;
@@ -1376,6 +1394,11 @@ const Announce: Page = () => {
     </Stage>
   );
 };
+Announce.notes = `Say the name slowly.
+"This is Lattice Fabric."
+"A compute layer that runs every function next to the data it reads. You don't choose the region. Fabric does."
+Read the three facts: "Eighteen-millisecond cold starts. Three point four times faster to first byte. One line of config."
+"It's in public beta, starting today." Click.`;
 
 const Flow = ({
   d,
@@ -1657,6 +1680,11 @@ const Architecture: Page = () => {
     </Stage>
   );
 };
+Architecture.notes = `"Here's how it works. Three steps."
+Click: "Route. The nearest of our one hundred twenty-six edge locations takes the request and hands it to the Fabric router."
+Click: "Place. The router knows which data each route reads, so it sends the request to that region. Cart goes to Virginia, recommendations to Frankfurt, stock to Tokyo."
+Click: "Warm. A snapshot is already waiting there. It boots in eighteen milliseconds."
+"All of this happens before your code runs." Click.`;
 
 const TLine = ({
   at,
@@ -2018,6 +2046,10 @@ const Deploy: Page = () => (
     <DeployCard />
   </Stage>
 );
+Deploy.notes = `"And you deploy exactly the way you do today."
+Walk the log: "Upload, build, and then one new step: Fabric places each function next to its data, and snapshots it."
+"Twenty-three seconds, and Halyard's storefront is live with Fabric."
+Point at the card: "Ready. Twelve functions, three regions. Same Git flow." Click.`;
 
 const K = ({ children }: { children: ReactNode }) => (
   <span style={{ color: PINK }}>{children}</span>
@@ -2196,6 +2228,10 @@ const Config: Page = () => (
     />
   </Stage>
 );
+Config.notes = `"How do you turn it on?"
+Point at the highlighted line. "That's it. fabric: true."
+"Fabric reads your database bindings at build time. It places every route next to the data it queries. And it keeps a warm snapshot in each of those regions."
+"If you prefer, Command K, Enable Fabric, from the dashboard." Click.`;
 
 type LL = [number, number];
 
@@ -2508,6 +2544,9 @@ const Regions: Page = () => (
     <RegionRow y={888} name="Sydney" code="syd1" p50={20} p99={99} />
   </Stage>
 );
+Regions.notes = `"Fabric isn't rolling out region by region. It's live everywhere, today."
+"All eighteen compute regions."
+Gesture at the table: "Median cold starts between sixteen and twenty-one milliseconds, wherever you are. p99 stays under one hundred and five." Click.`;
 
 const erf = (x: number) => {
   const s = Math.sign(x);
@@ -2773,6 +2812,10 @@ const Benchmarks: Page = () => (
     </div>
   </Stage>
 );
+Benchmarks.notes = `"We ran the benchmark the boring way."
+"Same Next.js storefront, same database in Virginia, traffic from nine regions. Fourteen million requests over three weeks."
+Left chart: "Median time to first byte goes from eight sixty-two to two-fifty. Three point four times faster, and the whole curve moves, not just the median."
+Right chart: "Cold starts: two-ten down to eighteen at p50. Eleven-hundred-forty down to ninety-six at p99." Click.`;
 
 const HalyardMark = () => (
   <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -2905,6 +2948,10 @@ const Customer: Page = () => (
     />
   </Stage>
 );
+Customer.notes = `"Halyard was one of our first design partners."
+Read the quote in full. Let it land.
+"Checkout time to first byte down sixty-four percent, seven-forty to two sixty-eight. A four point two percent lift in checkout conversion in the first thirty days."
+"And one line changed in their config." Click.`;
 
 const Milestone = ({
   x,
@@ -3052,6 +3099,11 @@ const Availability: Page = () => {
     </Stage>
   );
 };
+Availability.notes = `"So, when can you use it?"
+"Right now. Public beta starts today for every Pro and Enterprise team, in all eighteen regions."
+"In December, placement policies: pin routes, set allowlists, audit placements."
+"General availability in February, with the compute SLA, and Hobby plans included."
+"No added cost during the beta." Click.`;
 
 const CopyIcon = () => (
   <svg width={22} height={22} viewBox="0 0 16 16" fill="none" stroke={TER} strokeWidth={1.2}>
@@ -3134,6 +3186,10 @@ const Close: Page = () => {
     </Stage>
   );
 };
+Close.notes = `"One command to start."
+Pause on the command. "npx lattice at latest init."
+"Docs are live at lattice.dev slash fabric. Breakouts start at eleven in Hall B, and the team that built Fabric will be there."
+"Thank you. Go ship something."`;
 
 Cover.transition = settle;
 Problem.transition = morphTransition;
@@ -3145,65 +3201,6 @@ export const meta: SlideMeta = {
   title: 'Lattice — Ship ’26 keynote',
   createdAt: '2026-10-12T05:18:06.665Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `Walk on while the room settles. Wait for quiet.
-"Good morning, San Francisco. Welcome to Pier 48, and welcome to Ship '26."
-"We have a lot to show you today, and one thing we've been building for two years."
-Click.`,
-  `"First, a look back at the year."
-Left to right: "Four point eight million deployments every week, up sixty-two percent. One point two trillion requests served. Six new compute regions, eighteen in total."
-Land on the last cell: "And the median cold start is down a third, to two hundred and ten milliseconds."
-Beat. "We're proud of that number. But it's not the one that hurts most." Click.`,
-  `"Here's the one that hurts."
-"Your users are everywhere. Your data usually lives in one place."
-Trace the diagram: "A shopper in Singapore. The edge is four milliseconds away. The function runs right there. Then it needs Postgres, in Virginia."
-"Three queries. Three trips across the Pacific and back. Six hundred and thirty-six milliseconds of waiting."
-Point at the bar: "Eight hundred and sixty-two milliseconds before the first byte. Most of it is the ocean." Click.`,
-  `Let the function glide across before you speak.
-"Now move the function instead."
-"One trip across. The three queries now happen inside the same data center: one point three milliseconds each."
-"The cold start drops from two-ten to eighteen, because there's a snapshot waiting."
-"Same page. Two hundred and fifty milliseconds." Pause. Click.`,
-  `Say the name slowly.
-"This is Lattice Fabric."
-"A compute layer that runs every function next to the data it reads. You don't choose the region. Fabric does."
-Read the three facts: "Eighteen-millisecond cold starts. Three point four times faster to first byte. One line of config."
-"It's in public beta, starting today." Click.`,
-  `"Here's how it works. Three steps."
-Click: "Route. The nearest of our one hundred twenty-six edge locations takes the request and hands it to the Fabric router."
-Click: "Place. The router knows which data each route reads, so it sends the request to that region. Cart goes to Virginia, recommendations to Frankfurt, stock to Tokyo."
-Click: "Warm. A snapshot is already waiting there. It boots in eighteen milliseconds."
-"All of this happens before your code runs." Click.`,
-  `"And you deploy exactly the way you do today."
-Walk the log: "Upload, build, and then one new step: Fabric places each function next to its data, and snapshots it."
-"Twenty-three seconds, and Halyard's storefront is live with Fabric."
-Point at the card: "Ready. Twelve functions, three regions. Same Git flow." Click.`,
-  `"How do you turn it on?"
-Point at the highlighted line. "That's it. fabric: true."
-"Fabric reads your database bindings at build time. It places every route next to the data it queries. And it keeps a warm snapshot in each of those regions."
-"If you prefer, Command K, Enable Fabric, from the dashboard." Click.`,
-  `"Fabric isn't rolling out region by region. It's live everywhere, today."
-"All eighteen compute regions."
-Gesture at the table: "Median cold starts between sixteen and twenty-one milliseconds, wherever you are. p99 stays under one hundred and five." Click.`,
-  `"We ran the benchmark the boring way."
-"Same Next.js storefront, same database in Virginia, traffic from nine regions. Fourteen million requests over three weeks."
-Left chart: "Median time to first byte goes from eight sixty-two to two-fifty. Three point four times faster, and the whole curve moves, not just the median."
-Right chart: "Cold starts: two-ten down to eighteen at p50. Eleven-hundred-forty down to ninety-six at p99." Click.`,
-  `"Halyard was one of our first design partners."
-Read the quote in full. Let it land.
-"Checkout time to first byte down sixty-four percent, seven-forty to two sixty-eight. A four point two percent lift in checkout conversion in the first thirty days."
-"And one line changed in their config." Click.`,
-  `"So, when can you use it?"
-"Right now. Public beta starts today for every Pro and Enterprise team, in all eighteen regions."
-"In December, placement policies: pin routes, set allowlists, audit placements."
-"General availability in February, with the compute SLA, and Hobby plans included."
-"No added cost during the beta." Click.`,
-  `"One command to start."
-Pause on the command. "npx lattice at latest init."
-"Docs are live at lattice.dev slash fabric. Breakouts start at eleven in Hall B, and the team that built Fabric will be there."
-"Thank you. Go ship something."`,
-];
 
 export default [
   Cover,
