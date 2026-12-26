@@ -1052,19 +1052,32 @@ type AssetEditPlan = {
   attrSplice: Splice;
 };
 
+// Slide-local assets live next to index.tsx. A sibling module such as
+// components/Card.tsx must import them with ../assets, not ./assets.
+export function assetImportSpecifier(assetPath: string, sourceRel?: string | null): string {
+  if (!assetPath.startsWith('./assets/')) return assetPath;
+  const file = (sourceRel ?? '').replace(/\\/g, '/');
+  const slash = file.lastIndexOf('/');
+  if (slash <= 0) return assetPath;
+  const depth = file.slice(0, slash).split('/').length;
+  return `${'../'.repeat(depth)}${assetPath.slice(2)}`;
+}
+
 export function planAssetImport(
   ast: t.File,
   assetPath: string,
+  sourceRel?: string | null,
 ): { identifier: string; importSplice: Splice | null } {
+  const specifier = assetImportSpecifier(assetPath, sourceRel);
   const imports = findImports(ast);
   for (const imp of imports) {
-    if (imp.source === assetPath && imp.defaultIdent) {
+    if (imp.source === specifier && imp.defaultIdent) {
       return { identifier: imp.defaultIdent, importSplice: null };
     }
   }
-  const filename = assetPath.slice(assetPath.lastIndexOf('/') + 1);
+  const filename = specifier.slice(specifier.lastIndexOf('/') + 1);
   const identifier = safeAssetIdentifier(filename, collectTopLevelIdentifiers(ast));
-  const importStmt = `import ${identifier} from '${assetPath.replace(/'/g, "\\'")}';\n`;
+  const importStmt = `import ${identifier} from '${specifier.replace(/'/g, "\\'")}';\n`;
   const last = imports[imports.length - 1];
   const insertAt = last ? (last.node.end ?? 0) : 0;
   const prefix = last ? '\n' : '';
@@ -1076,13 +1089,14 @@ function planAssetAttr(
   element: t.JSXElement,
   attr: string,
   assetPath: string,
+  sourceRel?: string | null,
 ): AssetEditPlan | { error: string } {
   if (!attr || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(attr)) return { error: 'invalid attribute name' };
   if (!assetPath.startsWith('./assets/') && !assetPath.startsWith('@assets/')) {
     return { error: 'asset path must start with ./assets/ or @assets/' };
   }
 
-  const { identifier, importSplice } = planAssetImport(ast, assetPath);
+  const { identifier, importSplice } = planAssetImport(ast, assetPath, sourceRel);
   const opening = element.openingElement;
   const newAttr = `${attr}={${identifier}}`;
   const existing = findJsxAttr(opening, attr);
@@ -1101,6 +1115,7 @@ function planReplacePlaceholder(
   ast: t.File,
   element: t.JSXElement,
   assetPath: string,
+  sourceRel?: string | null,
 ): PlaceholderEditPlan | { error: string } {
   const opening = element.openingElement;
   if (!t.isJSXIdentifier(opening.name) || opening.name.name !== 'ImagePlaceholder') {
@@ -1114,7 +1129,7 @@ function planReplacePlaceholder(
   const width = readJsxNumberAttr(opening, 'width');
   const height = readJsxNumberAttr(opening, 'height');
 
-  const { identifier, importSplice } = planAssetImport(ast, assetPath);
+  const { identifier, importSplice } = planAssetImport(ast, assetPath, sourceRel);
 
   const styleParts: string[] = [];
   if (width != null) styleParts.push(`width: ${width}`);
@@ -1160,8 +1175,9 @@ export function applyEdit(
   line: number,
   column: number,
   ops: EditOp[],
+  sourceRel?: string | null,
 ): ApplyEditResult {
-  const plan = planEdit(source, line, column, ops);
+  const plan = planEdit(source, line, column, ops, false, sourceRel);
   if (!plan.ok) return plan;
   return plan.splices.length ? applySplices(source, plan.splices) : { ok: true, source };
 }
@@ -1172,6 +1188,7 @@ export function planEdit(
   column: number,
   ops: EditOp[],
   exactLocation = false,
+  sourceRel?: string | null,
 ): { ok: true; splices: Splice[] } | { ok: false; status: number; error: string } {
   if (ops.length === 0) return { ok: true, splices: [] };
 
@@ -1241,13 +1258,13 @@ export function planEdit(
   if (assetOps.length > 0 || placeholderOps.length > 0) {
     const importSplices: Splice[] = [];
     for (const op of assetOps) {
-      const plan = planAssetAttr(ast, element, op.attr, op.assetPath);
+      const plan = planAssetAttr(ast, element, op.attr, op.assetPath, sourceRel);
       if ('error' in plan) return { ok: false, status: 422, error: plan.error };
       splices.push(plan.attrSplice);
       if (plan.importSplice) importSplices.push(plan.importSplice);
     }
     for (const op of placeholderOps) {
-      const plan = planReplacePlaceholder(ast, element, op.assetPath);
+      const plan = planReplacePlaceholder(ast, element, op.assetPath, sourceRel);
       if ('error' in plan) return { ok: false, status: 422, error: plan.error };
       splices.push(plan.elementSplice);
       if (plan.importSplice) importSplices.push(plan.importSplice);

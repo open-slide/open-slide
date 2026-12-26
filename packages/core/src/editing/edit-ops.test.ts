@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { applyEdit, safeAssetIdentifier } from './edit-ops.ts';
+import { applyEdit, assetImportSpecifier, safeAssetIdentifier } from './edit-ops.ts';
+
+describe('assetImportSpecifier', () => {
+  it('walks up from a nested sibling and leaves entry paths alone', () => {
+    expect(assetImportSpecifier('./assets/photo.png', 'components/Card.tsx')).toBe(
+      '../assets/photo.png',
+    );
+    expect(assetImportSpecifier('./assets/photo.png', 'components/nested/Card.tsx')).toBe(
+      '../../assets/photo.png',
+    );
+    expect(assetImportSpecifier('./assets/photo.png', 'pages.tsx')).toBe('./assets/photo.png');
+    expect(assetImportSpecifier('./assets/photo.png', null)).toBe('./assets/photo.png');
+    expect(assetImportSpecifier('@assets/photo.png', 'components/Card.tsx')).toBe(
+      '@assets/photo.png',
+    );
+  });
+});
 
 describe('applyEdit / set-style', () => {
   // Every JSX opening tag in these synthetic sources sits at column 0;
@@ -1030,6 +1046,53 @@ describe('applyEdit / set-attr-asset', () => {
     ]);
     if (!r.ok) throw new Error(`expected ok, got ${r.error}`);
     expect(r.source).toContain('<img src={alt} alt="" />');
+  });
+
+  it('imports a slide asset relative to a nested sibling file', () => {
+    const src = ['export default [() => (', '<img alt="" />', ')];', ''].join('\n');
+    const r = applyEdit(
+      src,
+      2,
+      0,
+      [{ kind: 'set-attr-asset', attr: 'src', assetPath: './assets/photo.png' }],
+      'components/Card.tsx',
+    );
+    if (!r.ok) throw new Error(`expected ok, got ${r.error}`);
+    expect(r.source).toContain("import photo from '../assets/photo.png';");
+    expect(r.source).not.toContain("from './assets/photo.png'");
+  });
+
+  it('keeps an @assets import unchanged in a sibling file', () => {
+    const src = ['export default [() => (', '<img alt="" />', ')];', ''].join('\n');
+    const r = applyEdit(
+      src,
+      2,
+      0,
+      [{ kind: 'set-attr-asset', attr: 'src', assetPath: '@assets/photo.png' }],
+      'components/nested/Card.tsx',
+    );
+    if (!r.ok) throw new Error(`expected ok, got ${r.error}`);
+    expect(r.source).toContain("import photo from '@assets/photo.png';");
+  });
+
+  it('reuses a relative sibling import that is already present', () => {
+    const src = [
+      "import photo from '../assets/photo.png';",
+      'export default [() => (',
+      '<img alt="" />',
+      ')];',
+      '',
+    ].join('\n');
+    const r = applyEdit(
+      src,
+      3,
+      0,
+      [{ kind: 'set-attr-asset', attr: 'src', assetPath: './assets/photo.png' }],
+      'components/Card.tsx',
+    );
+    if (!r.ok) throw new Error(`expected ok, got ${r.error}`);
+    expect(r.source).toContain('<img src={photo} alt="" />');
+    expect(r.source.match(/from '\.\.\/assets\/photo\.png'/g)).toHaveLength(1);
   });
 
   it('rejects asset paths outside ./assets/', () => {
