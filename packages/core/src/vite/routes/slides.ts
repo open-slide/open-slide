@@ -1,6 +1,10 @@
 import fs from 'node:fs/promises';
 import type { ViteDevServer } from 'vite';
-import { addPageInSource, duplicatePageInSource } from '../../editing/page-ops.ts';
+import {
+  addPageInSource,
+  duplicatePageInSource,
+  setPagesSkipInSource,
+} from '../../editing/page-ops.ts';
 import {
   createBlankSlideDir,
   duplicateSlideDir,
@@ -131,6 +135,41 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
           order,
           layout: pageLayoutOfSource(result.source),
         });
+      }
+
+      const skipMatch = url.pathname.match(/^\/([^/]+)\/skip$/);
+      if (skipMatch && method === 'PUT') {
+        const requestCheck = validateMutationRequest(req, { requireJsonBody: true });
+        if (!requestCheck.ok) {
+          return json(res, requestCheck.status, { error: requestCheck.error });
+        }
+        const slideId = skipMatch[1];
+        if (!SLIDE_ID_RE.test(slideId)) return json(res, 400, { error: 'invalid slideId' });
+        const body = (await readBody(req)) as { pages?: unknown; skip?: unknown };
+        const pages = body.pages;
+        if (
+          !Array.isArray(pages) ||
+          pages.length === 0 ||
+          !pages.every((p) => Number.isInteger(p) && p >= 0)
+        ) {
+          return json(res, 400, { error: 'invalid pages' });
+        }
+        if (typeof body.skip !== 'boolean') return json(res, 400, { error: 'invalid skip' });
+        const skip = body.skip;
+        const entry = resolveSlideEntry(ctx.slidesRoot, slideId);
+        if (!entry) return json(res, 400, { error: 'invalid slideId' });
+        const result = await editSlideSource(entry, (source) => {
+          const updated = setPagesSkipInSource(source, pages as number[], skip);
+          if (updated !== null) return { ok: true, source: updated };
+          return {
+            ok: false,
+            status: 422,
+            error:
+              'could not update pages — each must be a named component listed once in a default export without spreads',
+          };
+        });
+        if (!result.ok) return json(res, result.status, { error: result.error });
+        return json(res, 200, { ok: true, slideId, pages, skip });
       }
 
       const pageOpMatch = url.pathname.match(/^\/([^/]+)\/pages\/(\d+)(?:\/([a-z]+))?$/);

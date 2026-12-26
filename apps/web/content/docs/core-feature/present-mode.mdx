@@ -15,6 +15,31 @@ fullscreen, scaled uniformly to fit the screen:
 - `Home` / `End` to jump to first / last.
 - `Esc` to exit.
 
+## Skipping pages
+
+Mark a page to keep it in the deck but leave it out of the talk — a backup
+chart, an appendix, a section you might cut on the day. Right-click its
+thumbnail and choose **Skip page**, or set it in code:
+
+```tsx
+const Appendix: Page = () => <section>…</section>;
+
+Appendix.skip = true;
+```
+
+- **Present mode, the presenter view, and embeds** step over skipped pages
+  when you advance or go back; `Home` / `End` land on the first and last pages
+  you present.
+- **Direct jumps still work** — the overview grid, the jump-to-page input, and
+  `?p=N` open a skipped page, so you can pull one up when a question calls for
+  it.
+- **The editor** shows skipped pages dimmed with an eye-off mark.
+- **Page numbers** from `useSlidePageNumber()` count presented pages only, so
+  the audience sees `1 … N` without gaps. The present control bar, thumbnails,
+  and `?p=N` keep using page positions.
+- **Time budgets** of skipped pages don't count toward the schedule readout.
+- **Exports** (PDF, PPTX, HTML) include every page.
+
 ## Presenter view
 
 Press `p` (or the presenter button in the present control bar) to open the
