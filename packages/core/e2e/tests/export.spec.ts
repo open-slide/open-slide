@@ -3,12 +3,16 @@ import { expect, type Page, test } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { openSlide } from './helpers.ts';
 
-async function exportDeck(page: Page, label: string): Promise<Record<string, Uint8Array>> {
+async function exportDeck(
+  page: Page,
+  label: string,
+  deck = 'alpha',
+): Promise<Record<string, Uint8Array>> {
   await page.getByRole('button', { name: 'Download' }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('menuitem', { name: label, exact: true }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toBe('alpha.pptx');
+  expect(file.suggestedFilename()).toBe(`${deck}.pptx`);
   const path = await file.path();
   return unzipSync(new Uint8Array(await fs.readFile(path)));
 }
@@ -50,5 +54,29 @@ test.describe('pptx export', () => {
     expect(slide2).toContain('<a:ext cx="12192000" cy="6858000"/>');
     expect(slide2).not.toContain('<a:t>');
     expect(Object.keys(parts).filter((n) => /^ppt\/media\/image\d+\.png$/.test(n))).toHaveLength(3);
+  });
+
+  test('paints positioned elements in CSS stacking order', async ({ page }) => {
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      await openSlide(page, 'stacking', `?p=${n}`);
+      const top = await page.evaluate(() => {
+        const box = [...document.querySelectorAll<HTMLElement>('main div')]
+          .find((el) => el.style.background === 'rgb(0, 0, 255)')
+          ?.getBoundingClientRect();
+        if (!box) return null;
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return hit instanceof HTMLElement ? hit.style.background : null;
+      });
+      expect.soft(top, `preview page ${n}`).toBe('rgb(0, 0, 255)');
+    }
+    await openSlide(page, 'stacking');
+    const parts = await exportDeck(page, 'Export as PPTX', 'stacking');
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      const slide = strFromU8(parts[`ppt/slides/slide${n}.xml`]);
+      const red = slide.indexOf('<a:srgbClr val="FF0000">');
+      const blue = slide.indexOf('<a:srgbClr val="0000FF">');
+      expect.soft(red, `slide ${n}`).toBeGreaterThan(-1);
+      expect.soft(blue, `slide ${n}`).toBeGreaterThan(red);
+    }
   });
 });
