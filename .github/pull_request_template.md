@@ -21,5 +21,4 @@ Use a conventional commit title, e.g. "fix(core): keep speaker notes when duplic
 UI changes: before/after screenshots (and a short clip for motion or interaction), uploaded here, not committed.
 Mention anything you couldn't check. -->
 
-- [ ] `pnpm check`, `pnpm typecheck`, and `pnpm test` pass
-- [ ] Changeset added (only if `packages/core` or `packages/cli` changed)
+- [ ] `pnpm verify` passes

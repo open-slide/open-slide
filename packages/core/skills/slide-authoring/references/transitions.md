@@ -1,176 +1,71 @@
-# Page transitions (`SlideTransition`)
+# Transitions and morph
 
-The framework can run an enter/exit animation between every slide change. There's **no default** — pages snap unless you declare a `SlideTransition`. Snap-swap is a perfectly tasteful default; only opt in when motion adds something.
+## Page transitions
 
-`prefers-reduced-motion: reduce` is honored automatically. You don't write a fallback.
-
-(For morphing a shared element across two pages — Keynote's "Magic Move" — see `morph.md`, which builds on the contract here.)
-
-## Contract
-
-Module-level for the whole deck; per-page to override. The **incoming page wins**: navigating A → B uses `pages[B].transition ?? module.transition`. Its `exit` plays on A, its `enter` plays on B. Going back B → A uses A's transition.
+Pages cut instantly unless a `SlideTransition` is declared. A plain cut is a good default, so add one only when the deck is meant to have motion. The framework honors `prefers-reduced-motion` for you.
 
 ```tsx
 import type { Page, SlideTransition } from '@open-slide/core';
 
-const Cover: Page = () => <section>…</section>;
-const Body:  Page = () => <section>…</section>;
-
-// Module-level default — every page inherits unless it overrides.
-export const transition: SlideTransition = { /* … */ };
-
-// Per-page override.
-Cover.transition = { /* … */ };
-
-export default [Cover, Body];
-```
-
-```ts
-type TransitionPhase = {
-  keyframes: Keyframe[] | PropertyIndexedKeyframes;  // WAAPI keyframes
-  duration?: number;  // ms (falls back to top-level duration)
-  easing?: string;    // CSS easing
-  delay?: number;     // ms
-};
-type SlideTransition = {
-  duration: number;          // top-level fallback
-  easing?: string;           // top-level fallback
-  enter?: TransitionPhase;   // runs on incoming page
-  exit?:  TransitionPhase;   // runs on outgoing page — opacity is held at 1 (see below)
-  morph?: boolean | MorphTransition;  // shared-element morph — see morph.md
-  throughBackground?: boolean;        // let exit fade out and dip through --osd-bg
-};
-type MorphTransition = {
-  duration?: number;
-  easing?: string;
-  delay?: number;
-};
-```
-
-The framework also exposes `--osd-dir` (`1` forward, `-1` backward) and `data-osd-dir` (`"forward"` / `"backward"`) on the wrapper, so a single keyframe can mirror direction without a JS callback.
-
-## How the layers stack (read this before writing an `exit`)
-
-During a cut the outgoing page and the incoming page are stacked in one container painted `--osd-bg`, incoming on top. Every page root fills the canvas and paints its own background, so as long as the outgoing page stays opaque, **the incoming page simply fades in over it and the container colour is never seen**.
-
-An exit that fades to `opacity: 0` breaks that: for the stretch where the old page is already transparent and the new one isn't yet opaque, the container shows through. On a deck whose pages all match `--osd-bg` this is invisible; on any page with its own background (a white chapter, a gradient, a full-bleed photo) it reads as a dip to black or a flash. Because this is never what you want by accident, **the framework ignores `opacity` in `exit` keyframes** — the outgoing page holds at full opacity while `transform` / `filter` still apply.
-
-- Put the fade on `enter`. The exit is a hold (or a transform-only nudge).
-- Don't delay `enter` — a delay just leaves the old page sitting there for that long.
-- Keep exit transforms tiny or skip them: a translated outgoing page exposes a strip of `--osd-bg` along one edge until the incoming page covers it.
-- If you genuinely want a dip through the background (a section break that goes to black), set `throughBackground: true` on that transition. Exit keyframes then run as written. Only do this where the pages on both sides share `--osd-bg`.
-
-## Design principles (hold the line)
-
-The single loudest signal of "made in PowerPoint" is six different transitions in one deck. Restraint is the rhythm.
-
-- **Pick one DNA, hold it across the deck.** Same duration band, same easing pair, same hold-then-fade-in shape. Variation lives only in *which property* gets the small nudge on enter — Y, X, scale, blur.
-- **Duration: 200–280 ms.** One number for the whole cut; the exit holds for the same duration so the two layers release together. Past 350 ms is video-editor territory; reserve for genuine state changes.
-- **Magnitude ceiling: 12 px or 3% scale.** A 6 px Y-rise reads as "next thought." A 1920 px translateX reads as "different document." Premium tools move barely enough to register.
-- **Opacity is always part of enter.** Pure-transform enters look stiff; a pure-opacity enter is the safest possible default.
-- **Easing: ease-out for enter.** `cubic-bezier(0, 0, 0.2, 1)`. Never `linear` (feels like a slideshow). Reserve symmetric `ease-in-out` for state-anchored morphs only.
-
-## Tasteful family — six members, one DNA
-
-Use this set as a starting point. Pick one as the deck's house transition; optionally reserve a second for hero/cover slides and a third for genuine section breaks. Every member holds the outgoing page and fades the incoming one in on top, so none of them can flash the container background.
-
-```tsx
-const EASE_OUT = 'cubic-bezier(0, 0, 0.2, 1)';
-const EASE_IN  = 'cubic-bezier(0.4, 0, 1, 1)';
-const HOLD: Keyframe[] = [{ opacity: 1 }, { opacity: 1 }];
-
-// RISE — house quiet. 6 px Y. Use as module default.
 export const transition: SlideTransition = {
   duration: 260,
-  exit:  { duration: 260, easing: EASE_IN, keyframes: HOLD },
-  enter: { duration: 260, easing: EASE_OUT,
-           keyframes: [
-             { opacity: 0, transform: 'translateY(6px)' },
-             { opacity: 1, transform: 'translateY(0)' },
-           ] },
+  enter: {
+    easing: 'cubic-bezier(0, 0, 0.2, 1)',
+    keyframes: [
+      { opacity: 0, transform: 'translateY(6px)' },
+      { opacity: 1, transform: 'translateY(0)' },
+    ],
+  },
 };
 
-// DISSOLVE — pure opacity. The quietest possible.
-const dissolve: SlideTransition = {
-  duration: 240,
-  exit:  { duration: 240, easing: EASE_IN, keyframes: HOLD },
-  enter: { duration: 240, easing: EASE_OUT,
-           keyframes: [{ opacity: 0 }, { opacity: 1 }] },
-};
-
-// SETTLE — cover-grade. Rise + a hair of blur on enter only.
-Cover.transition = {
-  duration: 280,
-  exit:  { duration: 280, easing: EASE_IN, keyframes: HOLD },
-  enter: { duration: 280, easing: EASE_OUT,
-           keyframes: [
-             { opacity: 0, transform: 'translateY(12px)', filter: 'blur(4px)' },
-             { opacity: 1, transform: 'translateY(0)',    filter: 'blur(0)'   },
-           ] },
-};
-
-// BLOOM — scale 0.97 → 1, no translate. Materializes in place.
-const bloom: SlideTransition = {
-  duration: 240,
-  exit:  { duration: 240, easing: EASE_IN, keyframes: HOLD },
-  enter: { duration: 240, easing: EASE_OUT,
-           keyframes: [
-             { opacity: 0, transform: 'scale(0.97)' },
-             { opacity: 1, transform: 'scale(1)' },
-           ] },
-};
-
-// FALL — mirrored Rise. Incoming page comes down from above.
-const fall: SlideTransition = {
-  duration: 260,
-  exit:  { duration: 260, easing: EASE_IN, keyframes: HOLD },
-  enter: { duration: 260, easing: EASE_OUT,
-           keyframes: [
-             { opacity: 0, transform: 'translateY(-6px)' },
-             { opacity: 1, transform: 'translateY(0)' },
-           ] },
-};
-
-// BREATH — section break. Exit fully, hold 120 ms, then enter.
-// The one member that dips through --osd-bg on purpose, so it opts in with
-// `throughBackground`. Use only between pages that share the deck background,
-// and at most 1–2× per deck.
-const breath: SlideTransition = {
-  duration: 460,
-  throughBackground: true,
-  exit:  { duration: 180, easing: EASE_IN,
-           keyframes: [{ opacity: 1 }, { opacity: 0 }] },
-  enter: { duration: 240, delay: 300, easing: EASE_OUT,
-           keyframes: [
-             { opacity: 0, transform: 'translateY(8px)' },
-             { opacity: 1, transform: 'translateY(0)' },
-           ] },
-};
+Cover.transition = { duration: 240, enter: { keyframes: [{ opacity: 0 }, { opacity: 1 }] } };
 ```
 
-All six share the same DNA — they only differ in which property carries the small nudge. The reader perceives variety; the eye still reads one consistent hand.
+- `export const transition` is the deck default and `SomePage.transition` overrides it for that page. Keyframes are Web Animations keyframes; a phase's `duration` and `easing` fall back to the top-level values.
+- The incoming page's transition is the one used. Going A → B runs B's `exit` on A and B's `enter` on B; going back runs A's.
+- During a cut both pages are stacked, incoming on top, over a container painted `--osd-bg`. The framework drops `opacity` from `exit` keyframes so the outgoing page stays opaque and the container never shows through. Put the fade in `enter`; leave `exit` out or use it for a small transform.
+- A delay on `enter` leaves the old page sitting there for that long, since it does not fade.
+- `throughBackground: true` runs `exit` as written, for a deliberate dip through the background at a section break. Use it only between pages whose background equals `--osd-bg`, otherwise the cut flashes.
+- The wrapper carries `--osd-dir` (`1` forward, `-1` backward) and `data-osd-dir` (`forward` / `backward`), so a keyframe can mirror direction: `translateX(calc(var(--osd-dir, 1) * 8px))`.
 
-## Direction-aware keyframes (use sparingly)
+Use one transition shape for the whole deck and keep it small: 200–280 ms, at most about 12px of travel or 3% of scale. Larger moves read as a different document rather than the next page.
 
-Most tasteful tools don't mirror on backward navigation. When you genuinely need to — e.g. a horizontal slide that should reverse — use `--osd-dir` inside `calc()`:
+## Morph
+
+When the same object appears on two adjacent pages, wrap it on both in `MorphElement` with the same `id` and set `morph` on the incoming page's transition. Its position, size, border radius and colours then interpolate across the cut instead of fading.
 
 ```tsx
-{ transform: 'translateX(calc(var(--osd-dir, 1) * 8px))' },
-{ transform: 'translateX(0)' },
+import { MorphElement, type Page, type SlideTransition } from '@open-slide/core';
+
+const morph: SlideTransition = {
+  duration: 280,
+  enter: { keyframes: [{ opacity: 0 }, { opacity: 1 }] },
+  morph: { duration: 800, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+};
+
+const stage = { width: '100%', height: '100%', position: 'relative', background: '#000' } as const;
+
+const Narrow: Page = () => (
+  <div style={stage}>
+    <MorphElement id="pill">
+      <div style={{ position: 'absolute', left: 842, top: 479, width: 236, height: 122, background: '#fff' }} />
+    </MorphElement>
+  </div>
+);
+// Wide renders the same id at left: 721, width: 478.
+
+Wide.transition = morph;
+Narrow.transition = morph; // so stepping back morphs too
 ```
 
-If you find yourself reaching for this on every transition, you're probably over-designing. Forward = backward is the more refined default.
+- `morph: true` uses the transition's `duration` and `easing`; `{ duration, easing, delay }` times the morph separately. A morph usually wants two to four times the length of the fade.
+- Elements pair by `id` across the cut. An id present on only one side fades in or out in place. Ids must be unique within a page, and one `MorphElement` cannot sit inside another.
+- Both rects are measured once, at the cut. Position morph elements with constants rather than values measured after mount, and reserve the final size of any text that grows over time, or the target moves mid-morph.
+- Keep `transform` off the morph node. A percentage translate is mis-scaled by the morph and lands the element off target; put it on a plain wrapper around the `MorphElement`.
+- `MorphElement` adds no wrapper when its child is a single DOM element; it merges its `className` and `style` onto that child. A crop box around an `<img>` therefore needs its own `<div>` as the morph child.
+- Use an opacity-only `enter` on morphing pages. A transform there moves the whole page while the morphing elements travel, and the two motions compete.
+- Morphing elements travel in an overlay above both pages. Content on the incoming page that should appear when one lands needs a delay equal to the morph duration, so keep that number in one constant.
+- Gate entrance animations with `useIsActivePage()` and render the settled state otherwise. It is true only for the instance the audience is watching; thumbnails, the overview and exports mount the page too, and a morph that starts from a page mid-intro starts from the wrong rect.
+- To follow a morph with a plain cut of the same content, add a second page component with no `.transition`, since the transition belongs to the incoming page.
 
-## Anti-patterns
-
-- ❌ Fading the exit to `opacity: 0` and delaying the enter — the framework ignores the exit fade, so the outgoing page just sits there for the delay (a dead beat); with `throughBackground: true` the same shape becomes a flash of the container background. Write a hold instead.
-- ❌ `throughBackground: true` on the house transition, or between pages with different backgrounds — every cut dips to black.
-- ❌ Six different transitions across six pages — the single loudest "made in PowerPoint" tell.
-- ❌ `translateX(100%)` slide-from-side — iOS modal / PowerPoint Push; not a slide change.
-- ❌ Aggressive scale-pop (e.g. `0.85 → 1`) + blur — lightbox / photo-viewer vocabulary; implies zooming *into* something.
-- ❌ `clip-path: inset(…)` reveals — After Effects vocabulary; theatrical.
-- ❌ Parallel blur on both layers at once — visual mush; the eye can't fixate.
-- ❌ Duration > 350 ms for a standard slide change — drags.
-- ❌ Translate > 12 px or scale > 3% — reads as rupture, not continuity.
-- ❌ `linear` easing — feels like a slideshow, not a product.
-- ❌ Declaring a transition on every deck. **If you don't have a clear reason, omit it.** Snap-swap is fine.
+Morph an object only when it carries the story across the cut: a toggle sliding, a card expanding, a row gaining an item.

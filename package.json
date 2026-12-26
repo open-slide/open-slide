@@ -16,6 +16,8 @@
     "lint:fix": "biome lint --write .",
     "check": "biome check .",
     "check:fix": "biome check --write .",
+    "check:changesets": "node scripts/check-changesets.mjs",
+    "verify": "biome ci . && turbo run typecheck && vitest run --project unit && node scripts/check-changesets.mjs",
     "test": "vitest run --project unit",
     "test:changelog": "vitest run --project changelog",
     "test:watch": "vitest",
