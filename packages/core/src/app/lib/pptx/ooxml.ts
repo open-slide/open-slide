@@ -342,8 +342,20 @@ function cropXml(crop: PictureNode['crop']): string {
 
 function textXml(node: TextNode, ctx: EmitContext): string {
   const id = ctx.nextId++;
+  // Google Slides can wrap measured lines when its font metrics differ from the browser's.
+  const extraWidth = node.box.w * 0.04;
+  const align = node.paragraphs[0]?.align;
+  const offset = align === 'ctr' ? extraWidth / 2 : align === 'r' ? extraWidth : 0;
+  // DrawingML rotates around the box center, so move the center along the
+  // rotated text axis to keep the aligned edge where it was.
+  const shift = extraWidth / 2 - offset;
+  const angle = (node.rotationDeg * Math.PI) / 180;
+  const w = node.box.w + extraWidth;
+  const cx = node.box.x + node.box.w / 2 + shift * Math.cos(angle);
+  const cy = node.box.y + node.box.h / 2 + shift * Math.sin(angle);
+  const box = { ...node.box, x: cx - w / 2, y: cy - node.box.h / 2, w };
   const paragraphs = node.paragraphs.map((p) => paragraphXml(p, ctx)).join('');
-  return `<p:sp><p:nvSpPr>${nvPr(id, node.name)}<p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrmXml(node)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/>${paragraphs}</p:txBody></p:sp>`;
+  return `<p:sp><p:nvSpPr>${nvPr(id, node.name)}<p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${xfrmXml({ ...node, box })}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="t"><a:noAutofit/></a:bodyPr><a:lstStyle/>${paragraphs}</p:txBody></p:sp>`;
 }
 
 function paragraphXml(p: Paragraph, ctx: EmitContext): string {
