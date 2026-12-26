@@ -13,7 +13,7 @@ import {
 import { GLOBAL_ASSET_SCOPE, useAssets } from '@/lib/assets';
 import { useFolders } from '@/lib/folders';
 import { rememberHomeLocation } from '@/lib/last-home-location';
-import { format, useLocale } from '@/lib/use-locale';
+import { format, plural, useLocale } from '@/lib/use-locale';
 import { cn, pad2 } from '@/lib/utils';
 import { CommandMenuTrigger } from '../components/command/command-menu';
 import { HomeCommandMenu } from '../components/command/home-command-menu';
@@ -37,6 +37,11 @@ export type HomeOutletContext = {
   renameSlide: (slideId: string, name: string) => Promise<void>;
   duplicateSlide: (slideId: string, newId?: string) => Promise<string>;
   deleteSlide: (slideId: string) => Promise<void>;
+  /** Resolves false when the request failed (already surfaced as a toast). */
+  moveSlides: (slideIds: string[], folderId: string | null) => Promise<boolean>;
+  deleteSlides: (slideIds: string[]) => Promise<boolean>;
+  scrollContainer: HTMLElement | null;
+  overlayRoot: HTMLElement | null;
 };
 
 function pathToSelectedId(pathname: string, search: URLSearchParams): string {
@@ -54,9 +59,11 @@ export function HomeShell() {
     remove,
     reorder,
     assign,
+    assignMany,
     renameSlide,
     duplicateSlide,
     deleteSlide,
+    deleteSlides: deleteSlidesReq,
   } = useFolders();
   const navigate = useNavigate();
   const location = useLocation();
@@ -111,22 +118,59 @@ export function HomeShell() {
   const countFor = (folderId: string | null) =>
     folderId === null ? draftSlides.length : (slidesByFolder[folderId]?.length ?? 0);
 
-  const moveSlideWithToast = useCallback(
-    async (slideId: string, folderId: string | null) => {
-      if (manifest.assignments[slideId] === (folderId ?? undefined)) return;
-      const slideName = titleMap[slideId] ?? slideId;
+  const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(null);
+  const [overlayRoot, setOverlayRoot] = useState<HTMLElement | null>(null);
+
+  const moveSlides = useCallback(
+    async (slideIds: string[], folderId: string | null) => {
+      const pending = slideIds.filter((id) => manifest.assignments[id] !== (folderId ?? undefined));
+      if (pending.length === 0) return true;
       const folderName =
         folderId === null
           ? t.home.draft
           : (manifest.folders.find((f) => f.id === folderId)?.name ?? folderId);
       try {
-        await assign(slideId, folderId);
-        toast.success(format(t.home.toastSlideMoved, { slide: slideName, folder: folderName }));
+        if (pending.length === 1) {
+          const [slideId] = pending;
+          await assign(slideId, folderId);
+          toast.success(
+            format(t.home.toastSlideMoved, {
+              slide: titleMap[slideId] ?? slideId,
+              folder: folderName,
+            }),
+          );
+        } else {
+          await assignMany(pending, folderId);
+          toast.success(
+            format(plural(pending.length, t.home.toastSlidesMoved), {
+              count: pending.length,
+              folder: folderName,
+            }),
+          );
+        }
+        return true;
       } catch {
         toast.error(t.home.toastSlideMoveFailed);
+        return false;
       }
     },
-    [assign, manifest, titleMap, t],
+    [assign, assignMany, manifest, titleMap, t],
+  );
+
+  const deleteSlides = useCallback(
+    async (slideIds: string[]) => {
+      try {
+        await deleteSlidesReq(slideIds);
+        toast.success(
+          format(plural(slideIds.length, t.home.toastSlidesDeleted), { count: slideIds.length }),
+        );
+        return true;
+      } catch {
+        toast.error(t.home.toastSlidesDeleteFailed);
+        return false;
+      }
+    },
+    [deleteSlidesReq, t],
   );
 
   const ctx: HomeOutletContext = {
@@ -142,6 +186,10 @@ export function HomeShell() {
     renameSlide,
     duplicateSlide,
     deleteSlide,
+    moveSlides,
+    deleteSlides,
+    scrollContainer,
+    overlayRoot,
   };
 
   return (
@@ -169,8 +217,8 @@ export function HomeShell() {
             }
           }}
           onOpenCommandMenu={openCommandMenu}
-          onDropToFolder={(folderId, slideId) => moveSlideWithToast(slideId, folderId)}
-          onDropToDraft={(slideId) => moveSlideWithToast(slideId, null)}
+          onDropToFolder={(folderId, slideIds) => moveSlides(slideIds, folderId)}
+          onDropToDraft={(slideIds) => moveSlides(slideIds, null)}
           onReorder={async (ids) => {
             try {
               await reorder(ids);
@@ -181,8 +229,11 @@ export function HomeShell() {
         />
       </div>
 
-      <div className="relative flex min-w-0 flex-1 flex-col md:py-2 md:pr-2">
-        <div className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-[10px] md:shadow-edge md:ring-1 md:ring-foreground/[0.06]">
+      <div ref={setOverlayRoot} className="relative flex min-w-0 flex-1 flex-col md:py-2 md:pr-2">
+        <div
+          ref={setScrollContainer}
+          className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-[10px] md:shadow-edge md:ring-1 md:ring-foreground/[0.06]"
+        >
           <div className="flex items-center justify-between border-b border-hairline bg-sidebar px-4 py-3 md:hidden">
             <h1 className="font-heading text-lg font-bold tracking-tight">{t.home.appTitle}</h1>
             <div className="-mr-1.5 flex items-center gap-0.5">

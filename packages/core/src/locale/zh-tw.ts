@@ -101,6 +101,34 @@ export const zhTW: Locale = {
     toastFolderDeleteFailed: '刪除資料夾失敗',
     toastFolderReorderFailed: '資料夾排序失敗',
     pickIcon: '選擇圖示',
+    selectedCount: {
+      one: '已選取 {count} 個',
+      other: '已選取 {count} 個',
+    },
+    selectAll: '全選',
+    clearSelection: '取消選取',
+    selectionActions: '選取項目操作',
+    slidesCount: {
+      one: '{count} 份投影片',
+      other: '{count} 份投影片',
+    },
+    deleteSlidesDialogTitle: {
+      one: '刪除 {count} 份投影片？',
+      other: '刪除 {count} 份投影片？',
+    },
+    deleteSlidesDialogDescription: {
+      one: '這將永久從磁碟移除 {count} 份投影片與其檔案。此操作無法復原。',
+      other: '這將永久從磁碟移除 {count} 份投影片與其檔案。此操作無法復原。',
+    },
+    toastSlidesMoved: {
+      one: '已將 {count} 份投影片移至 {folder}',
+      other: '已將 {count} 份投影片移至 {folder}',
+    },
+    toastSlidesDeleted: {
+      one: '已刪除 {count} 份投影片',
+      other: '已刪除 {count} 份投影片',
+    },
+    toastSlidesDeleteFailed: '刪除投影片失敗',
   },
 
   slide: {

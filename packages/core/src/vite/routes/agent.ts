@@ -31,6 +31,7 @@ import {
 import { readManifest, writeManifest } from '../../files/folders.ts';
 import { isLoopbackRequest, validateMutationRequest } from '../../http/request-guard.ts';
 import { SHUTDOWN_GRACE_MS } from '../../supervision.ts';
+import { withFileLock } from '../file-lock.ts';
 import { invalidateSlidesModule } from '../open-slide-plugin.ts';
 import { recordWrite } from '../recent-writes.ts';
 import { createAgentBroadcast } from './agent-events.ts';
@@ -134,13 +135,15 @@ async function renamePlaceholderDeck(
   if (!renamed.ok) return;
   recordWrite(path.join(renamed.to, 'index.tsx'));
 
-  const manifest = await readManifest(ctx.manifestPath);
-  const folderId = manifest.assignments[slideId];
-  if (folderId) {
-    delete manifest.assignments[slideId];
-    manifest.assignments[renamed.slideId] = folderId;
-    await writeManifest(ctx.manifestPath, manifest);
-  }
+  await withFileLock(ctx.manifestPath, async () => {
+    const manifest = await readManifest(ctx.manifestPath);
+    const folderId = manifest.assignments[slideId];
+    if (folderId) {
+      delete manifest.assignments[slideId];
+      manifest.assignments[renamed.slideId] = folderId;
+      await writeManifest(ctx.manifestPath, manifest);
+    }
+  });
   for (const s of store.list()) {
     if (s.slideId === slideId) store.patch(s.id, { slideId: renamed.slideId });
   }
