@@ -7,6 +7,85 @@ const JPEG_QUALITY = 0.92;
 const ISOLATE_CLASS = 'os-pptx-isolate';
 const TARGET_ATTR = 'data-os-raster-target';
 const ALPHA_THRESHOLD = 2;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+// html-to-image deep-clones <svg> and skips cloneChildren(), so computed CSS
+// styles are never inlined onto SVG descendants. Pinning presentation styles
+// before capture preserves class- and var()-styled fills, strokes, and stops.
+const SVG_STYLE_PROPS = [
+  'fill',
+  'fill-opacity',
+  'fill-rule',
+  'stroke',
+  'stroke-width',
+  'stroke-opacity',
+  'stroke-dasharray',
+  'stroke-dashoffset',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'stroke-miterlimit',
+  'opacity',
+  'color',
+  'stop-color',
+  'stop-opacity',
+  'clip-rule',
+  'display',
+  'mix-blend-mode',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'letter-spacing',
+  'text-anchor',
+  'dominant-baseline',
+  'paint-order',
+  'vector-effect',
+] as const;
+
+export function normalizeLocalPaintUrl(value: string, documentHref: string): string {
+  const base = documentHref.split('#')[0];
+  if (!base || !value.includes('#')) return value;
+  return value.replace(/url\((["']?)(.*?)(#[^)"']+)\1\)/g, (match, quote, prefix, hash) => {
+    if (!prefix || prefix === base) return `url(${quote}${hash}${quote})`;
+    return match;
+  });
+}
+
+export function inlineSvgStyles(roots: Iterable<Element>): () => void {
+  const svgs = new Set<Element>();
+  for (const root of roots) {
+    if (root.tagName.toUpperCase() === 'SVG') svgs.add(root);
+    for (const svg of root.querySelectorAll('svg')) svgs.add(svg);
+  }
+  if (svgs.size === 0) return () => {};
+
+  const docHref = typeof location !== 'undefined' ? location.href : '';
+  const saved: { el: Element; prevStyle: string | null }[] = [];
+
+  for (const svg of svgs) {
+    for (const el of svg.querySelectorAll('*')) {
+      if (el.namespaceURI !== SVG_NS) continue;
+      const styled = el as SVGElement;
+      if (!styled.style) continue;
+      const cs = getComputedStyle(el);
+      saved.push({ el, prevStyle: el.getAttribute('style') });
+      for (const prop of SVG_STYLE_PROPS) {
+        const raw = cs.getPropertyValue(prop);
+        if (!raw) continue;
+        const val =
+          prop === 'fill' || prop === 'stroke' ? normalizeLocalPaintUrl(raw, docHref) : raw;
+        styled.style.setProperty(prop, val);
+      }
+    }
+  }
+
+  return () => {
+    for (const { el, prevStyle } of saved) {
+      if (prevStyle === null) el.removeAttribute('style');
+      else el.setAttribute('style', prevStyle);
+    }
+  };
+}
 
 export type RasterMode = 'subtree' | 'self';
 
@@ -89,6 +168,9 @@ export class Rasterizer {
     try {
       for (const batch of batchRequests(live)) {
         for (const req of batch.requests) req.target.setAttribute(TARGET_ATTR, req.mode);
+        const restoreSvgStyles = inlineSvgStyles(
+          batch.requests.filter((r) => r.mode === 'subtree').map((r) => r.target),
+        );
         try {
           const canvas = await this.toCanvas(this.frame, {
             width: CANVAS_WIDTH,
@@ -107,6 +189,7 @@ export class Rasterizer {
             err,
           );
         } finally {
+          restoreSvgStyles();
           for (const req of batch.requests) req.target.removeAttribute(TARGET_ATTR);
         }
       }
