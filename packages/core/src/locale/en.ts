@@ -310,6 +310,8 @@ export const en: Locale = {
       'Shift-click to select more. ⌘A selects all. Arrows move 1 px; Shift moves 10 px. ⌘ ignores guides. Shift constrains drag or keeps resize proportions. ⌥-drag or ⌘D duplicates.',
     sharedLayoutHint:
       'This element shares its JSX definition with other instances. Select a unique parent container to arrange it independently.',
+    sharedStyleHint:
+      'This element is one of several copies of the same JSX. Style changes apply to every copy; select a unique parent container to arrange one on its own.',
     inlineLayoutHint: 'Select the parent container to move or resize inline content.',
     layerLayoutHint:
       'Some nested content cannot be positioned independently. Select a positioned parent to change layers.',
@@ -375,6 +377,8 @@ export const en: Locale = {
     commentAddFailed: "Couldn't add comment:",
     commentRegionNoTarget: "Couldn't find an element to attach this region to.",
     saveFailed: "Couldn't save:",
+    sharedTextSaved: 'That text is written inside a reused element, so every copy of it changed.',
+    sharedImageSaved: 'That image is set inside a reused element, so every copy of it changed.',
     decreaseFontSize: 'Decrease font size',
     increaseFontSize: 'Increase font size',
   },

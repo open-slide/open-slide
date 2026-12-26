@@ -298,12 +298,12 @@ Read `references/morph.md` before writing one — the seven rules there (held ex
 
 ## Repeated elements: component, not `map`
 
-When a page has visually repeated items — cards, logo rows, gallery tiles, list rows, step indicators — **define a small component and instantiate it once per item**. Do **not** render the group with `array.map` over a data array.
+When a page has visually repeated items — cards, logo rows, gallery tiles, list rows, step indicators — **define a small component and instantiate it once per item**. Prefer that over rendering the group with `array.map` over a data array.
 
 Define the component **in the same `index.tsx`**, alongside the `Page` components. Never split it into a sibling file like `Card.tsx` — a slide is always a single `index.tsx` plus its `assets/`.
 
 ```tsx
-// ✅ Each card is its own JSX node — inspector edits one at a time.
+// ✅ Each card's data sits at its own call site — inspector edits one at a time.
 const Card = ({ src, label }: { src: string; label: string }) => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
     <img src={src} style={{ width: 320, height: 320, objectFit: 'cover', borderRadius: 12 }} />
@@ -319,8 +319,8 @@ const Card = ({ src, label }: { src: string; label: string }) => (
 ```
 
 ```tsx
-// ❌ One shared template — replacing the image or text in the inspector
-//    changes every rendered card at once.
+// ⚠️ Editable one card at a time only while `items` is a plain array literal
+//    in this file, mapped directly. The inspector finds a card by its position.
 const items = [
   { src: alpha, label: 'Alpha' },
   { src: beta,  label: 'Beta'  },
@@ -334,7 +334,20 @@ items.map((item) => (
 ));
 ```
 
-The inspector edits source JSX in place. A `map` body is **one source location** shared by every rendered instance, so when the user replaces an image or tweaks a label there, every card mutates together. Explicit instances give each card its own JSX node and its own props — the unit the inspector can target.
+```tsx
+// ❌ The array is computed, so a card can't be traced back to its entry —
+//    replacing an image changes every card, and a text edit is refused.
+items.filter((item) => item.visible).map((item) => (
+  <div>
+    <img src={item.src} />
+    <p>{item.label}</p>
+  </div>
+));
+```
+
+The inspector edits source JSX in place, and every rendered copy of a component or `map` body shares **one source location**. To change a single card it traces the clicked copy back to where that card's own value is written — the prop at its call site, or its entry in the array — and edits that. Explicit instances keep that trace short and always available. A `map` is traceable only when it runs directly over an array literal: filter, sort, slice, or build the array any other way and the trace is lost.
+
+Whatever is written inside the component or `map` body itself — a hardcoded label, an image used straight in the template, every style — belongs to all copies, and an edit there changes them together.
 
 The component definition stays the single source of truth for layout/styling (change it once → all cards update). Only the per-instance data — `src`, `label`, accent color — lives at the call site.
 

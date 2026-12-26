@@ -311,6 +311,7 @@ export type Locale = {
     shadowCustom: string;
     visualEditorHint: string;
     sharedLayoutHint: string;
+    sharedStyleHint: string;
     inlineLayoutHint: string;
     layerLayoutHint: string;
     inspect: string;
@@ -375,6 +376,8 @@ export type Locale = {
     commentRegionNoTarget: string;
     /** Prefix for the toast shown when one or more buffered edits fail to write to disk. */
     saveFailed: string;
+    sharedTextSaved: string;
+    sharedImageSaved: string;
     decreaseFontSize: string;
     increaseFontSize: string;
   };

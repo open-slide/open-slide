@@ -25,6 +25,17 @@ describe('findAssetUsages', () => {
     expect(findAssetUsages(src, './assets/hero.png')).toBe(2);
   });
 
+  it('counts an image passed to a component or kept in a list', () => {
+    const src = [
+      "import hero from './assets/hero.png';",
+      'const ITEMS = [{ src: hero }];',
+      'const Card = ({ src }) => <img src={src} />;',
+      'export default [() => (<Card src={hero} />)];',
+      '',
+    ].join('\n');
+    expect(findAssetUsages(src, './assets/hero.png')).toBe(2);
+  });
+
   it('ignores <img src> that points at a different identifier', () => {
     const src = [
       "import hero from './assets/hero.png';",

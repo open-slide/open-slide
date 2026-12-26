@@ -121,9 +121,9 @@ export function ArrangeSections({
           />
         }
       >
-        {!frame.editable && (
+        {(frame.shared || !frame.editable) && (
           <p className="text-[11px] leading-relaxed text-muted-foreground">
-            {frame.shared ? t.sharedLayoutHint : t.inlineLayoutHint}
+            {frame.shared ? t.sharedStyleHint : t.inlineLayoutHint}
           </p>
         )}
         <PropertyRow>

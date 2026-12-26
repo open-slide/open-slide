@@ -311,6 +311,8 @@ export const ja: Locale = {
       'Shift クリックで複数選択、⌘A で全選択。矢印キーで 1 px、Shift を押すと 10 px 移動。⌘ でスナップを無効化。Shift で移動方向や縦横比を固定。⌥ ドラッグまたは ⌘D で複製。',
     sharedLayoutHint:
       'この要素は他のインスタンスと JSX 定義を共有しています。個別に配置するには、固有の親コンテナを選択してください。',
+    sharedStyleHint:
+      'この要素は同じ JSX から描画された複数のコピーの 1 つです。スタイルの変更はすべてのコピーに適用されます。個別に配置するには、固有の親コンテナを選択してください。',
     inlineLayoutHint:
       'インライン要素を移動またはサイズ変更するには、親コンテナを選択してください。',
     layerLayoutHint:
@@ -378,6 +380,10 @@ export const ja: Locale = {
     commentAddFailed: 'コメントを追加できませんでした：',
     commentRegionNoTarget: 'この範囲を付けられる要素が見つかりませんでした。',
     saveFailed: '保存に失敗しました:',
+    sharedTextSaved:
+      'このテキストは再利用される要素の中に書かれているため、すべてのコピーが変更されました。',
+    sharedImageSaved:
+      'この画像は再利用される要素の中で指定されているため、すべてのコピーが変更されました。',
     decreaseFontSize: 'フォントサイズを縮小',
     increaseFontSize: 'フォントサイズを拡大',
   },

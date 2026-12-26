@@ -6,21 +6,43 @@ import { tryParse, walkJsx } from '../editing/babel-walk.ts';
 // Inject `data-slide-loc="<line>:<col>"` onto every host JSX element in
 // slide source files so the inspector can map a click straight to a
 // source location, sidestepping HMR-stale `_debugSource` on fibers.
+// Call sites of components the file declares get `data-slide-site`, which
+// tells the inspector which `<Card />` a rendered element came from.
 
 // Capitalized components that explicitly forward `data-slide-loc` to a
 // host root, so the inspector can target them like a host element.
 const FORWARDING_COMPONENTS = new Set(['ImagePlaceholder']);
 
-function isTaggableJsxName(name: t.JSXOpeningElement['name']): name is t.JSXIdentifier {
+function isTaggableJsxName(name: t.JSXOpeningElement['name']): boolean {
   if (!t.isJSXIdentifier(name)) return false;
   return /^[a-z]/.test(name.name) || FORWARDING_COMPONENTS.has(name.name);
 }
 
-function alreadyTagged(opening: t.JSXOpeningElement): boolean {
+function hasAttribute(opening: t.JSXOpeningElement, name: string): boolean {
   return opening.attributes.some(
-    (attr) =>
-      t.isJSXAttribute(attr) && t.isJSXIdentifier(attr.name) && attr.name.name === 'data-slide-loc',
+    (attr) => t.isJSXAttribute(attr) && t.isJSXIdentifier(attr.name) && attr.name.name === name,
   );
+}
+
+function localComponentNames(ast: t.File): Set<string> {
+  const names = new Set<string>();
+  const add = (id: t.Node | null | undefined) => {
+    if (t.isIdentifier(id) && /^[A-Z]/.test(id.name)) names.add(id.name);
+  };
+  for (const statement of ast.program.body) {
+    const decl =
+      (t.isExportNamedDeclaration(statement) || t.isExportDefaultDeclaration(statement)) &&
+      statement.declaration
+        ? statement.declaration
+        : statement;
+    if (t.isFunctionDeclaration(decl) || t.isClassDeclaration(decl)) add(decl.id);
+    else if (t.isVariableDeclaration(decl)) {
+      for (const d of decl.declarations) {
+        if (t.isFunction(d.init) || t.isCallExpression(d.init)) add(d.id);
+      }
+    }
+  }
+  return names;
 }
 
 export function injectLocTags(code: string): string | null {
@@ -28,15 +50,24 @@ export function injectLocTags(code: string): string | null {
   if (!ast) return null;
 
   const insertions: { offset: number; text: string }[] = [];
+  const components = localComponentNames(ast);
   walkJsx(ast, (node) => {
     if (!t.isJSXElement(node) || !node.loc) return;
     const opening = node.openingElement;
     const name = opening.name;
-    if (!isTaggableJsxName(name) || alreadyTagged(opening)) return;
-    insertions.push({
-      offset: name.end ?? 0,
-      text: ` data-slide-loc="${node.loc.start.line}:${node.loc.start.column}"`,
-    });
+    const loc = `${node.loc.start.line}:${node.loc.start.column}`;
+    if (isTaggableJsxName(name)) {
+      if (hasAttribute(opening, 'data-slide-loc')) return;
+      insertions.push({ offset: name.end ?? 0, text: ` data-slide-loc="${loc}"` });
+    } else if (t.isJSXIdentifier(name) && components.has(name.name)) {
+      if (hasAttribute(opening, 'data-slide-site')) return;
+      // Last, so a `{...rest}` spread carrying an outer call site can't replace it.
+      const last = opening.attributes[opening.attributes.length - 1];
+      insertions.push({
+        offset: last?.end ?? opening.typeParameters?.end ?? name.end ?? 0,
+        text: ` data-slide-site="${loc}"`,
+      });
+    }
   });
 
   if (insertions.length === 0) return null;
