@@ -57,8 +57,7 @@ export function Hero() {
             className="rise mt-7 max-w-[580px] text-balance text-[17px] leading-[1.55] text-[color:var(--color-text-soft)] sm:mt-8 sm:text-[19px]"
             style={{ animationDelay: '380ms' }}
           >
-            Every page is arbitrary React code on a 1920×1080 canvas. No layout to fight. Design
-            anything you can imagine.
+            Every page is React. Design anything you can imagine.
           </p>
 
           <div className="rise mt-9 sm:mt-10" style={{ animationDelay: '460ms' }}>

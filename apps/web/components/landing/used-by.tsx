@@ -57,11 +57,7 @@ export function UsedBy({ githubStars }: { githubStars?: string | null }) {
   return (
     <section id="used-by">
       <Container className="pb-24 sm:pb-32">
-        <SectionHeading
-          index={3}
-          label="In the wild"
-          title="Used by people who create engaging slides."
-        />
+        <SectionHeading index={3} label="In the wild" title="Seen on stage." />
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
           <div className="flex flex-col gap-4 lg:col-span-2">

@@ -11,18 +11,13 @@ export function Features() {
   return (
     <section id="features">
       <Container className="pb-24 sm:pb-32">
-        <SectionHeading
-          index={2}
-          label="Features"
-          title="Just React. And an editor that talks to your agent."
-          lead="No DSL, no template language. Each page is a component on a fixed canvas, and every edit writes back to the same file."
-        />
+        <SectionHeading index={2} label="Features" title="Just React, plus a visual editor." />
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <FeatureCard
             wide
             title="A slide is a file."
-            body="Each page is a React component on a 1920×1080 canvas. Steps, transitions, and morphs are plain exports in the same file."
+            body="One React component per page."
             visual={<PrimitivesVisual />}
           />
 
@@ -30,8 +25,7 @@ export function Features() {
             title="Prompt to deck."
             body={
               <>
-                One <span className={mono}>/create-slide</span> prompt drafts pages as real
-                components. Refine with follow-ups, not templates.
+                <span className={mono}>/create-slide</span> drafts every page.
               </>
             }
             visual={<PromptComposer />}
@@ -39,7 +33,7 @@ export function Features() {
 
           <FeatureCard
             title="Bring your own agent."
-            body="Slides are plain .tsx files, so any tool that reads and writes React already works."
+            body="If it edits React, it works."
             visual={<AgentLogos />}
           />
 
@@ -47,8 +41,7 @@ export function Features() {
             title="Comment. The agent applies."
             body={
               <>
-                Leave a note on any element. Run <span className={mono}>/apply-comments</span> and
-                the agent edits exactly what you flagged.
+                Leave a note, run <span className={mono}>/apply-comments</span>.
               </>
             }
             visual={<AgentApplyVisual />}
@@ -56,7 +49,7 @@ export function Features() {
 
           <FeatureCard
             title="Click. Tweak. Save."
-            body="Select any element and change text, type, or color on the canvas. One Save lands the batch as a single write."
+            body="Text, type, and color, right on the canvas."
             visual={<VisualEditorVisual />}
           />
         </div>
@@ -86,13 +79,15 @@ function FeatureCard({
       <div className="flex flex-1 items-center justify-center bg-[color:var(--color-panel-hi)] p-6 sm:p-8">
         <div className="w-full">{visual}</div>
       </div>
-      <div className="flex flex-col gap-2 px-6 py-6 sm:px-7 sm:pt-6 sm:pb-7">
+      <div
+        className={`flex flex-col gap-1.5 px-6 py-5 sm:px-7 sm:py-6 ${
+          wide ? 'sm:flex-row sm:items-baseline sm:justify-between sm:gap-6' : ''
+        }`}
+      >
         <h3 className="display text-[23px] leading-[1.15] text-[color:var(--color-text)]">
           {title}
         </h3>
-        <p className="max-w-[56ch] text-pretty text-[14.5px] leading-[1.55] text-[color:var(--color-muted)]">
-          {body}
-        </p>
+        <p className="text-[14.5px] leading-[1.55] text-[color:var(--color-muted)]">{body}</p>
       </div>
     </article>
   );
