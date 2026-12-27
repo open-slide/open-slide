@@ -167,6 +167,7 @@ const MORPH_PULSE = [
 ];
 const MORPH_CUES = [2000] as const;
 const MORPH_LOOP = 4000;
+const MORPH_EASE = 'cubic-bezier(0.4, 0, 0.2, 1)';
 
 const CODE_LINE_HEIGHT = 19;
 const CODE_CHROME_HEIGHT = 84;
@@ -289,6 +290,7 @@ function TransitionPanel({ active }: PanelProps) {
 function MorphPanel({ active }: PanelProps) {
   const { phase, tick } = useLoop(active, MORPH_CUES, MORPH_LOOP);
   const detail = phase === 1;
+  const cut = tick > 0;
 
   return (
     <>
@@ -300,25 +302,28 @@ function MorphPanel({ active }: PanelProps) {
       />
       <OutputWindow>
         <Stage name={detail ? 'detail' : 'cover'} counter={detail ? '02 / 02' : '01 / 02'}>
-          {detail ? (
-            <p
-              className="absolute top-[17.6cqw] left-[6.25cqw]"
-              style={{ fontSize: '2.4cqw', color: '#404040' }}
-            >
-              Same id, two pages. One object.
-            </p>
-          ) : null}
-          <h1
-            className="absolute whitespace-nowrap"
+          <p
+            className="absolute top-[17.6cqw] left-[6.25cqw]"
             style={{
-              left: detail ? '6.25cqw' : '50%',
-              top: detail ? '12cqw' : '50%',
-              transform: detail ? 'translate(0, 0)' : 'translate(-50%, -50%)',
-              fontSize: detail ? '3.33cqw' : '9.8cqw',
+              fontSize: '2.4cqw',
+              color: '#404040',
+              opacity: detail ? 1 : 0,
+              transition: cut ? `opacity ${detail ? '300ms ease 350ms' : '150ms ease'}` : 'none',
+            }}
+          >
+            Same id, two pages. One object.
+          </p>
+          <h1
+            className="absolute top-0 left-0 origin-top-left whitespace-nowrap"
+            style={{
+              transform: detail
+                ? `translate(6.25cqw, 12cqw) translate(0%, 0%) scale(${64 / 188})`
+                : 'translate(50cqw, 28.125cqw) translate(-50%, -50%) scale(1)',
+              fontSize: '9.8cqw',
               fontWeight: 600,
               lineHeight: 1,
               letterSpacing: '-0.04em',
-              transition: `left 700ms ${EASE}, top 700ms ${EASE}, transform 700ms ${EASE}, font-size 700ms ${EASE}`,
+              transition: cut ? `transform 700ms ${MORPH_EASE}` : 'none',
             }}
           >
             Morph.
