@@ -118,7 +118,9 @@ export async function exportSlideAsPdf(
   const root = document.createElement('div');
   root.id = PRINT_ROOT_ID;
   root.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(root);
+  // url(#id) resolves to the first match in document order, so this has to come
+  // before the viewer and thumbnail copies that print CSS hides.
+  document.body.prepend(root);
 
   onProgress?.({ phase: 'processing', current: 0, total, percent: 0 });
 
