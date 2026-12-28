@@ -1,24 +1,28 @@
 name: PR Size
 
+# GitHub blocks pull_request_target on public repos by default, and pull_request only gets a
+# read-only token on fork PRs, so this follows the CI run that every PR against main starts.
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_run:
+    workflows: [CI]
+    types: [requested, completed]
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr-size-${{ github.event.pull_request.number }}
+  group: pr-size-${{ github.event.workflow_run.event }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: true
 
 jobs:
   label:
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       issues: write
       pull-requests: write
     steps:
-      # pull_request_target runs with a write token, so this job only reads the PR's file list
+      # workflow_run runs with a write token, so this job only reads the PR's file list
       # through the API. Never check out or run code from the PR here.
       - name: Sync size label
         uses: actions/github-script@v7
@@ -42,7 +46,21 @@ jobs:
             const matches = (patterns, f) => patterns.some((re) => re.test(f.filename));
 
             const { owner, repo } = context.repo;
-            const issue_number = context.payload.pull_request.number;
+            const run = context.payload.workflow_run;
+
+            // workflow_run.pull_requests is empty for fork PRs, so look the PR up by its head branch.
+            const { data: pulls } = await github.rest.pulls.list({
+              owner,
+              repo,
+              state: "open",
+              base: context.payload.repository.default_branch,
+              head: `${run.head_repository.owner.login}:${run.head_branch}`,
+            });
+            if (pulls.length === 0) {
+              core.info(`No open PR for ${run.head_repository.full_name}:${run.head_branch}`);
+              return;
+            }
+            const issue_number = pulls[0].number;
 
             const files = await github.paginate(github.rest.pulls.listFiles, {
               owner,
