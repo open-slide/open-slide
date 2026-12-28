@@ -6,6 +6,7 @@ import {
   findInsertion,
   parseMarkers,
   removeMarker,
+  reorderCommentPagesInSource,
   resolveTargets,
   updateMarkerNote,
 } from './comments.ts';
@@ -25,6 +26,37 @@ describe('b64url encoding', () => {
 
   it('decodes the empty string', () => {
     expect(b64urlDecode('')).toBe('');
+  });
+});
+
+describe('reorderCommentPagesInSource', () => {
+  const marker = (id: string, payload: object) =>
+    `{/* @slide-comment id="c-${id}" ts="2026-04-25T00:00:00.000Z" text="${b64urlEncode(JSON.stringify(payload))}" */}`;
+
+  it('moves element and region comments with their original pages, including pages shifted by a drag', () => {
+    const region = { note: 'Tighten', rect: { x: 9, y: 3, w: 22, h: 8 } };
+    const element = { note: 'Title', hint: 'h1' };
+    const source = [
+      `<div>${marker('a', { ...region, page: 2 })}`,
+      `  <h1>${marker('b', { ...element, page: 0 })}Text</h1>`,
+      '</div>',
+    ].join('\n');
+    const moved = reorderCommentPagesInSource(source, [2, 0, 1]);
+    expect(parseMarkers(moved)).toMatchObject([
+      { ...region, id: 'c-a', page: 0 },
+      { ...element, id: 'c-b', page: 1 },
+    ]);
+    expect(reorderCommentPagesInSource(moved, [1, 2, 0])).toBe(source);
+  });
+
+  it('leaves unscoped, invalid, out-of-range and stationary markers untouched', () => {
+    const source = [
+      marker('a', { note: 'Legacy' }),
+      marker('b', { note: 'Out of range', page: 3 }),
+      marker('c', { note: 'Stationary', page: 2 }),
+      '{/* @slide-comment id="c-d" ts="2026-04-25" text="not_json" */}',
+    ].join('\n');
+    expect(reorderCommentPagesInSource(source, [1, 0, 2])).toBe(source);
   });
 });
 

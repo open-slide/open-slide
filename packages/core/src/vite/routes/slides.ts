@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import type { ViteDevServer } from 'vite';
+import { reorderCommentPagesInSource } from '../../editing/comments.ts';
 import { addPageInSource, duplicatePageInSource } from '../../editing/page-ops.ts';
 import {
   createBlankSlideDir,
@@ -122,7 +123,7 @@ export function registerSlideRoutes(server: ViteDevServer, ctx: ApiContext): voi
               error: `could not reorder pages — \`${aligned.invalid}\` export has an unexpected shape`,
             };
           }
-          return { ok: true, source: aligned.source };
+          return { ok: true, source: reorderCommentPagesInSource(aligned.source, order) };
         });
         if (!result.ok) return json(res, result.status, { error: result.error });
         return json(res, 200, {

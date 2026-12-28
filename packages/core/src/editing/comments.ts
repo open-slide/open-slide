@@ -76,6 +76,24 @@ export function parseMarkers(source: string): Comment[] {
   return comments;
 }
 
+export function reorderCommentPagesInSource(source: string, order: number[]): string {
+  if (!source.includes('@slide-comment')) return source;
+  const destinations = new Map(order.map((from, to) => [from, to]));
+  return source.replace(new RegExp(MARKER_RE.source, 'g'), (marker, _id, _ts, encoded: string) => {
+    let payload: CommentPayload;
+    try {
+      payload = JSON.parse(b64urlDecode(encoded));
+    } catch {
+      return marker;
+    }
+    if (payload?.page === undefined) return marker;
+    const page = destinations.get(payload.page);
+    if (page === undefined || page === payload.page) return marker;
+    const next = b64urlEncode(JSON.stringify({ ...payload, page }));
+    return marker.replace(`text="${encoded}"`, `text="${next}"`);
+  });
+}
+
 function markerColumn(source: string, line: number): number {
   const text = source.split('\n')[line - 1] ?? '';
   const index = text.search(/\{\/\*\s*@slide-comment/);

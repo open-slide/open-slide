@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { slideChangeIncludes } from '../slides';
 
 export type CommentRect = { x: number; y: number; w: number; h: number };
 
@@ -93,11 +94,16 @@ export function useComments(slideId: string) {
   useEffect(() => {
     if (!import.meta.hot) return;
     const handler = () => refetch();
+    const onSlideChange = (data: unknown) => {
+      if (slideChangeIncludes(data, slideId)) refetch();
+    };
+    import.meta.hot.on('open-slide:slide-changed', onSlideChange);
     import.meta.hot.on('vite:afterUpdate', handler);
     return () => {
+      import.meta.hot?.off('open-slide:slide-changed', onSlideChange);
       import.meta.hot?.off('vite:afterUpdate', handler);
     };
-  }, [refetch]);
+  }, [refetch, slideId]);
 
   return { comments, error, add, update, remove };
 }

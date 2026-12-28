@@ -163,5 +163,14 @@ export default [One, Two] satisfies Page[];
     await page.keyboard.press('ArrowLeft');
     await expect(editorCanvas(page).getByText('First page')).toBeVisible();
     await expect(pin).toBeVisible();
+
+    const reordered = await request.put('/__slides/cm-pages/reorder', { data: { order: [1, 0] } });
+    expect(reordered.ok()).toBe(true);
+    expect(payloads(await readSlideSource('cm-pages'))[0]?.page).toBe(1);
+    await expect(editorCanvas(page).getByText('Second page')).toBeVisible();
+    await expect(pin).toHaveCount(0);
+    await page.keyboard.press('ArrowRight');
+    await expect(editorCanvas(page).getByText('First page')).toBeVisible();
+    await expect(pin).toBeVisible();
   });
 });
