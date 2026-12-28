@@ -205,6 +205,15 @@ describe('updateMetaTitleInSource', () => {
     expect(out).toContain("title: 'a\\\\b'");
   });
 
+  it.each(['Save $10 today', 'How we raised $3M', 'Big $$ wins', 'US$& more'])(
+    'keeps dollar signs in the new title: %s',
+    (title) => {
+      const source = `export const meta = { title: 'old' };\nexport default [];\n`;
+      const out = updateMetaTitleInSource(source, title);
+      expect(out).toBe(`export const meta = { title: '${title}' };\nexport default [];\n`);
+    },
+  );
+
   it('injects a title into a meta object that lacks one', () => {
     const source = `export const meta = {\n  notes: 'x',\n};\nexport default [];\n`;
     const out = updateMetaTitleInSource(source, 'first');
