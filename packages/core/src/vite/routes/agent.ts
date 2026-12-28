@@ -232,7 +232,14 @@ export function registerAgentRoutes(server: ViteDevServer, ctx: ApiContext): () 
     try {
       if (method === 'GET' && url.pathname === '/status') {
         res.setHeader('cache-control', 'no-store');
-        if (!enabled) return json(res, 200, { enabled: false, packageManager: '', providers: [] });
+        if (!enabled) {
+          return json(res, 200, {
+            enabled: false,
+            packageManager: '',
+            platform: process.platform,
+            providers: [],
+          });
+        }
         const pm = await detectPackageManager(ctx.userCwd);
         return json(res, 200, await agentStatus(ctx.userCwd, providers, pm));
       }
@@ -246,9 +253,9 @@ export function registerAgentRoutes(server: ViteDevServer, ctx: ApiContext): () 
         const body = (await readBody(req, AGENT_BODY_LIMIT)) as { provider?: unknown };
         assertOpen();
         if (!isAgentProviderId(body.provider)) return json(res, 400, { error: 'invalid provider' });
-        const provider = providers[body.provider];
+        const pkg = providers[body.provider].sdkPackage;
+        if (!pkg) return json(res, 400, { error: 'nothing to install for this provider' });
         const pm = await detectPackageManager(ctx.userCwd);
-        const pkg = provider.sdkPackage;
         let install = installsInFlight.get(pkg);
         if (!install) {
           install = installSdk(pm, pkg, ctx.userCwd).finally(() => installsInFlight.delete(pkg));

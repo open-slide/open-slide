@@ -732,9 +732,9 @@ export const ja: Locale = {
     cliMissing: 'PATH に CLI が見つかりません',
     cliHint:
       '{name} CLI をインストールして一度ログインしてください。パネルはそのログインを再利用します。',
-    needCliTitle: '先に Claude Code か Codex をインストールしてください',
+    needCliTitle: '先に Claude Code、Codex、Copilot のいずれかをインストールしてください',
     needCliDescription:
-      'パネルはこのマシンのコーディングエージェント CLI を操作しますが、PATH に見つかりませんでした。どちらかをインストールしてターミナルで一度ログインし、もう一度確認してください。',
+      'パネルはこのマシンのコーディングエージェント CLI を操作しますが、PATH に見つかりませんでした。いずれかをインストールしてターミナルで一度ログインし、もう一度確認してください。',
     checkAgain: 'もう一度確認',
     retry: '再試行',
     toastConnected: '{name} を接続しました',

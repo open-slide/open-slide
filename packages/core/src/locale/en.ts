@@ -724,7 +724,7 @@ export const en: Locale = {
     cliFoundNoVersion: 'CLI found',
     cliMissing: 'CLI not found on PATH',
     cliHint: 'Install the {name} CLI and sign in once; the panel reuses its login.',
-    needCliTitle: 'Install Claude Code or Codex first',
+    needCliTitle: 'Install Claude Code, Codex or Copilot first',
     needCliDescription:
       'The panel drives the coding agent CLI on this machine, and none was found on your PATH. Install one, sign in once in a terminal, then check again.',
     checkAgain: 'Check again',

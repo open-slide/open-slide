@@ -638,6 +638,11 @@ html[data-translucent] body {
   --agent-b: oklch(0.7 0.14 240);
 }
 
+[data-agent-provider="copilot"] {
+  --agent-a: oklch(0.6 0.2 295);
+  --agent-b: oklch(0.72 0.16 340);
+}
+
 @keyframes agent-spin {
   to {
     --agent-angle: 360deg;
