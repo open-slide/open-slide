@@ -101,6 +101,34 @@ export const zhCN: Locale = {
     toastFolderDeleteFailed: '删除文件夹失败',
     toastFolderReorderFailed: '文件夹排序失败',
     pickIcon: '选择图标',
+    selectedCount: {
+      one: '已选择 {count} 个',
+      other: '已选择 {count} 个',
+    },
+    selectAll: '全选',
+    clearSelection: '取消选择',
+    selectionActions: '所选项操作',
+    slidesCount: {
+      one: '{count} 个幻灯片',
+      other: '{count} 个幻灯片',
+    },
+    deleteSlidesDialogTitle: {
+      one: '删除 {count} 个幻灯片?',
+      other: '删除 {count} 个幻灯片?',
+    },
+    deleteSlidesDialogDescription: {
+      one: '这将永久从磁盘移除 {count} 个幻灯片及其文件。此操作无法撤销。',
+      other: '这将永久从磁盘移除 {count} 个幻灯片及其文件。此操作无法撤销。',
+    },
+    toastSlidesMoved: {
+      one: '已将 {count} 个幻灯片移至 {folder}',
+      other: '已将 {count} 个幻灯片移至 {folder}',
+    },
+    toastSlidesDeleted: {
+      one: '已删除 {count} 个幻灯片',
+      other: '已删除 {count} 个幻灯片',
+    },
+    toastSlidesDeleteFailed: '删除幻灯片失败',
   },
 
   slide: {

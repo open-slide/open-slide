@@ -108,6 +108,16 @@ export type Locale = {
     toastFolderDeleteFailed: string;
     toastFolderReorderFailed: string;
     pickIcon: string;
+    selectedCount: Plural;
+    selectAll: string;
+    clearSelection: string;
+    selectionActions: string;
+    slidesCount: Plural;
+    deleteSlidesDialogTitle: Plural;
+    deleteSlidesDialogDescription: Plural;
+    toastSlidesMoved: Plural;
+    toastSlidesDeleted: Plural;
+    toastSlidesDeleteFailed: string;
   };
 
   slide: {

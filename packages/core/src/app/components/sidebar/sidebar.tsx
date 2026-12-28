@@ -47,8 +47,8 @@ export function Sidebar({
   onRename: (id: string, name: string) => void;
   onChangeIcon: (id: string, icon: FolderIcon) => void;
   onDelete: (id: string) => void;
-  onDropToFolder: (folderId: string, slideId: string) => void;
-  onDropToDraft: (slideId: string) => void;
+  onDropToFolder: (folderId: string, slideIds: string[]) => void;
+  onDropToDraft: (slideIds: string[]) => void;
   onReorder: (ids: string[]) => void;
   onOpenCommandMenu: () => void;
 }) {
@@ -282,7 +282,7 @@ export function Sidebar({
                 count={countFor(folder.id)}
                 selected={selectedId === folder.id}
                 onSelect={() => onSelect(folder.id)}
-                onDropSlide={(slideId) => onDropToFolder(folder.id, slideId)}
+                onDropSlide={(slideIds) => onDropToFolder(folder.id, slideIds)}
               />
             </div>
           );
