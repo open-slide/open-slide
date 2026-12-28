@@ -29,11 +29,11 @@ const steps: Step[] = [
     },
   },
   {
-    title: 'Edit, comment, apply',
+    title: 'Present it live',
     code: {
-      prompt: '›',
-      line: '/apply-comments',
-      tail: '✓ applied change',
+      prompt: 'F',
+      line: 'to go fullscreen',
+      tail: 'P for presenter view',
     },
   },
 ];
