@@ -1067,6 +1067,9 @@ const Cover: Page = () => {
     </Field>
   );
 };
+Cover.notes = `Let the cover sit for a beat.
+"This is Colour Report number fourteen — spring/summer 2027. We’re calling it Heat Season."
+"Five colours, one range, one very clear bet: the customer is done with beige." Click.`;
 
 const Plus = () => (
   <span
@@ -1169,6 +1172,9 @@ const Letter: Page = () => (
     </div>
   </Field>
 );
+Letter.notes = `Read the quote, then let it land. "After three seasons of beige, she wants volume."
+Then the proof, top to bottom: nude has fallen from 41 to 29 per cent of lip sales; searches for ‘bold lip’ are up 212 per cent; and the 18-to-34 buyer already owns 2.6 bright shades.
+"She isn’t replacing nude. She’s adding to it — loudly."`;
 
 const BRIGHTS = [52, 55, 58, 61, 66, 70, 74, 78];
 const NUDES = [81, 79, 76, 72, 69, 66, 63, 61];
@@ -1396,6 +1402,10 @@ const Signals: Page = () => (
     </div>
   </Field>
 );
+Signals.notes = `"Three signals from our own sell-through." Reveal one at a time.
+One: brights now sell through at 78 per cent at full price; nudes at 61. The lines crossed in Q1.
+Two: blush and cheek tint up 68 per cent in eight quarters — colour is moving up the face.
+Three: brights are returned less than nudes. Pause on that one; it surprises buyers.`;
 
 type StripeProps = {
   left: number;
@@ -1502,6 +1512,8 @@ const TheFive: Page = () => (
     />
   </Field>
 );
+TheFive.notes = `"Here is the season in one picture." Each stripe is sized by its share of the range.
+"Riot and Velvet lead. Heat and Static support. Acid is capped at nine per cent — it’s there to dare, not to carry." Click into Riot.`;
 
 const Stat = ({ label, value }: { label: string; value: string }) => (
   <div style={{ flex: 1 }}>
@@ -1581,6 +1593,9 @@ const Riot: Page = () => {
     </Field>
   );
 };
+Riot.notes = `Wait for the field to fill the screen.
+"Fuchsia Riot — our lead colour, 28 per cent of the range."
+Blue-based, so it flatters every depth and brightens the smile. It lands in lip, satin and matte, and in a pressed blush.`;
 
 const Tangerine: Page = () => (
   <Field bg={TANGERINE} color={INK} folio={INK}>
@@ -1606,6 +1621,9 @@ const Tangerine: Page = () => (
     </StatRow>
   </Field>
 );
+Tangerine.notes = `"Tangerine Heat — 22 per cent."
+Cheek first: sheer, it reads as warmth, not orange. Then lip tint and a gloss bullet.
+Point at the compact: the bronzer is the hero SKU for travel retail.`;
 
 const Chartreuse: Page = () => (
   <Field bg={CHARTREUSE} color={INK} folio={INK}>
@@ -1632,6 +1650,9 @@ const Chartreuse: Page = () => (
     <Badge x={1580} y={150} size={230} tone={INK} />
   </Field>
 );
+Chartreuse.notes = `"Acid Chartreuse is the risk, and we’re treating it like one."
+Nine per cent, two SKUs — liner and nail — both limited. We keep it off the face on purpose.
+"It’s the colour they’ll photograph. It is not the colour that pays the rent."`;
 
 const DuoHalf = ({
   x,
@@ -1711,6 +1732,9 @@ const Duo: Page = () => (
     <Folio tone={IVORY} left={1080} label={false} />
   </Field>
 );
+Duo.notes = `"Two counterweights."
+Lilac Static, 18 per cent: cool, pearled, for eye and highlight.
+Oxblood Velvet, 23 per cent: our second lead and the bridge into autumn — for the customer who won’t wear pink.`;
 
 type BulletProps = {
   cx: number;
@@ -1771,6 +1795,9 @@ const Range: Page = () => (
     <RangeBullet cx={1660} shade={AFTERPARTY} finish="gloss" name="Afterparty" code="AR-01/05" />
   </Field>
 );
+Range.notes = `"Six bullets, one price."
+Walk left to right: Riot, Heatwave, Sour, Static, Velvet Hour, Afterparty. Three finishes across the line.
+Everything is €38 in a refillable gold case; refills are €24. Simple at the till, simple on the wall.`;
 
 const COL_X = [430, 640, 850, 1060, 1270];
 const ROW_TOP = 470;
@@ -1927,6 +1954,9 @@ const WearTest: Page = () => (
     </div>
   </Field>
 );
+WearTest.notes = `"We tested every colour on every depth."
+412 wearers, six cities, two weeks each. Bigger dot, higher approval.
+Land the floor: the lowest score in the grid is 81 per cent, Lilac on depth six — after two reformulations. Nothing ships below 80.`;
 
 const GRID_X = 540;
 const MONTH_W = 210;
@@ -2067,6 +2097,9 @@ const Rollout: Page = () => (
     </Steps>
   </Field>
 );
+Rollout.notes = `"Six months, five drops." Reveal drop by drop.
+Each colour opens on Ardent.com for two weeks, then Sephora and Galeries Lafayette, then travel retail.
+Acid stays limited: Ardent.com and Lafayette only. Velvet arrives in May to carry us into autumn.`;
 
 const NextStep = ({ date, what }: { date: string; what: string }) => (
   <div
@@ -2128,6 +2161,9 @@ const Close: Page = () => {
     </Field>
   );
 };
+Close.notes = `"Wear it loud."
+Next steps: buyer previews on rue Saint-Honoré from the 4th to the 8th of November, range lock on the 22nd, testers ship on the 2nd of December.
+"I’m Camille — come and find me after. Thank you."`;
 
 TheFive.transition = morphTransition;
 Riot.transition = morphTransition;
@@ -2136,45 +2172,6 @@ export const meta: SlideMeta = {
   title: 'Maison Ardent — Colour Report SS27',
   createdAt: '2026-10-11T11:44:33.763Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `Let the cover sit for a beat.
-"This is Colour Report number fourteen — spring/summer 2027. We’re calling it Heat Season."
-"Five colours, one range, one very clear bet: the customer is done with beige." Click.`,
-  `Read the quote, then let it land. "After three seasons of beige, she wants volume."
-Then the proof, top to bottom: nude has fallen from 41 to 29 per cent of lip sales; searches for ‘bold lip’ are up 212 per cent; and the 18-to-34 buyer already owns 2.6 bright shades.
-"She isn’t replacing nude. She’s adding to it — loudly."`,
-  `"Three signals from our own sell-through." Reveal one at a time.
-One: brights now sell through at 78 per cent at full price; nudes at 61. The lines crossed in Q1.
-Two: blush and cheek tint up 68 per cent in eight quarters — colour is moving up the face.
-Three: brights are returned less than nudes. Pause on that one; it surprises buyers.`,
-  `"Here is the season in one picture." Each stripe is sized by its share of the range.
-"Riot and Velvet lead. Heat and Static support. Acid is capped at nine per cent — it’s there to dare, not to carry." Click into Riot.`,
-  `Wait for the field to fill the screen.
-"Fuchsia Riot — our lead colour, 28 per cent of the range."
-Blue-based, so it flatters every depth and brightens the smile. It lands in lip, satin and matte, and in a pressed blush.`,
-  `"Tangerine Heat — 22 per cent."
-Cheek first: sheer, it reads as warmth, not orange. Then lip tint and a gloss bullet.
-Point at the compact: the bronzer is the hero SKU for travel retail.`,
-  `"Acid Chartreuse is the risk, and we’re treating it like one."
-Nine per cent, two SKUs — liner and nail — both limited. We keep it off the face on purpose.
-"It’s the colour they’ll photograph. It is not the colour that pays the rent."`,
-  `"Two counterweights."
-Lilac Static, 18 per cent: cool, pearled, for eye and highlight.
-Oxblood Velvet, 23 per cent: our second lead and the bridge into autumn — for the customer who won’t wear pink.`,
-  `"Six bullets, one price."
-Walk left to right: Riot, Heatwave, Sour, Static, Velvet Hour, Afterparty. Three finishes across the line.
-Everything is €38 in a refillable gold case; refills are €24. Simple at the till, simple on the wall.`,
-  `"We tested every colour on every depth."
-412 wearers, six cities, two weeks each. Bigger dot, higher approval.
-Land the floor: the lowest score in the grid is 81 per cent, Lilac on depth six — after two reformulations. Nothing ships below 80.`,
-  `"Six months, five drops." Reveal drop by drop.
-Each colour opens on Ardent.com for two weeks, then Sephora and Galeries Lafayette, then travel retail.
-Acid stays limited: Ardent.com and Lafayette only. Velvet arrives in May to carry us into autumn.`,
-  `"Wear it loud."
-Next steps: buyer previews on rue Saint-Honoré from the 4th to the 8th of November, range lock on the 22nd, testers ship on the 2nd of December.
-"I’m Camille — come and find me after. Thank you."`,
-];
 
 export default [
   Cover,

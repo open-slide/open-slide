@@ -882,6 +882,8 @@ const Cover: Page = () => {
     </Board>
   );
 };
+Cover.notes = `Welcome everyone, aprons on, grab a stool. Quick show of hands: who's had a loaf come out flat? Good — that's tonight.
+Lesson 4 is the "why" lesson. Weeks 1 to 3 were technique; tonight is what's actually happening inside the dough, so the technique starts to make sense.`;
 
 const AgendaItem = ({
   n,
@@ -1020,6 +1022,10 @@ const Agenda: Page = () => {
     </Board>
   );
 };
+Agenda.notes = `Here's the plan for the next two hours. First three: the science — the yeast, the sum it does, and the gluten net.
+Then timing: temperature, baker's maths, a full sourdough day.
+Then troubleshooting, and a quiz at the end — yes, a real one.
+Focaccia break around 7:45. It's already proofing in the back, you'll smell it.`;
 
 const Circled = ({
   children,
@@ -1247,6 +1253,9 @@ const BigIdea: Page = () => {
     </Board>
   );
 };
+BigIdea.notes = `If you only write down one sentence tonight, it's this one. Read it out loud with me.
+Tiny living things — that's yeast. Breathe out gas — that's carbon dioxide. A stretchy net — that's gluten.
+Every bread problem you'll ever have is one of those three going wrong. Too little life, too little gas, or a weak net.`;
 
 const CELL_WALL = scribble(400, 360, 240, 200, 1, 1.08, 44);
 const CELL_INNER = scribble(400, 360, 220, 182, 6, 1.02, 44);
@@ -1369,6 +1378,10 @@ const Yeast: Page = () => {
     </Board>
   );
 };
+Yeast.notes = `This is our hero. One cell, about seven microns across — you'd need ten of them to cross a single hair.
+A gram of fresh yeast is about ten billion of them. That block in the fridge is a city.
+Point at the bud: this is how yeast multiplies. In a warm dough a new cell buds off roughly every ninety minutes.
+And remember sixty degrees — above that, they're gone. That number comes back when we get to the oven.`;
 
 const LabelBelow = ({
   cx,
@@ -1539,6 +1552,11 @@ const Equation: Page = () => {
     </Board>
   );
 };
+Equation.notes = `Don't panic about the chemistry; it's one line. Sugar in, gas and alcohol out.
+Click: the sugar comes from the flour — enzymes break the starch down so the yeast can eat it.
+Click: carbon dioxide. That's the rise. Every hole in your crumb was made by this.
+Click: alcohol. It's flavour and smell, and nearly all of it bakes off — sorry.
+Click: in grams, 180 of sugar gives you 88 of gas and 92 of alcohol. The yeast keeps the energy; we keep the bubbles.`;
 
 const TANGLE = [
   coil(50, 70, 110, 0.4, 1),
@@ -1690,6 +1708,10 @@ const Gluten: Page = () => {
     </Board>
   );
 };
+Gluten.notes = `Gas on its own just escapes. So we need a net.
+Flour has two proteins: glutenin, these springy coils, and gliadin, these little beads that let things slide and stretch.
+Add water and they're a tangle. Knead — or rest and fold — and they line up into a net.
+Now the bubbles from the yeast get trapped and the dough inflates like a balloon. At the bench later, we'll do the windowpane test to check the net.`;
 
 const GlutenKey = ({
   left,
@@ -1908,6 +1930,11 @@ const Temperature: Page = () => {
     </Board>
   );
 };
+Temperature.notes = `This is the one chart I want you to take home. Warmer dough, faster rise.
+At 18 degrees, a sourdough bulk takes about 8 hours to grow by half. At 30, under 3.
+Rule of thumb: every 3 degrees is about a quarter quicker.
+Our kitchen tonight is 22 — a little cool, which is why we'll use warm water.
+Aim for the sweet spot, 24 to 27. Warmer than 30 and it rises before it tastes of anything.`;
 
 const PctRow = ({
   top,
@@ -2095,6 +2122,11 @@ const Bakers: Page = () => {
     </Board>
   );
 };
+Bakers.notes = `Baker's maths. It sounds scary; it's the friendliest thing in baking.
+Flour is always 100 percent, even if it's two flours. Everything else is a percentage of the flour.
+So 72 percent water means 720 grams for every kilo of flour.
+Click through the scaling: we want two 900-gram loaves, 1800 grams. The recipe adds up to 194 percent, so divide by 1.94: 928 grams of flour. Water is 928 times 0.72, 668. Salt, 19.
+Once it's in percentages, any size batch is one division.`;
 
 const TimeEvent = ({
   x,
@@ -2243,6 +2275,11 @@ const SourdoughDay: Page = () => {
     </Board>
   );
 };
+SourdoughDay.notes = `Here's a real Saturday, the one you'll bake for homework.
+Feed the starter at 9 in the morning. Mix flour and water at 1 and let it rest.
+Add starter and salt, then four sets of stretch and folds.
+Bulk ends around 4:30 when it's grown by half and jiggles. Shape at 5, fridge by 5:30, bake Sunday morning straight from cold.
+Twenty-three hours start to finish, and about forty minutes of actual work. Most of baking is waiting.`;
 
 const JAR_BODY =
   'M50 62 L210 62 Q232 62 232 86 L232 344 Q232 372 204 372 L56 372 Q28 372 28 344 L28 86 Q28 62 50 62 Z';
@@ -2455,6 +2492,9 @@ const Starter: Page = () => {
     </Board>
   );
 };
+Starter.notes = `The starter is a pet. Feed it 1:5:5 — 20 grams of starter, 100 flour, 100 water.
+Put a rubber band on the jar right after feeding. Then watch: bubbly at 3 hours, peak at about 6 at 24 degrees — domed, doubled-plus, smells like yoghurt.
+Use it at the peak. By 10 hours it's collapsed — see the streaks on the glass — and it smells like nail-polish remover. That means hungry, not dead.`;
 
 const SMALL_LOAF = 'M40 420 C 30 350, 120 300, 200 300 C 280 300, 370 350, 360 420 Z';
 const BIG_LOAF = 'M430 420 C 410 320, 510 196, 640 190 C 770 196, 870 320, 850 420 Z';
@@ -2588,6 +2628,11 @@ const OvenSpring: Page = () => {
     </Board>
   );
 };
+OvenSpring.notes = `The last big push happens in the first twenty minutes of the bake.
+Click through: up to about 50 degrees, the yeast goes into a final frenzy. Gas expands, water turns to steam.
+Around 60 the yeast dies — remember that number. Around 75 the gluten sets and the shape is locked.
+The crust browns above 150. And the middle is done at 96.
+That's why the lid stays on for twenty minutes: steam keeps the crust soft so the loaf can keep growing. Expect about a quarter more volume.`;
 
 const FLAT_LOAF = 'M40 210 C 36 168, 120 146, 260 144 C 400 146, 484 168, 480 210 Z';
 const FLAT_CRUMB = blobs(
@@ -2756,6 +2801,11 @@ const Faults: Page = () => {
     </Board>
   );
 };
+Faults.notes = `The loaf doctor is in. Three loaves I see every single week.
+Flat: usually overproofed or a weak net. The gas has worn the gluten out. Shorter bulk, one more fold, a little less water.
+Dense: the opposite — underproofed. Cold kitchen, sleepy starter. Find a warmer spot.
+Too sour: fermentation went long and warm, or the starter was past its peak. Feed it the night before.
+Ask: which of these have you baked? No shame — I've made all three this year.`;
 
 const Question = ({
   left,
@@ -2876,6 +2926,11 @@ const Quiz: Page = () => (
     </Steps>
   </Board>
 );
+Quiz.notes = `Pop quiz. Shout it out, no phones.
+Give them five seconds per question, then click to reveal each answer.
+One: carbon dioxide. Two: 26 degrees, roughly twice as fast — back to the chart.
+Three: 375 grams — 500 times 0.75. Four: overproofed — the net gave up. Cut the bulk shorter.
+Anyone who got all four gets the first slice of focaccia.`;
 
 const Task = ({
   top,
@@ -3003,6 +3058,11 @@ const Homework: Page = () => {
     </Board>
   );
 };
+Homework.notes = `Homework, the tasty kind. Due next Tuesday.
+Bake one loaf using the Saturday plan — half a batch is fine, that's 464 grams of flour.
+Keep a dough diary like this one: time, temperature, what you saw. It's how you learn your own kitchen.
+Don't slice it hot — give it an hour. Photograph the crumb, and bring a slice next week for the crumb clinic.
+And name your starter. Clint Yeastwood is the one to beat.`;
 
 const Close: Page = () => {
   const live = useIsActivePage();
@@ -3089,78 +3149,15 @@ const Close: Page = () => {
     </Board>
   );
 };
+Close.notes = `That's it for tonight — thank you, bakers.
+Next week is Lesson 5, shaping and scoring, which is where that ear on the loaf comes from.
+Bring your apron, a sharp blade, your dough diary and one slice.
+I'll hang around by the proofing cabinet for questions. Now — focaccia.`;
 
 export const meta: SlideMeta = {
   title: 'Crumb School — Why Bread Rises',
   createdAt: '2026-10-12T12:10:50.467Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `Welcome everyone, aprons on, grab a stool. Quick show of hands: who's had a loaf come out flat? Good — that's tonight.
-Lesson 4 is the "why" lesson. Weeks 1 to 3 were technique; tonight is what's actually happening inside the dough, so the technique starts to make sense.`,
-  `Here's the plan for the next two hours. First three: the science — the yeast, the sum it does, and the gluten net.
-Then timing: temperature, baker's maths, a full sourdough day.
-Then troubleshooting, and a quiz at the end — yes, a real one.
-Focaccia break around 7:45. It's already proofing in the back, you'll smell it.`,
-  `If you only write down one sentence tonight, it's this one. Read it out loud with me.
-Tiny living things — that's yeast. Breathe out gas — that's carbon dioxide. A stretchy net — that's gluten.
-Every bread problem you'll ever have is one of those three going wrong. Too little life, too little gas, or a weak net.`,
-  `This is our hero. One cell, about seven microns across — you'd need ten of them to cross a single hair.
-A gram of fresh yeast is about ten billion of them. That block in the fridge is a city.
-Point at the bud: this is how yeast multiplies. In a warm dough a new cell buds off roughly every ninety minutes.
-And remember sixty degrees — above that, they're gone. That number comes back when we get to the oven.`,
-  `Don't panic about the chemistry; it's one line. Sugar in, gas and alcohol out.
-Click: the sugar comes from the flour — enzymes break the starch down so the yeast can eat it.
-Click: carbon dioxide. That's the rise. Every hole in your crumb was made by this.
-Click: alcohol. It's flavour and smell, and nearly all of it bakes off — sorry.
-Click: in grams, 180 of sugar gives you 88 of gas and 92 of alcohol. The yeast keeps the energy; we keep the bubbles.`,
-  `Gas on its own just escapes. So we need a net.
-Flour has two proteins: glutenin, these springy coils, and gliadin, these little beads that let things slide and stretch.
-Add water and they're a tangle. Knead — or rest and fold — and they line up into a net.
-Now the bubbles from the yeast get trapped and the dough inflates like a balloon. At the bench later, we'll do the windowpane test to check the net.`,
-  `This is the one chart I want you to take home. Warmer dough, faster rise.
-At 18 degrees, a sourdough bulk takes about 8 hours to grow by half. At 30, under 3.
-Rule of thumb: every 3 degrees is about a quarter quicker.
-Our kitchen tonight is 22 — a little cool, which is why we'll use warm water.
-Aim for the sweet spot, 24 to 27. Warmer than 30 and it rises before it tastes of anything.`,
-  `Baker's maths. It sounds scary; it's the friendliest thing in baking.
-Flour is always 100 percent, even if it's two flours. Everything else is a percentage of the flour.
-So 72 percent water means 720 grams for every kilo of flour.
-Click through the scaling: we want two 900-gram loaves, 1800 grams. The recipe adds up to 194 percent, so divide by 1.94: 928 grams of flour. Water is 928 times 0.72, 668. Salt, 19.
-Once it's in percentages, any size batch is one division.`,
-  `Here's a real Saturday, the one you'll bake for homework.
-Feed the starter at 9 in the morning. Mix flour and water at 1 and let it rest.
-Add starter and salt, then four sets of stretch and folds.
-Bulk ends around 4:30 when it's grown by half and jiggles. Shape at 5, fridge by 5:30, bake Sunday morning straight from cold.
-Twenty-three hours start to finish, and about forty minutes of actual work. Most of baking is waiting.`,
-  `The starter is a pet. Feed it 1:5:5 — 20 grams of starter, 100 flour, 100 water.
-Put a rubber band on the jar right after feeding. Then watch: bubbly at 3 hours, peak at about 6 at 24 degrees — domed, doubled-plus, smells like yoghurt.
-Use it at the peak. By 10 hours it's collapsed — see the streaks on the glass — and it smells like nail-polish remover. That means hungry, not dead.`,
-  `The last big push happens in the first twenty minutes of the bake.
-Click through: up to about 50 degrees, the yeast goes into a final frenzy. Gas expands, water turns to steam.
-Around 60 the yeast dies — remember that number. Around 75 the gluten sets and the shape is locked.
-The crust browns above 150. And the middle is done at 96.
-That's why the lid stays on for twenty minutes: steam keeps the crust soft so the loaf can keep growing. Expect about a quarter more volume.`,
-  `The loaf doctor is in. Three loaves I see every single week.
-Flat: usually overproofed or a weak net. The gas has worn the gluten out. Shorter bulk, one more fold, a little less water.
-Dense: the opposite — underproofed. Cold kitchen, sleepy starter. Find a warmer spot.
-Too sour: fermentation went long and warm, or the starter was past its peak. Feed it the night before.
-Ask: which of these have you baked? No shame — I've made all three this year.`,
-  `Pop quiz. Shout it out, no phones.
-Give them five seconds per question, then click to reveal each answer.
-One: carbon dioxide. Two: 26 degrees, roughly twice as fast — back to the chart.
-Three: 375 grams — 500 times 0.75. Four: overproofed — the net gave up. Cut the bulk shorter.
-Anyone who got all four gets the first slice of focaccia.`,
-  `Homework, the tasty kind. Due next Tuesday.
-Bake one loaf using the Saturday plan — half a batch is fine, that's 464 grams of flour.
-Keep a dough diary like this one: time, temperature, what you saw. It's how you learn your own kitchen.
-Don't slice it hot — give it an hour. Photograph the crumb, and bring a slice next week for the crumb clinic.
-And name your starter. Clint Yeastwood is the one to beat.`,
-  `That's it for tonight — thank you, bakers.
-Next week is Lesson 5, shaping and scoring, which is where that ear on the loaf comes from.
-Bring your apron, a sharp blade, your dough diary and one slice.
-I'll hang around by the proofing cabinet for questions. Now — focaccia.`,
-];
 
 export default [
   Cover,

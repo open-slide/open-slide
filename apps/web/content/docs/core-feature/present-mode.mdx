@@ -34,28 +34,46 @@ Keep it on the laptop screen while the deck mirrors to the projector.
 
 ## Speaker notes
 
-Add notes alongside the page array — an array of strings, index-aligned with
-the pages (use `undefined` to skip a page):
+Set `notes` on the page it belongs to. The notes travel with the page, so
+reordering or deleting pages never shifts them:
 
 ```tsx
-export const notes = [
-  'Open with a smile. Mention the analyst quote from yesterday.',
-  undefined,
-  'Pause here for questions. The chart is a hand-off.',
-];
+const Cover: Page = () => <section>…</section>;
+Cover.notes = 'Open with a smile. Mention the analyst quote from yesterday.';
+
+const Chart: Page = () => <section>…</section>;
+Chart.notes = 'Pause here for questions. The chart is a hand-off.';
 ```
+
+For a private component defined in the deck and listed once, the notes drawer
+under the canvas edits the same property. If a component is imported, exposed
+as a named export, or listed more than once, the drawer won't overwrite or
+clear its own notes. Use a private wrapper for each occurrence that needs
+independent notes.
+
+<Callout type="warn" title="Deprecated: export const notes">
+  Decks written before per-page notes export an array, index-aligned with the
+  page array: `export const notes = ['…', undefined, '…']`. It still works,
+  and a page's own `notes` wins over its slot in the array. When migrating,
+  copy entries only to pages without their own notes. If a repeated component
+  needs different notes for each occurrence, split it into separate components
+  before removing the array.
+
+  For pages without their own notes, the drawer saves to the deck's array if
+  it already exists, the page list contains a spread, or the page is imported,
+  exported by name, inline, or repeated. If the drawer can't locate an existing
+  page note or a spread in the notes array obscures the selected slot, it reports
+  an error instead of writing to the wrong place.
+</Callout>
 
 ## Time budget
 
 Plan how long each page should take and let the presenter view keep score.
-Export `durations` — seconds per page, index-aligned like `notes`:
+Set `timeBudget` on a page, in seconds. Pages without one have no budget:
 
 ```tsx
-export const durations = [
-  30, // cover
-  undefined, // no budget for this page
-  120,
-];
+Cover.timeBudget = 30;
+Chart.timeBudget = 120;
 ```
 
 The presenter view shows a per-page timer with a progress bar. When a page

@@ -84,3 +84,16 @@ Cover.transition = coverTransition;
 ```
 
 See [Transition](/docs/primitive/transition) for the animation model.
+
+## Speaker notes and time budget
+
+A page also carries what the presenter needs for it: `notes` for the speaker
+notes and `timeBudget` for a time budget in seconds.
+
+```tsx
+Cover.notes = 'Open with the analyst quote, then introduce yourself.';
+Cover.timeBudget = 30;
+```
+
+Both stay with the page when pages are reordered, duplicated, or deleted. See
+[Present mode](/docs/core-feature/present-mode) for where they show up.

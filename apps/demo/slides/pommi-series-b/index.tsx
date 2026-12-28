@@ -1088,6 +1088,9 @@ const Cover: Page = () => {
     </Stage>
   );
 };
+Cover.notes = `Let the wordmark land and the stickers slap on before you speak.
+"Hi, I'm Anouk, co-founder and CEO of Pommi. Pommi is the app for everyone who shares a home."
+"We're in Berlin, we're live in nine markets, and today we're raising a thirty-eight million euro Series B." Click.`;
 
 const CoverChip = ({ children }: { children: ReactNode }) => (
   <span
@@ -1423,6 +1426,9 @@ const Problem: Page = () => {
     </Stage>
   );
 };
+Problem.notes = `Let the phone rise and the group chat play out. Don't talk over the first three messages.
+"Every shared home has this chat. Oat milk, internet, the plunger."
+"In our survey of four thousand two hundred people: three point four apps per home, sixty-one percent argued about money last year, and three hundred eighteen euros floating between flatmates at any moment." Click.`;
 
 const PRODUCT_BEATS = [MORPH_MS + 1000, MORPH_MS + 1800, MORPH_MS + 2800] as const;
 
@@ -1859,6 +1865,9 @@ const Product: Page = () => {
     </Stage>
   );
 };
+Product.notes = `The phone glides over and the expense splits itself. Point at the toggles as they flip.
+"This is Pommi. Snap the receipt, toggle who's in, and the cents are handled."
+"Median time to log a shared expense is four seconds. Requests go out instantly, and people pay back by SEPA in one tap." Click.`;
 
 const SplitIllus = ({ live }: { live: boolean }) => (
   <div
@@ -2292,6 +2301,10 @@ const How: Page = () => {
     </Stage>
   );
 };
+How.notes = `Three clicks, one card per click.
+"Split: rent, bills and receipts. Ninety-one percent of homes use it every week."
+"Shop: one live list. Seventy-four percent weekly."
+"Rotate: chores on a fair rotation. Fifty-two percent weekly, and it's the feature people tell their friends about." Click.`;
 
 const BAR_BASE = 900;
 const BAR_MAX = 440;
@@ -2460,6 +2473,9 @@ const Traction: Page = () => {
     </Stage>
   );
 };
+Traction.notes = `Let the number count up and the bars spring in.
+"Four hundred twelve thousand homes use Pommi every month. That's three point one times a year ago."
+"Sixty-four percent of new homes come in organically, mostly a flatmate inviting the others. Note the September jumps: moving season is our Black Friday." Click.`;
 
 const retention = (c: number, m: number) => {
   if (m === 0) return 100;
@@ -2647,6 +2663,9 @@ const Retention: Page = () => {
     </Stage>
   );
 };
+Retention.notes = `Watch the wave fill in, then land on the yellow tile.
+"Sixty-eight percent of households are still active twelve months after they join."
+"And it's getting better: month-three retention is four points higher for our June cohort than for last September's." Click.`;
 
 const RevSegment = ({
   x,
@@ -2798,6 +2817,10 @@ const Model: Page = () => {
     </Stage>
   );
 };
+Model.notes = `Three clicks: subscription, card, partners.
+"Nine point seven million ARR, two point eight times last year."
+"Sixty-four percent is Pommi Plus at five ninety-nine per home per month, shared by the whole flat."
+"The card adds seventeen percent from eight hundred fifty million euros of yearly spend, and partner switching adds nineteen." Click.`;
 
 const SEE_PIVOT_X = 800;
 const SEE_PIVOT_Y = 780;
@@ -3016,6 +3039,9 @@ const Unit: Page = () => {
     </Stage>
   );
 };
+Unit.notes = `Let the blocks drop and the seesaw tip.
+"For a paying home, lifetime value is one hundred forty-eight euros. Blended CAC is twenty-four. That's six point two to one."
+"Payback in three point nine months, at seventy-eight percent gross margin." Click.`;
 
 const MAP_X = 1010;
 const MAP_Y = 290;
@@ -3259,6 +3285,9 @@ const Market: Page = () => {
     </Stage>
   );
 };
+Market.notes = `Pins drop in launch order, Berlin first.
+"Nine markets, one playbook. Twenty-one million renters share a home across them, and we have two percent."
+"We now reach ten thousand homes in a new market in eleven weeks, down from thirty in Germany." Click.`;
 
 const MapKey = ({ color, label, faint }: { color: string; label: string; faint?: boolean }) => (
   <div style={{ display: 'flex', alignItems: 'center', gap: 10, ...MONO, fontSize: 16 }}>
@@ -3523,6 +3552,9 @@ const Roadmap: Page = () => {
     </Stage>
   );
 };
+Roadmap.notes = `Let the token hop all four stops before you sum up.
+"Q1: the card in all nine markets. Q2: rent split with direct landlord payout, piloting with forty Berlin landlords."
+"Q3: UK, Sweden and Denmark. Q4: one million monthly active homes and an eighteen million euro run-rate." Click.`;
 
 const FundBlock = ({
   x,
@@ -3732,6 +3764,10 @@ const Ask: Page = () => {
     </Stage>
   );
 };
+Ask.notes = `Four clicks, one block per click, bottom up.
+"We're raising thirty-eight million euros."
+"Forty percent into product and engineering, thirty-five into growth, fifteen into new markets, ten into operations."
+"Thirty months of runway, one million homes by end of 2027, EBITDA positive in Q3 2028." Click.`;
 
 const Founder = ({
   initial,
@@ -3877,6 +3913,9 @@ const Close: Page = () => {
     </Stage>
   );
 };
+Close.notes = `"Sharing a home should be the easy part. That's the whole company."
+"I'm Anouk, this is my co-founder Felix. The data room is at pommi.app slash investors."
+"Danke. Happy to take questions."`;
 
 Cover.transition = morphTransition;
 Problem.transition = morphTransition;
@@ -3886,48 +3925,6 @@ export const meta: SlideMeta = {
   title: 'Pommi — Series B',
   createdAt: '2026-10-11T12:54:25.584Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `Let the wordmark land and the stickers slap on before you speak.
-"Hi, I'm Anouk, co-founder and CEO of Pommi. Pommi is the app for everyone who shares a home."
-"We're in Berlin, we're live in nine markets, and today we're raising a thirty-eight million euro Series B." Click.`,
-  `Let the phone rise and the group chat play out. Don't talk over the first three messages.
-"Every shared home has this chat. Oat milk, internet, the plunger."
-"In our survey of four thousand two hundred people: three point four apps per home, sixty-one percent argued about money last year, and three hundred eighteen euros floating between flatmates at any moment." Click.`,
-  `The phone glides over and the expense splits itself. Point at the toggles as they flip.
-"This is Pommi. Snap the receipt, toggle who's in, and the cents are handled."
-"Median time to log a shared expense is four seconds. Requests go out instantly, and people pay back by SEPA in one tap." Click.`,
-  `Three clicks, one card per click.
-"Split: rent, bills and receipts. Ninety-one percent of homes use it every week."
-"Shop: one live list. Seventy-four percent weekly."
-"Rotate: chores on a fair rotation. Fifty-two percent weekly, and it's the feature people tell their friends about." Click.`,
-  `Let the number count up and the bars spring in.
-"Four hundred twelve thousand homes use Pommi every month. That's three point one times a year ago."
-"Sixty-four percent of new homes come in organically, mostly a flatmate inviting the others. Note the September jumps: moving season is our Black Friday." Click.`,
-  `Watch the wave fill in, then land on the yellow tile.
-"Sixty-eight percent of households are still active twelve months after they join."
-"And it's getting better: month-three retention is four points higher for our June cohort than for last September's." Click.`,
-  `Three clicks: subscription, card, partners.
-"Nine point seven million ARR, two point eight times last year."
-"Sixty-four percent is Pommi Plus at five ninety-nine per home per month, shared by the whole flat."
-"The card adds seventeen percent from eight hundred fifty million euros of yearly spend, and partner switching adds nineteen." Click.`,
-  `Let the blocks drop and the seesaw tip.
-"For a paying home, lifetime value is one hundred forty-eight euros. Blended CAC is twenty-four. That's six point two to one."
-"Payback in three point nine months, at seventy-eight percent gross margin." Click.`,
-  `Pins drop in launch order, Berlin first.
-"Nine markets, one playbook. Twenty-one million renters share a home across them, and we have two percent."
-"We now reach ten thousand homes in a new market in eleven weeks, down from thirty in Germany." Click.`,
-  `Let the token hop all four stops before you sum up.
-"Q1: the card in all nine markets. Q2: rent split with direct landlord payout, piloting with forty Berlin landlords."
-"Q3: UK, Sweden and Denmark. Q4: one million monthly active homes and an eighteen million euro run-rate." Click.`,
-  `Four clicks, one block per click, bottom up.
-"We're raising thirty-eight million euros."
-"Forty percent into product and engineering, thirty-five into growth, fifteen into new markets, ten into operations."
-"Thirty months of runway, one million homes by end of 2027, EBITDA positive in Q3 2028." Click.`,
-  `"Sharing a home should be the easy part. That's the whole company."
-"I'm Anouk, this is my co-founder Felix. The data room is at pommi.app slash investors."
-"Danke. Happy to take questions."`,
-];
 
 export default [
   Cover,

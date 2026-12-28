@@ -309,6 +309,8 @@ const Cover: Page = () => (
     </div>
   </div>
 );
+Cover.notes = `CEO opens. Thank the board, confirm the 75-minute slot: 30 minutes on numbers, 20 on customers and product, the rest on the three approvals.
+One line to set the tone: we finished the quarter ahead of plan on growth and on plan on cash.`;
 
 const Spark = ({ data, w = 354, h = 72 }: { data: number[]; w?: number; h?: number }) => {
   const min = Math.min(...data);
@@ -453,6 +455,9 @@ const Glance: Page = () => (
     </Source>
   </Frame>
 );
+Glance.notes = `CFO. Four numbers, one minute.
+ARR closed at $48.2M, $1.7M over plan, up 11.6% on the quarter and 62% on the year. NRR is 128% against a 122% plan. Gross margin 81.4%, up almost two points.
+Burn multiple 0.88: we spent $4.4M to add $5.0M of net new ARR.`;
 
 const ArrChart = () => {
   const W = span(9);
@@ -651,6 +656,9 @@ const Trajectory: Page = () => (
     </Source>
   </Frame>
 );
+Trajectory.notes = `CFO. Ten straight quarters of growth, from $13.0M to $48.2M: 3.7 times in 27 months.
+Point at the dashed line: we have been at or above the FY26 plan every quarter this year, and the gap widened in Q3.
+Q3 net new ARR of $5.0M is our best quarter yet.`;
 
 type Bar = { name: string; sub?: string; from: number; to: number; kind: 'total' | 'up' | 'down' };
 
@@ -842,6 +850,9 @@ const Bridge: Page = () => (
     </Source>
   </Frame>
 );
+Bridge.notes = `CFO. Where the $5.0M came from.
+New logos $3.1M, expansion $2.9M; expansion is now 94% of new-logo ARR. Contraction $0.4M and churn $0.6M, so gross churn is 1.4% of opening ARR.
+Note the axis starts at $40M so the small bars stay readable.`;
 
 const Divider: Page = () => {
   const { current, total } = useSlidePageNumber();
@@ -908,6 +919,7 @@ const Divider: Page = () => {
     </div>
   );
 };
+Divider.notes = `CEO. Transition to customers. Three pages: how cohorts retain, who we sell to, and whether the pipeline covers Q4. About eight minutes.`;
 
 const COHORTS: { name: string; v: number[] }[] = [
   { name: 'Q1 FY24', v: [100, 106, 113, 119, 124, 129, 133, 136, 138] },
@@ -1059,6 +1071,9 @@ const Cohorts: Page = () => (
     </Source>
   </Frame>
 );
+Cohorts.notes = `CEO. Read the heatmap by column. Month 12 is framed: every cohort that has reached it sits at 122% or better.
+The FY25 cohorts are compounding faster than FY24 did at the same age; Q3 FY25 is at 131%.
+Q4 FY25 reaches month 12 next quarter and is tracking 124% at month 9.`;
 
 const Segment = ({
   name,
@@ -1203,6 +1218,9 @@ const Mix: Page = () => (
     </Source>
   </Frame>
 );
+Mix.notes = `CEO. Mix is moving up-market without concentrating.
+Enterprise is 31% of ARR, up from 24% a year ago. 96 customers above $100K, up from 61. Top-10 share fell from 13.5% to 9.8%.
+1,412 customers in total, 148 added in the quarter.`;
 
 const FunnelRow = ({
   name,
@@ -1339,6 +1357,9 @@ const Pipeline: Page = () => (
     </Source>
   </Frame>
 );
+Pipeline.notes = `CRO. Walk the funnel top to bottom: $21.4M created, $12.9M qualified, $7.6M at proposal, $3.1M closed.
+Then the coverage callout: $11.2M of qualified pipeline closes in Q4, 3.3 times the $3.4M new-logo plan.
+Advance four times to bring in win rate, sales cycle, magic number and CAC payback, one beat each.`;
 
 const TL_L = colX(5);
 const TL_R = colX(8) + 118;
@@ -1516,6 +1537,8 @@ const Product: Page = () => (
     </Source>
   </Frame>
 );
+Product.notes = `CPO. Three launches in the quarter, all already past their year-end adoption targets.
+Multi-entity treasury: 214 customers live against 150. Card controls v2: 61% migrated in four weeks against 40%. ERP connectors: 388 connections against 250 in one week live.`;
 
 const BurnBars = () => {
   const data: [string, number][] = [
@@ -1732,6 +1755,8 @@ const Runway: Page = () => (
     </Source>
   </Frame>
 );
+Runway.notes = `CFO. Cash is $112.6M. At Q3 burn of $4.4M that is 76 months; on the FY27 plan, including today's asks, it is 43 months.
+Opex came in $0.3M under plan because six R&D hires slipped to Q4. Net burn $4.4M against $4.5M plan, down for the fourth straight quarter.`;
 
 const Risk = ({
   id,
@@ -1877,6 +1902,9 @@ const Decisions: Page = () => (
     </Source>
   </Frame>
 );
+Decisions.notes = `CEO. Risks first, then the asks. EU data residency is the one to watch: 22% of Enterprise ARR needs in-region data by June 2027.
+Advance three times for the decisions. Hiring plan of 38 heads, the Amsterdam entity, and $6M capex for Frankfurt. Decisions 2 and 3 close risk R1.
+Pause for questions and take the votes in order.`;
 
 const Priority = ({ n, title, detail }: { n: string; title: string; detail: string }) => (
   <div
@@ -1954,45 +1982,14 @@ const Close: Page = () => (
     </div>
   </Frame>
 );
+Close.notes = `CEO closes. Q4 exit targets: ARR $53.5M, NRR at or above 125%, net burn at or below $4.6M.
+Three priorities: convert the covered pipeline, finish the card migration, start the EU build once approved.
+Next meeting 13 January.`;
 
 export const meta: SlideMeta = {
   title: 'Northfold — Board update, Q3 FY2026',
   createdAt: '2026-10-11T10:47:04.444Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `CEO opens. Thank the board, confirm the 75-minute slot: 30 minutes on numbers, 20 on customers and product, the rest on the three approvals.
-One line to set the tone: we finished the quarter ahead of plan on growth and on plan on cash.`,
-  `CFO. Four numbers, one minute.
-ARR closed at $48.2M, $1.7M over plan, up 11.6% on the quarter and 62% on the year. NRR is 128% against a 122% plan. Gross margin 81.4%, up almost two points.
-Burn multiple 0.88: we spent $4.4M to add $5.0M of net new ARR.`,
-  `CFO. Ten straight quarters of growth, from $13.0M to $48.2M: 3.7 times in 27 months.
-Point at the dashed line: we have been at or above the FY26 plan every quarter this year, and the gap widened in Q3.
-Q3 net new ARR of $5.0M is our best quarter yet.`,
-  `CFO. Where the $5.0M came from.
-New logos $3.1M, expansion $2.9M; expansion is now 94% of new-logo ARR. Contraction $0.4M and churn $0.6M, so gross churn is 1.4% of opening ARR.
-Note the axis starts at $40M so the small bars stay readable.`,
-  `CEO. Transition to customers. Three pages: how cohorts retain, who we sell to, and whether the pipeline covers Q4. About eight minutes.`,
-  `CEO. Read the heatmap by column. Month 12 is framed: every cohort that has reached it sits at 122% or better.
-The FY25 cohorts are compounding faster than FY24 did at the same age; Q3 FY25 is at 131%.
-Q4 FY25 reaches month 12 next quarter and is tracking 124% at month 9.`,
-  `CEO. Mix is moving up-market without concentrating.
-Enterprise is 31% of ARR, up from 24% a year ago. 96 customers above $100K, up from 61. Top-10 share fell from 13.5% to 9.8%.
-1,412 customers in total, 148 added in the quarter.`,
-  `CRO. Walk the funnel top to bottom: $21.4M created, $12.9M qualified, $7.6M at proposal, $3.1M closed.
-Then the coverage callout: $11.2M of qualified pipeline closes in Q4, 3.3 times the $3.4M new-logo plan.
-Advance four times to bring in win rate, sales cycle, magic number and CAC payback, one beat each.`,
-  `CPO. Three launches in the quarter, all already past their year-end adoption targets.
-Multi-entity treasury: 214 customers live against 150. Card controls v2: 61% migrated in four weeks against 40%. ERP connectors: 388 connections against 250 in one week live.`,
-  `CFO. Cash is $112.6M. At Q3 burn of $4.4M that is 76 months; on the FY27 plan, including today's asks, it is 43 months.
-Opex came in $0.3M under plan because six R&D hires slipped to Q4. Net burn $4.4M against $4.5M plan, down for the fourth straight quarter.`,
-  `CEO. Risks first, then the asks. EU data residency is the one to watch: 22% of Enterprise ARR needs in-region data by June 2027.
-Advance three times for the decisions. Hiring plan of 38 heads, the Amsterdam entity, and $6M capex for Frankfurt. Decisions 2 and 3 close risk R1.
-Pause for questions and take the votes in order.`,
-  `CEO closes. Q4 exit targets: ARR $53.5M, NRR at or above 125%, net burn at or below $4.6M.
-Three priorities: convert the covered pipeline, finish the card migration, start the EU build once approved.
-Next meeting 13 January.`,
-];
 
 export default [
   Cover,

@@ -1084,6 +1084,10 @@ const Cover: Page = () => {
     </Stage>
   );
 };
+Cover.notes = `Walk out to a white stage. Let "Slate" settle before you say anything.
+"Good morning. Thank you for being here."
+"Today we want to talk about something very old, and something very new."
+Click.`;
 
 const Statement: Page = () => {
   const live = useIsActivePage();
@@ -1136,6 +1140,10 @@ const Statement: Page = () => {
     </Stage>
   );
 };
+Statement.notes = `Read the headline slowly. "We think better on paper."
+"Paper never pings. It never needs a password or a charger. It just holds the thought."
+"So two years ago we asked a simple question: what if paper could remember everything you put on it?"
+Pause. Click.`;
 
 const INTRO_U = 2.44;
 const INTRO_POS = { x: 700, y: 404 };
@@ -1193,6 +1201,10 @@ const Introducing: Page = () => {
     </Stage>
   );
 };
+Introducing.notes = `"This is Quire Slate."
+Let it sit for a beat — don't fill the silence.
+"Paper, with a memory. A ten-point-three-inch e-paper tablet you write on with Quire Pen, and it's in the box."
+Click — the Slate glides forward into the next page.`;
 
 const LOUPE = { fx: 1252, fy: 263, d: 360, zoom: 2.4 };
 
@@ -1338,6 +1350,11 @@ const Display: Page = () => {
     </Stage>
   );
 };
+Display.notes = `"Let's start with the display."
+"Three hundred pixels per inch. That's sharper than most printed books."
+Point at the loupe: "Look at the edges of the ink. No jaggies, no shimmer."
+"And the glass is etched, so the pen has a little bite, just like paper."
+"There's a warm front light too, from daylight white all the way down to candlelight." Click.`;
 
 const SlateEdge = ({ length, finish }: { length: number; finish: Finish }) => {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
@@ -1501,6 +1518,10 @@ const Thin: Page = () => {
     </Stage>
   );
 };
+Thin.notes = `"Now pick it up."
+Pause for the number. "Four point nine millimetres."
+Click to bring in the pencil. "That's thinner than a pencil. And at three hundred and forty grams, it weighs less than most paper notebooks."
+"One piece of recycled aluminum." Click.`;
 
 const loopStroke = (() => {
   const x0 = 1190;
@@ -1683,6 +1704,10 @@ const Ink: Page = () => {
     </Stage>
   );
 };
+Ink.notes = `"Of course, a writing tablet is only as good as its ink."
+Let the stroke draw itself.
+"Nine milliseconds from the tip to the screen. On Quire Folio it was twenty-one."
+"At nine, your brain stops noticing. It just feels like ink." Click.`;
 
 const PEN_HERO = { x: 260, y: 596, length: 1400 };
 
@@ -1810,6 +1835,12 @@ const PenPage: Page = () => (
     </Steps>
   </Stage>
 );
+PenPage.notes = `"And this is Quire Pen."
+Click through the four callouts, left to right:
+"An eraser on the end — flip it, like a pencil."
+"A flat side that snaps to Slate, so it never rolls away."
+"No battery. It's powered by the display itself, so it's always ready."
+"And four thousand ninety-six levels of pressure, with tilt, for shading." Click.`;
 
 const SEARCH_U = 2.9;
 const SEARCH_POS = { x: 1080, y: 182 };
@@ -1889,6 +1920,10 @@ const Software: Page = () => {
     </Stage>
   );
 };
+Software.notes = `"Writing it down is half the job. Finding it again is the other half."
+"Slate reads your handwriting as you write — thirty-four languages."
+"Search 'hinge' and it finds every page, across every notebook."
+"And when you need to send it, one tap turns your page into typed text." Click.`;
 
 const WeekLabel = ({ x, label }: { x: number; label: string }) => (
   <div style={abs(x, 0, { width: 190, textAlign: 'center', ...CAPTION })}>{label}</div>
@@ -2003,6 +2038,11 @@ const Battery: Page = () => {
     </Stage>
   );
 };
+Battery.notes = `"Battery."
+Let the bar fill. "Up to six weeks on a single charge."
+"Six weeks. You'll forget where you put the cable."
+"And fifteen minutes on USB-C buys you another week."
+Point to the footnote only if asked: thirty minutes of writing a day, light and wireless off. Click.`;
 
 const FINISH_U = 2.08;
 
@@ -2096,6 +2136,10 @@ const Finishes: Page = () => {
     </Stage>
   );
 };
+Finishes.notes = `"Slate comes in three finishes."
+Left to right: "Chalk. Graphite. And Sage."
+"Each one with a matching Quire Pen, which snaps right to the side."
+Beat. Click.`;
 
 const Tile = ({
   x,
@@ -2268,6 +2312,9 @@ const Bento: Page = () => {
     </Stage>
   );
 };
+Bento.notes = `"So here it is, at a glance."
+Tap the tiles in order: "Four point nine millimetres. Three hundred ppi. Nine milliseconds. Up to six weeks."
+"All in three hundred and forty grams." Click.`;
 
 const PRICE_U = 2.5;
 
@@ -2334,6 +2381,10 @@ const Price: Page = () => {
     </Stage>
   );
 };
+Price.notes = `"Quire Slate starts at four hundred and ninety-nine dollars, with Quire Pen included."
+"You can order it today, and it's in stores Friday, November sixth, in six countries."
+Pause. "We can't wait to see what you write on it."
+"Thank you." Hold here for Q&A.`;
 
 Cover.transition = settle;
 Introducing.transition = morphTransition;
@@ -2343,60 +2394,6 @@ export const meta: SlideMeta = {
   title: 'Quire Slate — Keynote',
   createdAt: '2026-10-12T05:14:59.412Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `Walk out to a white stage. Let "Slate" settle before you say anything.
-"Good morning. Thank you for being here."
-"Today we want to talk about something very old, and something very new."
-Click.`,
-  `Read the headline slowly. "We think better on paper."
-"Paper never pings. It never needs a password or a charger. It just holds the thought."
-"So two years ago we asked a simple question: what if paper could remember everything you put on it?"
-Pause. Click.`,
-  `"This is Quire Slate."
-Let it sit for a beat — don't fill the silence.
-"Paper, with a memory. A ten-point-three-inch e-paper tablet you write on with Quire Pen, and it's in the box."
-Click — the Slate glides forward into the next page.`,
-  `"Let's start with the display."
-"Three hundred pixels per inch. That's sharper than most printed books."
-Point at the loupe: "Look at the edges of the ink. No jaggies, no shimmer."
-"And the glass is etched, so the pen has a little bite, just like paper."
-"There's a warm front light too, from daylight white all the way down to candlelight." Click.`,
-  `"Now pick it up."
-Pause for the number. "Four point nine millimetres."
-Click to bring in the pencil. "That's thinner than a pencil. And at three hundred and forty grams, it weighs less than most paper notebooks."
-"One piece of recycled aluminum." Click.`,
-  `"Of course, a writing tablet is only as good as its ink."
-Let the stroke draw itself.
-"Nine milliseconds from the tip to the screen. On Quire Folio it was twenty-one."
-"At nine, your brain stops noticing. It just feels like ink." Click.`,
-  `"And this is Quire Pen."
-Click through the four callouts, left to right:
-"An eraser on the end — flip it, like a pencil."
-"A flat side that snaps to Slate, so it never rolls away."
-"No battery. It's powered by the display itself, so it's always ready."
-"And four thousand ninety-six levels of pressure, with tilt, for shading." Click.`,
-  `"Writing it down is half the job. Finding it again is the other half."
-"Slate reads your handwriting as you write — thirty-four languages."
-"Search 'hinge' and it finds every page, across every notebook."
-"And when you need to send it, one tap turns your page into typed text." Click.`,
-  `"Battery."
-Let the bar fill. "Up to six weeks on a single charge."
-"Six weeks. You'll forget where you put the cable."
-"And fifteen minutes on USB-C buys you another week."
-Point to the footnote only if asked: thirty minutes of writing a day, light and wireless off. Click.`,
-  `"Slate comes in three finishes."
-Left to right: "Chalk. Graphite. And Sage."
-"Each one with a matching Quire Pen, which snaps right to the side."
-Beat. Click.`,
-  `"So here it is, at a glance."
-Tap the tiles in order: "Four point nine millimetres. Three hundred ppi. Nine milliseconds. Up to six weeks."
-"All in three hundred and forty grams." Click.`,
-  `"Quire Slate starts at four hundred and ninety-nine dollars, with Quire Pen included."
-"You can order it today, and it's in stores Friday, November sixth, in six countries."
-Pause. "We can't wait to see what you write on it."
-"Thank you." Hold here for Q&A.`,
-];
 
 export default [
   Cover,

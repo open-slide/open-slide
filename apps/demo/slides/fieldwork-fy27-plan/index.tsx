@@ -408,6 +408,8 @@ const Cover: Page = () => {
     </Frame>
   );
 };
+Cover.notes = `Maya (CEO) opens. Welcome to kickoff. This is the plan of record for FY27; the board got the same document as a pre-read this morning.
+Twenty-five minutes: where FY26 landed, what we learned, the three bets, then targets, roadmap, hiring and money. Comments stay open until January 21.`;
 
 const BigNumber = ({
   x,
@@ -473,6 +475,9 @@ const Summary: Page = () => {
     </Frame>
   );
 };
+Summary.notes = `Maya. If you remember one page, make it this one.
+FY26 closed at $28.6M ARR, $1.1M over plan. Net revenue retention came in at 109% against 115%, and that miss is the story of the year.
+FY27: $40.0M ARR, NRR back to 116%, 186 people by December 31. Burn multiple stays at 1.1×.`;
 
 const CheckMark = ({ color = INK_HEX }: { color?: string }) => (
   <Ink width={30} height={30} wobble={1.4}>
@@ -608,6 +613,9 @@ const Scorecard: Page = () => {
     </Frame>
   );
 };
+Scorecard.notes = `Owen (CFO). Six targets, five met.
+ARR $28.6M on $27.5M. 1,186 new customers. Gross margin 77.8%, burn multiple 1.1× against a 1.3× ceiling.
+The circled number is NRR: 109% against 115%. We are not going to soften it. Priya explains why on the next page.`;
 
 const PapersArt = () => (
   <Ink width={620} height={540} style={abs(1180, 230)}>
@@ -693,6 +701,9 @@ const Learnings: Page = () => (
     <PapersArt />
   </Frame>
 );
+Learnings.notes = `Priya (VP Product). We read 214 customer calls against the numbers.
+Read Dana's quote. Ruiz Mechanical has 42 techs and two branches, and they went back to spreadsheets.
+Three numbers: accounts with 25+ techs are 38% of ARR and 61% of what we lost. Techs open the app 14 times a day. Payments customers churn at 4.1% against 11.2%.`;
 
 const House = ({
   x,
@@ -848,6 +859,9 @@ const Bets: Page = () => (
     />
   </Frame>
 );
+Bets.notes = `Maya. Three bets follow straight from those three lessons.
+Branches for multi-location crews, owned by Priya. Payments on every job, owned by Marcus. An offline tech app, owned by Lena.
+Each card has one number it has to move. Let's open the first one.`;
 
 const BranchDiagram = ({ live }: { live: boolean }) => (
   <Ink width={760} height={640} style={abs(990, 210)}>
@@ -947,6 +961,9 @@ const BranchesDeep: Page = () => {
     </Frame>
   );
 };
+BranchesDeep.notes = `Priya. Branches is the largest bet and the NRR plan depends on it.
+Beta is live with 14 accounts; GA is June 30. The why: 38% of ARR, 61% of lost ARR, most of them running one account per branch.
+What ships: one board across branches, a shared tech pool, and branch-level reports in Q3.`;
 
 Bets.transition = morphTransition;
 BranchesDeep.transition = morphTransition;
@@ -1086,6 +1103,10 @@ const Okrs: Page = () => {
     </Frame>
   );
 };
+Okrs.notes = `Owners, one each. Advance to bring in each objective.
+O1, Priya: GA by June 30, 180 large accounts on Branches, NRR to 116%. NRR is lagging, so it reads "not started" until Q3 renewals.
+O2, Marcus: attach 22% to 40%, Tap to Pay by April. Next-day payouts is at risk; that is the processor issue on the risks page.
+O3, Lena: offline by October 15, crash-free to 99.8%.`;
 
 const MW = W / 12;
 const mx = (m: number) => X0 + m * MW;
@@ -1243,6 +1264,9 @@ const Roadmap: Page = () => {
     </Frame>
   );
 };
+Roadmap.notes = `Lena (VP Engineering). The red line is today, January 14.
+Two dependencies matter: the offline sync engine must finish in May before Tech app 4.0 starts, and Branches GA gates the branch reports in July.
+Jordan's mid-market pod hires through the year; that is the yellow bar.`;
 
 const Bust = ({
   x,
@@ -1372,6 +1396,9 @@ const Hiring: Page = () => (
     </div>
   </Frame>
 );
+Hiring.notes = `Hana (VP People). 44 net new roles takes us from 142 to 186. 28 of them land in H1, which is deliberate and also a risk.
+Engineering is 18 of the 44, Sales 9, Success 6, Product and Design 5, Payments and G&A 3 each.
+Two offers out, one hire already signed: our Android lead starts February 1.`;
 
 const BASE = 860;
 const PER = 25;
@@ -1523,6 +1550,9 @@ const Budget: Page = () => {
     </Frame>
   );
 };
+Budget.notes = `Owen. Opex goes from $29.8M to $39.5M, up 33%. R&D is 40% of it, Sales and Marketing 36%.
+Point at the arrow: most of the R&D increase is engineers for Branches and offline.
+Burn is $12.6M for $11.4M of net new ARR, so the burn multiple holds at 1.1×. We end the year with $33.4M in the bank.`;
 
 const CalendarDoodle = () => (
   <Ink width={120} height={120}>
@@ -1632,6 +1662,9 @@ const Risks: Page = () => (
     />
   </Frame>
 );
+Risks.notes = `Maya. Three risks, each with a decision date.
+Branches slipping is the big one; scope freezes February 15. Processor pricing changes in April; Marcus brings a recommendation by March 31.
+Hiring ahead of revenue: if Q1 new ARR is under $1.4M we pause 12 second-half roles. Owen calls it at the Q1 review on April 14.`;
 
 const CompassArt = () => (
   <Ink width={360} height={360} style={abs(1440, 110)}>
@@ -1717,6 +1750,9 @@ const Questions: Page = () => (
     <CompassArt />
   </Frame>
 );
+Questions.notes = `Maya. Two questions are still open, and we want your input in the plan's comments.
+Pricing for Branches: Jordan and Priya propose per tech with a two-branch minimum, tested with 20 accounts in February.
+Payments default-on: doubled attach, but tickets rose 18%. Canada is resolved: not in FY27.`;
 
 const ToolboxArt = () => (
   <Ink width={720} height={500} style={abs(1080, 300)}>
@@ -1805,53 +1841,14 @@ const Close: Page = () => {
     </Frame>
   );
 };
+Close.notes = `Maya closes. Five dates to remember; the first is done.
+Team OKRs by January 29, Branches scope by February 15, processor by March 31, Q1 review April 14.
+Thank you for FY26. Questions go in the comments; we answer every one before the plan locks on January 22.`;
 
 export const meta: SlideMeta = {
   title: 'Fieldwork — FY27 Operating Plan',
   createdAt: '2026-10-12T05:15:09.357Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `Maya (CEO) opens. Welcome to kickoff. This is the plan of record for FY27; the board got the same document as a pre-read this morning.
-Twenty-five minutes: where FY26 landed, what we learned, the three bets, then targets, roadmap, hiring and money. Comments stay open until January 21.`,
-  `Maya. If you remember one page, make it this one.
-FY26 closed at $28.6M ARR, $1.1M over plan. Net revenue retention came in at 109% against 115%, and that miss is the story of the year.
-FY27: $40.0M ARR, NRR back to 116%, 186 people by December 31. Burn multiple stays at 1.1×.`,
-  `Owen (CFO). Six targets, five met.
-ARR $28.6M on $27.5M. 1,186 new customers. Gross margin 77.8%, burn multiple 1.1× against a 1.3× ceiling.
-The circled number is NRR: 109% against 115%. We are not going to soften it. Priya explains why on the next page.`,
-  `Priya (VP Product). We read 214 customer calls against the numbers.
-Read Dana's quote. Ruiz Mechanical has 42 techs and two branches, and they went back to spreadsheets.
-Three numbers: accounts with 25+ techs are 38% of ARR and 61% of what we lost. Techs open the app 14 times a day. Payments customers churn at 4.1% against 11.2%.`,
-  `Maya. Three bets follow straight from those three lessons.
-Branches for multi-location crews, owned by Priya. Payments on every job, owned by Marcus. An offline tech app, owned by Lena.
-Each card has one number it has to move. Let's open the first one.`,
-  `Priya. Branches is the largest bet and the NRR plan depends on it.
-Beta is live with 14 accounts; GA is June 30. The why: 38% of ARR, 61% of lost ARR, most of them running one account per branch.
-What ships: one board across branches, a shared tech pool, and branch-level reports in Q3.`,
-  `Owners, one each. Advance to bring in each objective.
-O1, Priya: GA by June 30, 180 large accounts on Branches, NRR to 116%. NRR is lagging, so it reads "not started" until Q3 renewals.
-O2, Marcus: attach 22% to 40%, Tap to Pay by April. Next-day payouts is at risk; that is the processor issue on the risks page.
-O3, Lena: offline by October 15, crash-free to 99.8%.`,
-  `Lena (VP Engineering). The red line is today, January 14.
-Two dependencies matter: the offline sync engine must finish in May before Tech app 4.0 starts, and Branches GA gates the branch reports in July.
-Jordan's mid-market pod hires through the year; that is the yellow bar.`,
-  `Hana (VP People). 44 net new roles takes us from 142 to 186. 28 of them land in H1, which is deliberate and also a risk.
-Engineering is 18 of the 44, Sales 9, Success 6, Product and Design 5, Payments and G&A 3 each.
-Two offers out, one hire already signed: our Android lead starts February 1.`,
-  `Owen. Opex goes from $29.8M to $39.5M, up 33%. R&D is 40% of it, Sales and Marketing 36%.
-Point at the arrow: most of the R&D increase is engineers for Branches and offline.
-Burn is $12.6M for $11.4M of net new ARR, so the burn multiple holds at 1.1×. We end the year with $33.4M in the bank.`,
-  `Maya. Three risks, each with a decision date.
-Branches slipping is the big one; scope freezes February 15. Processor pricing changes in April; Marcus brings a recommendation by March 31.
-Hiring ahead of revenue: if Q1 new ARR is under $1.4M we pause 12 second-half roles. Owen calls it at the Q1 review on April 14.`,
-  `Maya. Two questions are still open, and we want your input in the plan's comments.
-Pricing for Branches: Jordan and Priya propose per tech with a two-branch minimum, tested with 20 accounts in February.
-Payments default-on: doubled attach, but tickets rose 18%. Canada is resolved: not in FY27.`,
-  `Maya closes. Five dates to remember; the first is done.
-Team OKRs by January 29, Branches scope by February 15, processor by March 31, Q1 review April 14.
-Thank you for FY26. Questions go in the comments; we answer every one before the plan locks on January 22.`,
-];
 
 export default [
   Cover,

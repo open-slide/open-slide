@@ -973,6 +973,9 @@ const Cover: Page = () => {
     </Stage>
   );
 };
+Cover.notes = `Let the well come into focus before you speak. What you are looking at is real biology from our lab: fibroblasts from an IPF patient, nuclei in blue, the scar-making machinery in green, collagen in magenta.
+"Good morning. I'm Mara Lindqvist, CEO of Solenne. Today is about one number: how much breathing room we can give patients with IPF."
+"We'll cover the disease, the biology, the Phase 2b data, and what comes next." Click.`;
 
 type Alv = { x: number; y: number; r: number; scar: boolean; delay: number };
 
@@ -1163,6 +1166,9 @@ const Disease: Page = () => {
     </Stage>
   );
 };
+Disease.notes = `"IPF is a scarring disease of the lung's air sacs. Fibroblasts lay down collagen faster than the lung can clear it."
+Point at the panel: "Watch the lattice. The scar starts at the edge of the lung, under the pleura, and at the bases, and it creeps inward."
+"Median survival is three to five years from diagnosis. Untreated, patients lose around two hundred millilitres of lung capacity a year. Two drugs are approved. Both slow that decline. Neither stops it." Click.`;
 
 const MECH_UP = 'M 120 70 C 250 80 330 250 428 250 C 540 340 640 340 708 250';
 const MECH_DOWN =
@@ -1574,6 +1580,10 @@ const Mechanism: Page = () => {
     </Stage>
   );
 };
+Mechanism.notes = `Hand over to Dr. Tomas Okafor, CSO.
+"In fibrotic tissue, a ligand binds its receptor and the signal runs through one kinase we call FSK2, then a transcription factor, into the nucleus, where it switches on the collagen genes."
+Click: "SLN-214 binds an allosteric pocket on FSK2. Signals still arrive at the receptor. They just stop there."
+Click: "Fourteen nanomolar in cells, an eighty-two percent drop in collagen transcription, and more than four hundred-fold selectivity across three hundred and eighty kinases." Click.`;
 
 const PLATE_X = 1000;
 const PLATE_Y = 300;
@@ -1817,6 +1827,9 @@ const Screen: Page = () => {
     </Stage>
   );
 };
+Screen.notes = `"We didn't start from a target. We started from patients' cells."
+"Two thousand four hundred and sixteen compounds, on fibroblasts from eighteen IPF donors. Each well is imaged for collagen. Bright magenta means scar."
+"Column one is stimulated, column twelve unstimulated. And here, well D7, is the compound that became SLN-214." Pause, then click to zoom in.`;
 
 const ZoomFigure = ({ value, label }: { value: string; label: string }) => (
   <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
@@ -1983,6 +1996,9 @@ const Zoom: Page = () => {
     </Stage>
   );
 };
+Zoom.notes = `"This is inside that well. On the left, vehicle: dense collagen, fibroblasts locked in the myofibroblast state."
+"On the right, the same cells with SLN-214 at time zero." Click.
+"Seventy-two hours later. Collagen area down fifty-eight percent, myofibroblasts down seventy-one percent, and every one of the six donors responded." Click.`;
 
 type El = 'C' | 'N' | 'O' | 'F';
 type Atom = { el: El; p: [number, number, number] };
@@ -2244,6 +2260,9 @@ const Molecule3D: Page = () => {
     </Stage>
   );
 };
+Molecule3D.notes = `"Then we built the molecule for the lung."
+"An allosteric FSK2 inhibitor, just under four hundred daltons, formulated as a dry powder you inhale once a day."
+"The key number is thirty-eight to one: lung exposure versus plasma. With a twenty-six hour lung half-life, once daily works, and the rest of the body sees very little drug." Click.`;
 
 type Seg = { x1: number; y1: number; x2: number; y2: number; d: number };
 
@@ -2540,6 +2559,9 @@ const Delivery: Page = () => {
     </Stage>
   );
 };
+Delivery.notes = `"Inhaled only works if the drug reaches the deep lung."
+"In a scintigraphy study, fifty-eight percent of the emitted dose deposited in the lungs, forty-one percent in the periphery, exactly where IPF starts."
+"Particle size is two point one microns, small enough to travel past the large airways." Click.`;
 
 const WK_X0 = 700;
 const WK_X1 = 1560;
@@ -2836,6 +2858,10 @@ const Design: Page = () => {
     </Stage>
   );
 };
+Design.notes = `Hand over to Dr. Helen Achterberg, CMO.
+"FIBRA-2 randomised three hundred and twelve patients one to one to one: placebo, thirty milligrams, or sixty milligrams once daily, for fifty-two weeks."
+"Patients could stay on a stable background antifibrotic, and fifty-eight percent did. The primary endpoint is change in FVC at week fifty-two."
+"Ninety-four percent of completers rolled into the open-label extension." Click.`;
 
 const FX0 = 260;
 const FX1 = 1080;
@@ -3116,6 +3142,10 @@ const Endpoint: Page = () => {
     </Stage>
   );
 };
+Endpoint.notes = `Three clicks, one arm each.
+Click: "Placebo patients lost two hundred and fourteen millilitres over the year, in line with the natural history."
+Click: "Thirty milligrams: minus one hundred twenty-one."
+Click: "Sixty milligrams: minus fifty-two. That's a difference of one hundred sixty-two millilitres, p below zero point zero zero one. Seventy-six percent less lung function lost." Pause. Click.`;
 
 type Ae = 'serious' | 'mild' | 'none';
 const ARMS_AE: { serious: number; mild: number; disc: number[] }[] = [
@@ -3349,6 +3379,9 @@ const Safety: Page = () => {
     </Stage>
   );
 };
+Safety.notes = `"Efficacy only matters if patients can stay on drug."
+"Each dot is one patient. Adverse event rates were similar across arms: seventy-one percent on placebo, seventy-six on sixty milligrams."
+"Discontinuations due to adverse events: seven, six, and eight patients. The most common event was cough, mild and transient. No dose-related GI or liver signal." Click.`;
 
 const LANE_X = 840;
 const LANE_W = 192;
@@ -3553,6 +3586,10 @@ const Pipeline: Page = () => {
     </Stage>
   );
 };
+Pipeline.notes = `Back to Mara.
+"FSK2 drives fibrosis well beyond IPF, so this is a platform."
+"SLN-214 goes into Phase 3 in IPF in the first half of 2027, and is already enrolling in progressive pulmonary fibrosis."
+"SLN-307, an oral molecule, is in Phase 1 for scleroderma lung disease. SLN-410 targets pulmonary hypertension in ILD, and an FSK2 degrader is in lead optimisation for kidney fibrosis." Click.`;
 
 const TL_X0 = 160;
 const TL_X1 = 1760;
@@ -3770,6 +3807,9 @@ const Milestones: Page = () => {
     </Stage>
   );
 };
+Milestones.notes = `"Six catalysts over the next two years."
+Walk left to right: "End-of-Phase 2 meeting this quarter. FIBRA-3 starts in the first half of 2027, alongside SLN-307 data. PPF interim in the second half. SLN-410 IND in 2028, and FIBRA-3 fully enrolled by end of 2028."
+"We have six hundred and twelve million dollars in cash, which funds all of this into 2029." Click.`;
 
 const Contact = ({ kind, name, line }: { kind: string; name: string; line: string }) => (
   <div style={{ width: 340 }}>
@@ -3855,6 +3895,9 @@ const Close: Page = () => {
     </Stage>
   );
 };
+Close.notes = `"One hundred sixty-two millilitres. In a disease measured in what you lose, that's breathing room."
+"Thank you. Lena and Jonas will follow up on materials and one-on-ones."
+Open for questions.`;
 
 Screen.transition = morphTransition;
 Zoom.transition = morphTransition;
@@ -3863,52 +3906,6 @@ export const meta: SlideMeta = {
   title: 'Solenne Bio — R&D Day 2026',
   createdAt: '2026-10-11T12:54:22.619Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `Let the well come into focus before you speak. What you are looking at is real biology from our lab: fibroblasts from an IPF patient, nuclei in blue, the scar-making machinery in green, collagen in magenta.
-"Good morning. I'm Mara Lindqvist, CEO of Solenne. Today is about one number: how much breathing room we can give patients with IPF."
-"We'll cover the disease, the biology, the Phase 2b data, and what comes next." Click.`,
-  `"IPF is a scarring disease of the lung's air sacs. Fibroblasts lay down collagen faster than the lung can clear it."
-Point at the panel: "Watch the lattice. The scar starts at the edge of the lung, under the pleura, and at the bases, and it creeps inward."
-"Median survival is three to five years from diagnosis. Untreated, patients lose around two hundred millilitres of lung capacity a year. Two drugs are approved. Both slow that decline. Neither stops it." Click.`,
-  `Hand over to Dr. Tomas Okafor, CSO.
-"In fibrotic tissue, a ligand binds its receptor and the signal runs through one kinase we call FSK2, then a transcription factor, into the nucleus, where it switches on the collagen genes."
-Click: "SLN-214 binds an allosteric pocket on FSK2. Signals still arrive at the receptor. They just stop there."
-Click: "Fourteen nanomolar in cells, an eighty-two percent drop in collagen transcription, and more than four hundred-fold selectivity across three hundred and eighty kinases." Click.`,
-  `"We didn't start from a target. We started from patients' cells."
-"Two thousand four hundred and sixteen compounds, on fibroblasts from eighteen IPF donors. Each well is imaged for collagen. Bright magenta means scar."
-"Column one is stimulated, column twelve unstimulated. And here, well D7, is the compound that became SLN-214." Pause, then click to zoom in.`,
-  `"This is inside that well. On the left, vehicle: dense collagen, fibroblasts locked in the myofibroblast state."
-"On the right, the same cells with SLN-214 at time zero." Click.
-"Seventy-two hours later. Collagen area down fifty-eight percent, myofibroblasts down seventy-one percent, and every one of the six donors responded." Click.`,
-  `"Then we built the molecule for the lung."
-"An allosteric FSK2 inhibitor, just under four hundred daltons, formulated as a dry powder you inhale once a day."
-"The key number is thirty-eight to one: lung exposure versus plasma. With a twenty-six hour lung half-life, once daily works, and the rest of the body sees very little drug." Click.`,
-  `"Inhaled only works if the drug reaches the deep lung."
-"In a scintigraphy study, fifty-eight percent of the emitted dose deposited in the lungs, forty-one percent in the periphery, exactly where IPF starts."
-"Particle size is two point one microns, small enough to travel past the large airways." Click.`,
-  `Hand over to Dr. Helen Achterberg, CMO.
-"FIBRA-2 randomised three hundred and twelve patients one to one to one: placebo, thirty milligrams, or sixty milligrams once daily, for fifty-two weeks."
-"Patients could stay on a stable background antifibrotic, and fifty-eight percent did. The primary endpoint is change in FVC at week fifty-two."
-"Ninety-four percent of completers rolled into the open-label extension." Click.`,
-  `Three clicks, one arm each.
-Click: "Placebo patients lost two hundred and fourteen millilitres over the year, in line with the natural history."
-Click: "Thirty milligrams: minus one hundred twenty-one."
-Click: "Sixty milligrams: minus fifty-two. That's a difference of one hundred sixty-two millilitres, p below zero point zero zero one. Seventy-six percent less lung function lost." Pause. Click.`,
-  `"Efficacy only matters if patients can stay on drug."
-"Each dot is one patient. Adverse event rates were similar across arms: seventy-one percent on placebo, seventy-six on sixty milligrams."
-"Discontinuations due to adverse events: seven, six, and eight patients. The most common event was cough, mild and transient. No dose-related GI or liver signal." Click.`,
-  `Back to Mara.
-"FSK2 drives fibrosis well beyond IPF, so this is a platform."
-"SLN-214 goes into Phase 3 in IPF in the first half of 2027, and is already enrolling in progressive pulmonary fibrosis."
-"SLN-307, an oral molecule, is in Phase 1 for scleroderma lung disease. SLN-410 targets pulmonary hypertension in ILD, and an FSK2 degrader is in lead optimisation for kidney fibrosis." Click.`,
-  `"Six catalysts over the next two years."
-Walk left to right: "End-of-Phase 2 meeting this quarter. FIBRA-3 starts in the first half of 2027, alongside SLN-307 data. PPF interim in the second half. SLN-410 IND in 2028, and FIBRA-3 fully enrolled by end of 2028."
-"We have six hundred and twelve million dollars in cash, which funds all of this into 2029." Click.`,
-  `"One hundred sixty-two millilitres. In a disease measured in what you lose, that's breathing room."
-"Thank you. Lena and Jonas will follow up on materials and one-on-ones."
-Open for questions.`,
-];
 
 export default [
   Cover,

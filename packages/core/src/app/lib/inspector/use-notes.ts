@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Page } from '@/lib/sdk';
 import { forgetWrite, onAbandon, trackWrite, useUnsavedSource } from '@/lib/unsaved';
 
 export type NoteSaveStatus =
@@ -9,7 +10,7 @@ export type NoteSaveStatus =
 
 const DEBOUNCE_MS = 600;
 
-type Target = { slideId: string; index: number };
+type Target = { slideId: string; index: number; notesOwner?: Page; shared?: boolean };
 type Detached = Target & { text: string; seq: number };
 type Editor = { target: { current: Target }; drop: () => void };
 type WriteResult = { kind: 'saved' } | { kind: 'skipped' } | { kind: 'error'; message: string };
@@ -18,6 +19,8 @@ type WriteResult = { kind: 'saved' } | { kind: 'skipped' } | { kind: 'error'; me
 // stays stale across navigation. Cache last-saved text per target so
 // switching slides and back doesn't surface the old value.
 const sessionCache = new Map<string, string>();
+// A successful clear removes the assignment on disk, but not on the still-loaded component.
+const clearedOwners = new WeakSet<Page>();
 // Text left on a page whose write is still landing or failed, shown on return
 // instead of the older text on disk. Each entry is also its tracked write's key,
 // so a retry follows its page when pages move.
@@ -116,7 +119,14 @@ async function sendNotes(target: Target, text: string): Promise<WriteResult> {
     const res = await fetch('/__notes', {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ slideId: slot.slideId, index: slot.index, text, layout }),
+      body: JSON.stringify({
+        slideId: slot.slideId,
+        index: slot.index,
+        hasOwnNotes: !!slot.notesOwner && !clearedOwners.has(slot.notesOwner),
+        shared: slot.shared,
+        text,
+        layout,
+      }),
       signal: ctl.signal,
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string; layout?: unknown };
@@ -127,6 +137,7 @@ async function sendNotes(target: Target, text: string): Promise<WriteResult> {
       if (layouts.get(slot.slideId) === layout) layouts.set(slot.slideId, body.layout);
     }
     if (!res.ok) throw new Error(body.error ?? `PUT /__notes → ${res.status}`);
+    if (text === '' && slot.notesOwner) clearedOwners.add(slot.notesOwner);
     sessionCache.set(key, text);
     for (const left of detached) {
       if (!sameTarget(left, slot) || left.seq > startSeq) continue;
@@ -147,6 +158,8 @@ export function detachNotes(target: Target, text: string): void {
   let entry = findDetached(target);
   if (entry) {
     entry.text = text;
+    entry.notesOwner = target.notesOwner;
+    entry.shared = target.shared;
     entry.seq = ++seq;
   } else {
     entry = { ...target, text, seq: ++seq };
@@ -161,7 +174,7 @@ export function detachNotes(target: Target, text: string): void {
 
 // `order[i]` is the original page index that lands at new position `i`; a
 // duplicated page appears twice and a deleted one not at all.
-function movePages(slideId: string, order: number[]) {
+function movePages(slideId: string, { order, sharing }: NotesPageChange) {
   const moved = new Map<number, number>();
   order.forEach((from, to) => {
     if (!moved.has(from)) moved.set(from, to);
@@ -191,6 +204,7 @@ function movePages(slideId: string, order: number[]) {
     const to = moved.get(target.index);
     if (to === undefined) removed.push([target, target.index]);
     target.index = to ?? -1;
+    if (sharing && to !== undefined) target.shared = sharing.after[to];
   }
 
   return {
@@ -210,7 +224,9 @@ function movePages(slideId: string, order: number[]) {
         ...waiting,
       ];
       for (const target of current) {
-        if (target.slideId === slideId && target.index >= 0) target.index = order[target.index];
+        if (target.slideId !== slideId || target.index < 0) continue;
+        target.index = order[target.index];
+        if (sharing) target.shared = sharing.before[target.index];
       }
       for (const [target, index] of removed) target.index = index;
     },
@@ -219,6 +235,7 @@ function movePages(slideId: string, order: number[]) {
 
 export type NotesPageChange = {
   order: number[];
+  sharing?: { before: boolean[]; after: boolean[] };
   // Resolves to the server's page-list fingerprint after the change.
   apply: () => Promise<string | undefined>;
   revert: () => void;
@@ -252,7 +269,7 @@ export async function changeNotesPages(
     layouts.set(slideId, before);
     const next = plan();
     if (!next) return false;
-    const moved = movePages(slideId, next.order);
+    const moved = movePages(slideId, next);
     let after: string | undefined;
     try {
       after = await next.apply();
@@ -274,7 +291,10 @@ export async function changeNotesPages(
   }
 }
 
-export function useNotes(slideId: string, index: number, initial: string | undefined) {
+export function useNotes(
+  { slideId, index, notesOwner, shared }: Target,
+  initial: string | undefined,
+) {
   const initialText = cachedNotes(slideId, index) ?? initial ?? '';
   const [value, setValueState] = useState(initialText);
   const [status, setStatus] = useState<NoteSaveStatus>({ kind: 'idle' });
@@ -283,7 +303,7 @@ export function useNotes(slideId: string, index: number, initial: string | undef
   const lastSavedRef = useRef(initialText);
   const dirtyRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const targetRef = useRef<Target>({ slideId, index });
+  const targetRef = useRef<Target>({ slideId, index, notesOwner, shared });
   const valueRef = useRef(value);
   valueRef.current = value;
 
@@ -333,18 +353,20 @@ export function useNotes(slideId: string, index: number, initial: string | undef
     const targetChanged = !sameTarget(targetRef.current, { slideId, index });
     if (targetChanged) {
       detachDirty();
-      targetRef.current = { slideId, index };
-    } else if (initialText === lastSavedRef.current) {
+      targetRef.current = { slideId, index, notesOwner, shared };
+    } else {
+      targetRef.current.notesOwner = notesOwner;
+      targetRef.current.shared = shared;
       // A save updates the cache `initialText` reads; adopting that echo would
       // drop text typed while the save was in flight.
-      return;
+      if (initialText === lastSavedRef.current) return;
     }
     cancelTimer();
     setValueState(initialText);
     lastSavedRef.current = initialText;
     dirtyRef.current = false;
     setStatus({ kind: 'idle' });
-  }, [slideId, index, initialText, dropped, detachDirty, cancelTimer]);
+  }, [slideId, index, notesOwner, shared, initialText, dropped, detachDirty, cancelTimer]);
 
   useEffect(() => {
     const editor: Editor = {

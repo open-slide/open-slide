@@ -314,6 +314,9 @@ const Cover: Page = () => (
     </div>
   </Poster>
 );
+Cover.notes = `Open on the poster and let it sit for a beat.
+"This is PULSO, the sixth edition: three days on the river in Lisbon, 11 to 13 June 2027."
+"We've put this together for Brisa specifically, and we'll show you why the fit is so good." Click.`;
 
 const Stat = ({
   left,
@@ -399,6 +402,9 @@ const Audience: Page = () => {
     </Poster>
   );
 };
+Audience.notes = `The circle grows into the crowd. Wait for it to land.
+"One hundred and twenty-eight thousand people over three days. That's the capped capacity for 2027."
+Then the three supporting numbers: sold out in 41 days last year, 37 percent international, average age 27.`;
 
 const GrowthDisc = ({
   x,
@@ -517,6 +523,9 @@ const Growth: Page = () => (
     <div style={abs(120, 760, { width: 1680, height: 14, background: INK })} />
   </Poster>
 );
+Growth.notes = `"This didn't happen overnight." Walk left to right along the circles.
+"Thirty-four thousand in 2022. Sixty-one. Eighty-eight. A hundred and nine. A hundred and twenty-one last year."
+Point at the dashed ring: "2027 is capped at 128,000. Demand is ahead of supply, which is exactly where a partner wants to be."`;
 
 const AgeBar = ({
   x,
@@ -662,6 +671,8 @@ const WhoComes: Page = () => (
     />
   </Poster>
 );
+WhoComes.notes = `"Who are they?" Left: "Three quarters are between 18 and 34. The biggest group is 25 to 34, the people building their brand habits now."
+Right: "Sixty-three percent Portuguese, forty-one percent from greater Lisbon. And thirty-seven percent travel in, mostly from Spain, the UK and France."`;
 
 const Ring = ({
   x,
@@ -771,6 +782,7 @@ const SiteDivider: Page = () => (
     />
   </Divider>
 );
+SiteDivider.notes = `Short pause. "Let's walk the site."`;
 
 const StageKey = ({
   y,
@@ -1044,6 +1056,9 @@ const SitePlan: Page = () => (
     />
   </Poster>
 );
+SitePlan.notes = `"Parque Tejo, on the river. Four stages, drawn here at a size that matches their capacity."
+"Palco Tejo holds forty-five thousand; Rio Club, on the water, three thousand."
+Point to the striped circle: "This is the Brisa zone, right at the metro gate, where most of the crowd arrives. The blue dotted line is the refill line."`;
 
 const X0 = 400;
 const PX_H = 116.67;
@@ -1211,6 +1226,9 @@ const Schedule: Page = () => (
     <BrisaBar y={898} from={16} to={28} label="Linha de Recarga · 60 taps" />
   </Poster>
 );
+Schedule.notes = `"Here's a Saturday." Trace the rows.
+"Music from four in the afternoon to four in the morning, staggered so the main stages never clash at the top of the bill."
+Point to the striped bars: "Brisa is present all day: the Cúpula through the afternoon heat, refills the whole time, the Night Line from midnight."`;
 
 const PartnershipDivider: Page = () => (
   <Divider
@@ -1236,6 +1254,7 @@ const PartnershipDivider: Page = () => (
     />
   </Divider>
 );
+PartnershipDivider.notes = `Short pause. "So, how do we work together?"`;
 
 const Slot3 = ({ color }: { color: string }) => (
   <div style={{ width: 26, height: 26, borderRadius: '50%', background: color, flex: 'none' }} />
@@ -1408,6 +1427,10 @@ const Tiers: Page = () => (
     </Steps>
   </Poster>
 );
+Tiers.notes = `"Three tiers, seven partners in total, one per category."
+Click: "Headline partner, 1.2 million euros. There's one. This is what we're proposing for Brisa."
+Click: "Stage partner, 450 thousand, two available."
+Click: "Supporting partner, 150 thousand, four available."`;
 
 const Concept = ({
   x,
@@ -1546,6 +1569,10 @@ const Activations: Page = () => (
     />
   </Poster>
 );
+Activations.notes = `"Three things Brisa does on site, all of them useful to people, not just signage."
+"The Cúpula: shade and 32 misting stations by the metro gate."
+"The Linha de Recarga: 60 free refill taps, about 410,000 refills, around 120,000 plastic bottles that never get made."
+"And the Night Line: a free shuttle to Cais do Sodré every twelve minutes after midnight."`;
 
 const Channel = ({
   y,
@@ -1687,6 +1714,9 @@ const Reach: Page = () => (
     </div>
   </Poster>
 );
+Reach.notes = `"What does Brisa get back? Forty-six million projected impressions, March to June."
+"Eighteen million on our own social, fourteen million through RTP and the YouTube live stream, nine million in outdoor across Lisbon, five in press."
+"Plus direct access to 410,000 ticket buyers in our CRM."`;
 
 const T0 = 120;
 const PX_M = 1680 / 11;
@@ -1882,6 +1912,9 @@ const Timeline: Page = () => {
     </Poster>
   );
 };
+Timeline.notes = `"Here's how we get there." Click through each milestone.
+"Sign by the end of November. Announce Brisa in February, a month before the line-up drops on co-branded media."
+"Build from mid-May, festival 11 to 13 June, and an audited impact report in September."`;
 
 const Close: Page = () => (
   <Poster bg={RED}>
@@ -1943,6 +1976,9 @@ const Close: Page = () => (
     </div>
   </Poster>
 );
+Close.notes = `"Vamos fazer barulho. Let's make some noise."
+"Inês Duarte leads partnerships; she'll follow up this week with the full deliverables schedule."
+Hold on this page for questions.`;
 
 Cover.transition = morphTransition;
 Audience.transition = morphTransition;
@@ -1951,45 +1987,6 @@ export const meta: SlideMeta = {
   title: 'Pulso Lisboa 2027 — Partnership proposal',
   createdAt: '2026-10-11T11:45:48.190Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `Open on the poster and let it sit for a beat.
-"This is PULSO, the sixth edition: three days on the river in Lisbon, 11 to 13 June 2027."
-"We've put this together for Brisa specifically, and we'll show you why the fit is so good." Click.`,
-  `The circle grows into the crowd. Wait for it to land.
-"One hundred and twenty-eight thousand people over three days. That's the capped capacity for 2027."
-Then the three supporting numbers: sold out in 41 days last year, 37 percent international, average age 27.`,
-  `"This didn't happen overnight." Walk left to right along the circles.
-"Thirty-four thousand in 2022. Sixty-one. Eighty-eight. A hundred and nine. A hundred and twenty-one last year."
-Point at the dashed ring: "2027 is capped at 128,000. Demand is ahead of supply, which is exactly where a partner wants to be."`,
-  `"Who are they?" Left: "Three quarters are between 18 and 34. The biggest group is 25 to 34, the people building their brand habits now."
-Right: "Sixty-three percent Portuguese, forty-one percent from greater Lisbon. And thirty-seven percent travel in, mostly from Spain, the UK and France."`,
-  `Short pause. "Let's walk the site."`,
-  `"Parque Tejo, on the river. Four stages, drawn here at a size that matches their capacity."
-"Palco Tejo holds forty-five thousand; Rio Club, on the water, three thousand."
-Point to the striped circle: "This is the Brisa zone, right at the metro gate, where most of the crowd arrives. The blue dotted line is the refill line."`,
-  `"Here's a Saturday." Trace the rows.
-"Music from four in the afternoon to four in the morning, staggered so the main stages never clash at the top of the bill."
-Point to the striped bars: "Brisa is present all day: the Cúpula through the afternoon heat, refills the whole time, the Night Line from midnight."`,
-  `Short pause. "So, how do we work together?"`,
-  `"Three tiers, seven partners in total, one per category."
-Click: "Headline partner, 1.2 million euros. There's one. This is what we're proposing for Brisa."
-Click: "Stage partner, 450 thousand, two available."
-Click: "Supporting partner, 150 thousand, four available."`,
-  `"Three things Brisa does on site, all of them useful to people, not just signage."
-"The Cúpula: shade and 32 misting stations by the metro gate."
-"The Linha de Recarga: 60 free refill taps, about 410,000 refills, around 120,000 plastic bottles that never get made."
-"And the Night Line: a free shuttle to Cais do Sodré every twelve minutes after midnight."`,
-  `"What does Brisa get back? Forty-six million projected impressions, March to June."
-"Eighteen million on our own social, fourteen million through RTP and the YouTube live stream, nine million in outdoor across Lisbon, five in press."
-"Plus direct access to 410,000 ticket buyers in our CRM."`,
-  `"Here's how we get there." Click through each milestone.
-"Sign by the end of November. Announce Brisa in February, a month before the line-up drops on co-branded media."
-"Build from mid-May, festival 11 to 13 June, and an audited impact report in September."`,
-  `"Vamos fazer barulho. Let's make some noise."
-"Inês Duarte leads partnerships; she'll follow up this week with the full deliverables schedule."
-Hold on this page for questions.`,
-];
 
 export default [
   Cover,

@@ -602,6 +602,9 @@ const Cover: Page = () => {
     </Sheet>
   );
 };
+Cover.notes = `Good afternoon. This is the flight readiness review for SELENE-4.
+I'm Ruth Okafor, mission director. In the next twenty minutes I'll walk the board through where we are, and at the end I'll ask for one vote.
+The patch on the right was designed by the GNC team. The three stripes are our trajectory; the little figure at the end of it is KESTREL.`;
 Cover.transition = settle;
 
 const MemoLine = ({ k, children }: { k: string; children: ReactNode }) => (
@@ -705,6 +708,10 @@ const Memo: Page = () => {
     </Sheet>
   );
 };
+Memo.notes = `Here's the memo that went out on Friday, so nothing in this room should be a surprise.
+One decision: commit to the 04 November launch.
+Numbers to keep in your head: 1,840 kilograms at separation, four and a half days to the Moon, eleven and a half minutes of powered descent, ten days on the surface.
+The stamp says "for decision", not "for discussion". We've had the discussions.`;
 
 const Objective = ({
   n,
@@ -813,6 +820,10 @@ const Objectives: Page = () => (
     </div>
   </Sheet>
 );
+Objectives.notes = `Four objectives, ranked. The first two are the mission; the second two are the science bonus.
+Click through: precision landing within 100 metres. Then seven payloads, powered for ten Earth days.
+Then the drill: ice measurements in 10-centimetre steps to one metre.
+Last, PIKA into permanent shadow. If we only hit the first two, the mission is a success, and our customers have agreed to that definition in writing.`;
 
 const ConsoleCard = ({
   pos,
@@ -969,6 +980,9 @@ const Teams: Page = () => {
     </Sheet>
   );
 };
+Teams.notes = `Eight consoles, one room in Tucson. Three shifts, 112 people on rotation.
+Every lead you see here has run at least two full mission simulations as prime.
+Tomás Ibarra is flight director for launch and landing; he'll run the poll you'll see in a few minutes.`;
 
 const Callout = ({
   x,
@@ -1211,6 +1225,10 @@ const Vehicle: Page = () => {
     </Sheet>
   );
 };
+Vehicle.notes = `Perseus 2, block B. Eleven flights, eleven successes, and this is the twelfth vehicle off the line.
+Stage 1 has seven VR-1 engines, 4,120 kilonewtons at liftoff. Stage 2 restarts once, for the translunar burn.
+KESTREL rides in the five-metre fairing; you can see it in the cutaway on the right.
+The vehicle is the least of our worries: the lander is integrated, and the stack was signed off last Tuesday.`;
 
 const Bubble = ({
   n,
@@ -1483,6 +1501,10 @@ const Lander: Page = () => {
     </Sheet>
   );
 };
+Lander.notes = `This is KESTREL from the front, at 1 to 40.
+Walk the numbers: throttleable main engine, 4.4 to 22 kilonewtons, which is what gives us the hover margin.
+Point out the solar array: it's vertical because at 89 degrees south the Sun never gets more than a degree and a half above the horizon.
+The drill on the right, PIKA on its ramp on the left, LIDAR in the middle looking down.`;
 
 const Trace = ({
   d,
@@ -1757,6 +1779,10 @@ const Trajectory: Page = () => {
     </Sheet>
   );
 };
+Trajectory.notes = `How we get there. Liftoff, forty-two minutes in a parking orbit, then the translunar burn: 3.15 kilometres per second.
+Two small correction burns, one on day 1, one on day 3, each a few metres per second.
+Lunar orbit insertion at four point six days, 850 metres per second, into a 100-kilometre polar orbit.
+Then two and a half days of checkout before we commit to descent.`;
 
 const Crater = ({
   x,
@@ -2021,6 +2047,10 @@ const SiteMap: Page = () => {
     </Sheet>
   );
 };
+SiteMap.notes = `This is the south pole looking straight down. Earth is at the top.
+Site 04 is on the ridge that connects de Gerlache to Shackleton: sunlit 81 percent of the year, Earth in view 54 percent.
+Permanent shadow is 1.4 kilometres away; that's where PIKA goes.
+Site 07, near Shoemaker, is our backup if the hazard map changes before descent.`;
 
 const Gate = ({
   x,
@@ -2259,6 +2289,10 @@ const Descent: Page = () => {
     </Sheet>
   );
 };
+Descent.notes = `Eleven and a half minutes, fifteen kilometres to zero.
+Note the time axis expands after high gate; most of the drama is in the last two and a half minutes.
+Throttle-down at six forty, high gate at nine minutes, hazard scan at 500 metres, low gate at 30 metres, touchdown at 1.2 metres per second.
+We carry 45 seconds of hover margin. That's the number GNC fought hardest for.`;
 
 const ManifestRow = ({
   id,
@@ -2435,6 +2469,9 @@ const Manifest: Page = () => {
     </Sheet>
   );
 };
+Manifest.notes = `Seven payloads, 412 kilograms, against a 450-kilogram capacity: 38 kilograms of margin.
+The big one is LUNET, the relay smallsat. It deploys in lunar orbit, before descent, and it's the answer to risk R2.
+PRISM is the main science; the cargo locker carries six commercial customers.`;
 
 const RISK_GREEN = 'rgba(110,125,44,0.26)';
 const RISK_YELLOW = 'rgba(217,160,34,0.42)';
@@ -2708,6 +2745,10 @@ const Risks: Page = () => {
     </Sheet>
   );
 };
+Risks.notes = `Six risks were on the board at the last review. Four are closed.
+Click through: R1, LIDAR false hazards in low-sun shadow. Open, mitigated by terrain-relative navigation, proven in 212 simulations.
+R2, comms dropouts when Earth is below the horizon. Open, and the relay covers 92 percent of those gaps.
+The other four are closed; I'll take questions on any of them.`;
 
 const PollRow = ({
   call,
@@ -2880,6 +2921,9 @@ const Poll: Page = () => {
     </Sheet>
   );
 };
+Poll.notes = `This is the poll Tomás ran at eleven fifty-two this morning.
+Twelve consoles, twelve GOs. GNC and COMM each voted GO with their open risk noted, and weather is 80 percent favourable for the fourth.
+Let the lamps finish before you move on.`;
 
 const FlipDigit = ({ d }: { d: string }) => (
   <div
@@ -3083,6 +3127,9 @@ const Window: Page = () => {
     </Sheet>
   );
 };
+Window.notes = `The window opens Wednesday the fourth at 06:42 UTC. It's 38 minutes a day and gets shorter each day: five opportunities, then it closes until December.
+The countdown has a planned 30-minute hold at T-minus-40 for the final poll.
+From this briefing that's twenty-two days, eighteen hours, forty-two minutes.`;
 
 const SignBlock = ({ duty, name }: { duty: string; name: string }) => (
   <div style={{ width: 460 }}>
@@ -3189,65 +3236,15 @@ const Close: Page = () => {
     </Sheet>
   );
 };
+Close.notes = `So the recommendation is GO.
+Tomás and I have signed. We're asking the board to vote now.
+Pause and hold this page through the vote.`;
 Close.transition = settle;
 
 export const meta: SlideMeta = {
   title: 'SELENE-4 Flight Readiness Briefing',
   createdAt: '2026-10-12T12:18:11.692Z',
 };
-
-export const notes: (string | undefined)[] = [
-  `Good afternoon. This is the flight readiness review for SELENE-4.
-I'm Ruth Okafor, mission director. In the next twenty minutes I'll walk the board through where we are, and at the end I'll ask for one vote.
-The patch on the right was designed by the GNC team. The three stripes are our trajectory; the little figure at the end of it is KESTREL.`,
-  `Here's the memo that went out on Friday, so nothing in this room should be a surprise.
-One decision: commit to the 04 November launch.
-Numbers to keep in your head: 1,840 kilograms at separation, four and a half days to the Moon, eleven and a half minutes of powered descent, ten days on the surface.
-The stamp says "for decision", not "for discussion". We've had the discussions.`,
-  `Four objectives, ranked. The first two are the mission; the second two are the science bonus.
-Click through: precision landing within 100 metres. Then seven payloads, powered for ten Earth days.
-Then the drill: ice measurements in 10-centimetre steps to one metre.
-Last, PIKA into permanent shadow. If we only hit the first two, the mission is a success, and our customers have agreed to that definition in writing.`,
-  `Eight consoles, one room in Tucson. Three shifts, 112 people on rotation.
-Every lead you see here has run at least two full mission simulations as prime.
-Tomás Ibarra is flight director for launch and landing; he'll run the poll you'll see in a few minutes.`,
-  `Perseus 2, block B. Eleven flights, eleven successes, and this is the twelfth vehicle off the line.
-Stage 1 has seven VR-1 engines, 4,120 kilonewtons at liftoff. Stage 2 restarts once, for the translunar burn.
-KESTREL rides in the five-metre fairing; you can see it in the cutaway on the right.
-The vehicle is the least of our worries: the lander is integrated, and the stack was signed off last Tuesday.`,
-  `This is KESTREL from the front, at 1 to 40.
-Walk the numbers: throttleable main engine, 4.4 to 22 kilonewtons, which is what gives us the hover margin.
-Point out the solar array: it's vertical because at 89 degrees south the Sun never gets more than a degree and a half above the horizon.
-The drill on the right, PIKA on its ramp on the left, LIDAR in the middle looking down.`,
-  `How we get there. Liftoff, forty-two minutes in a parking orbit, then the translunar burn: 3.15 kilometres per second.
-Two small correction burns, one on day 1, one on day 3, each a few metres per second.
-Lunar orbit insertion at four point six days, 850 metres per second, into a 100-kilometre polar orbit.
-Then two and a half days of checkout before we commit to descent.`,
-  `This is the south pole looking straight down. Earth is at the top.
-Site 04 is on the ridge that connects de Gerlache to Shackleton: sunlit 81 percent of the year, Earth in view 54 percent.
-Permanent shadow is 1.4 kilometres away; that's where PIKA goes.
-Site 07, near Shoemaker, is our backup if the hazard map changes before descent.`,
-  `Eleven and a half minutes, fifteen kilometres to zero.
-Note the time axis expands after high gate; most of the drama is in the last two and a half minutes.
-Throttle-down at six forty, high gate at nine minutes, hazard scan at 500 metres, low gate at 30 metres, touchdown at 1.2 metres per second.
-We carry 45 seconds of hover margin. That's the number GNC fought hardest for.`,
-  `Seven payloads, 412 kilograms, against a 450-kilogram capacity: 38 kilograms of margin.
-The big one is LUNET, the relay smallsat. It deploys in lunar orbit, before descent, and it's the answer to risk R2.
-PRISM is the main science; the cargo locker carries six commercial customers.`,
-  `Six risks were on the board at the last review. Four are closed.
-Click through: R1, LIDAR false hazards in low-sun shadow. Open, mitigated by terrain-relative navigation, proven in 212 simulations.
-R2, comms dropouts when Earth is below the horizon. Open, and the relay covers 92 percent of those gaps.
-The other four are closed; I'll take questions on any of them.`,
-  `This is the poll Tomás ran at eleven fifty-two this morning.
-Twelve consoles, twelve GOs. GNC and COMM each voted GO with their open risk noted, and weather is 80 percent favourable for the fourth.
-Let the lamps finish before you move on.`,
-  `The window opens Wednesday the fourth at 06:42 UTC. It's 38 minutes a day and gets shorter each day: five opportunities, then it closes until December.
-The countdown has a planned 30-minute hold at T-minus-40 for the final poll.
-From this briefing that's twenty-two days, eighteen hours, forty-two minutes.`,
-  `So the recommendation is GO.
-Tomás and I have signed. We're asking the board to vote now.
-Pause and hold this page through the vote.`,
-];
 
 export default [
   Cover,

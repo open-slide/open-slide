@@ -36,8 +36,11 @@ const Three: Page = () => (
   </div>
 );
 
-export const notes: (string | undefined)[] = ['Alpha speaker note', undefined, 'Alpha final note'];
+One.notes = 'Alpha speaker note';
+One.timeBudget = 1;
+Three.timeBudget = 3600;
 
-export const durations: (number | undefined)[] = [1, undefined, 3600];
+// The deprecated notes array still has to reach the presenter and exports.
+export const notes: (string | undefined)[] = [undefined, undefined, 'Alpha final note'];
 
 export default [One, Two, Three] satisfies Page[];
