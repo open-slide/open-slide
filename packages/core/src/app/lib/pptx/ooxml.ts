@@ -11,6 +11,7 @@ import type {
   PictureNode,
   Rect,
   Run,
+  RunStyle,
   SceneImage,
   SceneNode,
   ShadowEffect,
@@ -354,11 +355,18 @@ function paragraphXml(p: Paragraph, ctx: EmitContext): string {
     .map((line, i) => {
       const runs = line.runs.map((r) => runXml(r, ctx)).join('');
       const br =
-        i < p.lines.length - 1 ? `<a:br><a:rPr lang="en-US" sz="${sz(line.sizePx)}"/></a:br>` : '';
+        i < p.lines.length - 1
+          ? `<a:br><a:rPr lang="${langAttr(line.runs.at(-1)?.style)}" sz="${sz(line.sizePx)}"/></a:br>`
+          : '';
       return runs + br;
     })
     .join('');
-  return `<a:p>${pPr}${body}<a:endParaRPr lang="en-US" sz="${sz(p.endSizePx)}" dirty="0"/></a:p>`;
+  const lastRun = p.lines.flatMap((line) => line.runs).at(-1);
+  return `<a:p>${pPr}${body}<a:endParaRPr lang="${langAttr(lastRun?.style)}" sz="${sz(p.endSizePx)}" dirty="0"/></a:p>`;
+}
+
+function langAttr(style: RunStyle | undefined): string {
+  return escapeXml(style?.lang || 'en-US');
 }
 
 function bulletXml(bullet: Bullet | null): string {
@@ -379,7 +387,7 @@ function runXml(run: Run, ctx: EmitContext): string {
   const s = run.style;
   const link = s.link ? `<a:hlinkClick r:id="${ctx.rels.hyperlink(s.link)}"/>` : '';
   const attrs = [
-    'lang="en-US"',
+    `lang="${langAttr(s)}"`,
     `sz="${sz(s.sizePx)}"`,
     s.bold ? 'b="1"' : '',
     s.italic ? 'i="1"' : '',
