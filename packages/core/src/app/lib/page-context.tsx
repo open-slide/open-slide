@@ -1,8 +1,11 @@
 import { type Context, createContext, type PropsWithChildren, useContext, useMemo } from 'react';
+import type { Page } from './sdk';
+import { type PresentedPageNumber, presentedPageNumbers, skippedPages } from './skip';
 
 type SlidePageContextValue = {
   index: number;
   total: number;
+  number: PresentedPageNumber;
 };
 
 // Stored on globalThis so dev (src) and published (dist) copies of this module
@@ -18,12 +21,35 @@ if (!g[GLOBAL_KEY]) {
 }
 const SlidePageContext = g[GLOBAL_KEY];
 
+const numberingCache = new WeakMap<readonly Page[], PresentedPageNumber[] | null>();
+
+function presentedNumbering(pages: readonly Page[]): PresentedPageNumber[] | null {
+  let numbering = numberingCache.get(pages);
+  if (numbering === undefined) {
+    const skipped = skippedPages(pages);
+    numbering = skipped.some(Boolean) ? presentedPageNumbers(skipped) : null;
+    numberingCache.set(pages, numbering);
+  }
+  return numbering;
+}
+
+// Pass the deck's `pages` wherever the deck plays in order (editor, present
+// mode, presenter, embed) so page numbers count presented pages only. Exports
+// omit it: they contain every page and number them all.
 export function SlidePageProvider({
   index,
   total,
+  pages,
   children,
-}: PropsWithChildren<{ index: number; total: number }>) {
-  const value = useMemo(() => ({ index, total }), [index, total]);
+}: PropsWithChildren<{ index: number; total: number; pages?: readonly Page[] }>) {
+  const value = useMemo(
+    () => ({
+      index,
+      total,
+      number: (pages && presentedNumbering(pages)?.[index]) ?? { current: index + 1, total },
+    }),
+    [index, total, pages],
+  );
   return <SlidePageContext.Provider value={value}>{children}</SlidePageContext.Provider>;
 }
 
@@ -38,5 +64,5 @@ export function useSlidePageNumber(): { current: number; total: number } {
       'useSlidePageNumber must be called from a slide page rendered by @open-slide/core',
     );
   }
-  return { current: ctx.index + 1, total: ctx.total };
+  return ctx.number;
 }

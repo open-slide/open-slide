@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseSource } from './babel-walk.ts';
 import { applyEditBatch } from './batch-edit.ts';
-import { addPageInSource, duplicatePageInSource } from './page-ops.ts';
+import { addPageInSource, duplicatePageInSource, setPageSkipInSource } from './page-ops.ts';
 
 const DECK = `import type { Page } from '@open-slide/core';
 import hero from './assets/hero.png';
@@ -328,10 +328,83 @@ A.transition = { duration: 300 };
     expect(next).toContain('export default [A, ACopy];');
   });
 
+  it('keeps a copy of a section opener inside that section', () => {
+    const deck = `const A = () => <div />;\nA.section = 'Intro';\nA.skip = true;\nexport default [A];\n`;
+    const next = duplicatePageInSource(deck, 0) as string;
+    expect(next).toContain('ACopy.skip = true;');
+    expect(next).not.toContain('ACopy.section');
+    expect(next).toContain("A.section = 'Intro';");
+  });
+
   it('repeats the entry when the page is not a plain component', () => {
     const inline = `export default [() => <div>a</div>];\n`;
     expect(duplicatePageInSource(inline, 0)).toBe(
       'export default [() => <div>a</div>, () => <div>a</div>];\n',
     );
+  });
+});
+
+describe('setPageSkipInSource', () => {
+  it('adds the flag under the page and its other static assignments', () => {
+    const next = setPageSkipInSource(DECK, 0, true) as string;
+    expect(next).toContain('Cover.transition = { duration: 300 };\nCover.skip = true;\n');
+    expect(parseSource(next)).not.toBeNull();
+  });
+
+  it('adds the flag right under a page without static assignments', () => {
+    const deck = `const A = () => <div />;\n\nconst B = () => <div />;\n\nexport default [A, B];\n`;
+    expect(setPageSkipInSource(deck, 1, true)).toBe(
+      `const A = () => <div />;\n\nconst B = () => <div />;\nB.skip = true;\n\nexport default [A, B];\n`,
+    );
+  });
+
+  it('removes every skip assignment of the page and nothing else', () => {
+    const deck = `const A = () => <div />;\nA.skip = true;\nA.transition = { duration: 300 };\n\nexport default [A];\nA.skip = true;\n`;
+    expect(setPageSkipInSource(deck, 0, false)).toBe(
+      `const A = () => <div />;\nA.transition = { duration: 300 };\n\nexport default [A];\n`,
+    );
+  });
+
+  it('rewrites an existing assignment in place', () => {
+    const deck = `const A = () => <div />;\nA.skip = false;\nexport default [A];\n`;
+    expect(setPageSkipInSource(deck, 0, true)).toBe(
+      `const A = () => <div />;\nA.skip = true;\nexport default [A];\n`,
+    );
+  });
+
+  it('leaves the source alone when there is nothing to clear', () => {
+    const deck = `const A = () => <div />;\nexport default [A];\n`;
+    expect(setPageSkipInSource(deck, 0, false)).toBe(deck);
+  });
+
+  it('adds the flag under a page built by a helper', () => {
+    const deck = `const A = frame('a');\nconst B = frame('b');\n\nexport default [A, B];\n`;
+    expect(setPageSkipInSource(deck, 0, true)).toBe(
+      `const A = frame('a');\nA.skip = true;\nconst B = frame('b');\n\nexport default [A, B];\n`,
+    );
+  });
+
+  it('flags an imported page above the default export', () => {
+    const deck = `import { Intro } from './intro';\n\nexport default [Intro];\n`;
+    expect(setPageSkipInSource(deck, 0, true)).toBe(
+      `import { Intro } from './intro';\n\nIntro.skip = true;\n\nexport default [Intro];\n`,
+    );
+  });
+
+  it('round-trips back to the original source', () => {
+    const imported = `import { Intro } from './intro';\n\nexport default [Intro];\n`;
+    for (const deck of [DECK, imported]) {
+      const skipped = setPageSkipInSource(deck, 0, true) as string;
+      expect(setPageSkipInSource(skipped, 0, false)).toBe(deck);
+    }
+  });
+
+  it('refuses pages it cannot address by name', () => {
+    expect(setPageSkipInSource(`export default [() => <div />];\n`, 0, true)).toBeNull();
+    const twice = `const A = () => <div />;\nexport default [A, A];\n`;
+    expect(setPageSkipInSource(twice, 1, true)).toBeNull();
+    const spread = `const A = () => <div />;\nconst more = [A];\nexport default [...more, A];\n`;
+    expect(setPageSkipInSource(spread, 1, true)).toBeNull();
+    expect(setPageSkipInSource(DECK, 5, true)).toBeNull();
   });
 });

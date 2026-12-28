@@ -864,7 +864,7 @@ export const SlideTransitionLayer = memo(function SlideTransitionLayer({
     >
       {OutgoingPage && outgoing !== null ? (
         <div key={outgoingKey} ref={outgoingLayerRef} className="absolute inset-0">
-          <SlidePageProvider index={outgoing} total={total}>
+          <SlidePageProvider index={outgoing} total={total} pages={pages}>
             <StepHost
               isActivePage={false}
               entryDirection={outgoingEntryDirection}
@@ -882,7 +882,7 @@ export const SlideTransitionLayer = memo(function SlideTransitionLayer({
           data-osd-current-page={current}
           className="absolute inset-0"
         >
-          <SlidePageProvider index={current} total={total}>
+          <SlidePageProvider index={current} total={total} pages={pages}>
             <StepHost
               isActivePage
               entryDirection={entryDirection}

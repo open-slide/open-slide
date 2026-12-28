@@ -442,6 +442,28 @@ export function Slide() {
     [slideId, changePages, t.thumbnailRail],
   );
 
+  // The rail picks up the new flags when the edited module hot-reloads.
+  const setPagesSkip = useCallback(
+    async (indices: number[], skip: boolean) => {
+      try {
+        const res = await fetch(`/__slides/${encodeURIComponent(slideId)}/skip`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ pages: indices, skip }),
+        });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({ error: res.statusText }))) as {
+            error?: string;
+          };
+          throw new Error(body.error ?? `HTTP ${res.status}`);
+        }
+      } catch (err) {
+        toast.error(`${t.thumbnailRail.toastSkipFailed}: ${String((err as Error).message ?? err)}`);
+      }
+    },
+    [slideId, t.thumbnailRail],
+  );
+
   const thumbnailActions = useMemo<ThumbnailActions | undefined>(
     () =>
       import.meta.env.DEV
@@ -449,9 +471,10 @@ export function Slide() {
             onAdd: addPage,
             onDuplicate: duplicatePage,
             onDelete: deletePage,
+            onSetSkip: setPagesSkip,
           }
         : undefined,
-    [addPage, duplicatePage, deletePage],
+    [addPage, duplicatePage, deletePage, setPagesSkip],
   );
 
   useEffect(() => {
@@ -1019,6 +1042,7 @@ export function Slide() {
                       actions={thumbnailActions}
                       moduleTransition={slide.transition}
                       onOverview={openOverview}
+                      slideId={slideId}
                     />
                   )}
                   <CanvasContextMenu>
@@ -1164,6 +1188,7 @@ const ResizableRail = memo(function ResizableRail(props: {
   actions?: ThumbnailActions;
   moduleTransition?: SlideModule['transition'];
   onOverview?: () => void;
+  slideId?: string;
 }) {
   const t = useLocale();
   const [width, setWidth] = useStoredWidth(
