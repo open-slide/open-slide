@@ -135,5 +135,13 @@ export async function run(argv: string[]): Promise<void> {
       await syncSkills(resolveBuiltinSkillsDir(), flags);
     });
 
+  program
+    .command('check')
+    .description('Check every slide against the file contract')
+    .action(async () => {
+      const { check } = await import('./check.ts');
+      await check();
+    });
+
   await program.parseAsync(argv, { from: 'user' });
 }

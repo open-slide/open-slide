@@ -89,9 +89,7 @@ pnpm cli <script>
 2. **Make your change.** Match the surrounding style. Don't reformat unrelated code.
 3. **Run the checks before pushing:**
    ```bash
-   pnpm check       # must pass — CI enforces it
-   pnpm typecheck
-   pnpm test
+   pnpm verify      # Biome, typecheck, unit tests and the changeset check
    ```
    `pnpm check:fix` will auto-fix most formatting and lint issues.
 4. **Add a changeset if you touched `packages/core` or `packages/cli`:**
@@ -111,7 +109,7 @@ pnpm cli <script>
    >
    > Bad: `This change introduces a new loading indicator because the previous spinner felt heavy…`
 
-   Don't bump versions or edit `CHANGELOG.md` by hand — `changeset version` owns that.
+   Don't bump versions or edit `CHANGELOG.md` by hand — `changeset version` owns that. `pnpm verify` and CI reject a missing changeset, a multi-line summary, and hand-edited versions or changelogs.
 5. **Open the PR.** Use a [conventional commit](https://www.conventionalcommits.org/) title, such as `fix(core): keep speaker notes when duplicating a slide`. Fill in the PR template: the problem, the change, the linked issue, and how you verified it.
 6. **Address review feedback** by pushing follow-up commits. We'll squash on merge.
 
@@ -141,9 +139,8 @@ A bot labels every PR from `size:XS` to `size:XL` by changed lines. Tests, lockf
 ## Style & conventions
 
 - **Biome must pass.** Formatting, lint, and import organisation are all enforced by `pnpm check`.
-- **No casual dependencies.** The `core` runtime ships to users — every dep inflates install size. Prefer a small piece of inline code over a new package.
+- **No casual dependencies.** The `core` runtime ships to users — every dep inflates install size. Prefer a small piece of inline code over a new package. A test fails when the runtime dependency list changes; update the list in `scripts/dependencies.test.ts` once the dependency is agreed.
 - **Default to writing no comments.** Only add one when the *why* is non-obvious — a hidden constraint, a subtle invariant, a workaround for a specific bug. Don't explain *what* the code does; well-named identifiers handle that.
-- **Leave `packages/core/src/app/components/ui` alone.** It's shadcn-generated and biome-ignored unless you're regenerating it.
 
 ## Testing
 

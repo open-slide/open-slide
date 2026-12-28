@@ -20,6 +20,7 @@ export default defineConfig({
             'packages/**/*.test.ts',
             'packages/**/*.test.tsx',
             'apps/desktop/src/**/*.test.ts',
+            'scripts/**/*.test.ts',
           ],
         },
       },

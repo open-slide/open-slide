@@ -29,14 +29,31 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run format check
-        run: pnpm format:check
-
-      - name: Run lint
-        run: pnpm lint
+      - name: Run Biome
+        run: pnpm exec biome ci .
 
       - name: Check core package contents
         run: pnpm core check:pack
+
+  changesets:
+    if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check changesets
+        run: node scripts/check-changesets.mjs --base "origin/$BASE_REF" --branch "$HEAD_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
 
   typecheck:
     runs-on: ubuntu-latest
