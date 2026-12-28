@@ -181,6 +181,18 @@ describe('marker insertion and removal', () => {
     expect(removeMarker(source, 'c-00000003')).toBe('  <h1>\n    Hello</h1>');
     expect(removeMarker(source, 'c-ffffffff')).toBeNull();
   });
+
+  it('flags a marker hoisted out of a self-closing element', () => {
+    const source = [
+      'export default [() => (',
+      '  <div>',
+      '    <img src="a.png" />',
+      '  </div>',
+      ')];',
+    ].join('\n');
+    expect(findInsertion(source, 3, 4)?.hoisted).toBe(true);
+    expect(findInsertion(source, 2, 2)?.hoisted).toBe(false);
+  });
 });
 
 describe('updateMarkerNote', () => {

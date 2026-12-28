@@ -112,7 +112,15 @@ export function markerDeleteRegex(id: string): RegExp {
 // `breakAfter` is set when content follows the opening tag on the same
 // line, so the marker gets a line of its own instead of gluing onto that
 // content (deleting the marker line would otherwise take the content too).
-export type InsertionPlan = { offset: number; indent: string; breakAfter: boolean };
+// `hoisted` is set when the marker lands in an ancestor of the element at
+// line:column, so text taken from that element doesn't describe the marker's
+// element.
+export type InsertionPlan = {
+  offset: number;
+  indent: string;
+  breakAfter: boolean;
+  hoisted: boolean;
+};
 
 function lineToOffset(source: string, line: number): number {
   let off = 0;
@@ -138,6 +146,7 @@ function planInsertion(source: string, target: JsxContainer): InsertionPlan | nu
     offset,
     indent: `${lineIndent(source, target.loc?.start.line ?? 1)}  `,
     breakAfter: !/^[ \t]*\r?\n/.test(source.slice(offset)),
+    hoisted: false,
   };
 }
 
@@ -195,7 +204,9 @@ export function findInsertion(
   const ancestors = findJsxAncestors(ast, line, col);
   for (const node of ancestors) {
     const plan = planInsertion(source, node);
-    if (plan) return plan;
+    if (!plan) continue;
+    const start = node.loc?.start;
+    return { ...plan, hoisted: start?.line !== line || start?.column !== col };
   }
   return null;
 }
