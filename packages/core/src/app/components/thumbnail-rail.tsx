@@ -21,6 +21,8 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Eye,
+  EyeOff,
   Grid2x2,
   ListOrdered,
   type LucideIcon,
@@ -49,6 +51,7 @@ import type { Page } from '../lib/sdk';
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '../lib/sdk';
 import type { SlideTransition } from '../lib/transition';
 import { prefersReducedMotion } from '../lib/use-prefers-reduced-motion';
+import { SkippedVeil } from './skipped-veil';
 import { SlideCanvas } from './slide-canvas';
 import { SafePage } from './slide-error';
 import {
@@ -64,6 +67,7 @@ export type ThumbnailActions = {
   onAdd: (index: number) => void;
   onDuplicate: (index: number) => void;
   onDelete: (index: number) => void;
+  onSetSkip: (indices: number[], skip: boolean) => void;
 };
 
 type Props = {
@@ -148,6 +152,7 @@ export const ThumbnailRail = memo(function ThumbnailRail({
             onAdd: (index) => handlersRef.current.actions?.onAdd(index),
             onDuplicate: (index) => handlersRef.current.actions?.onDuplicate(index),
             onDelete: (index) => handlersRef.current.actions?.onDelete(index),
+            onSetSkip: (indices, skip) => handlersRef.current.actions?.onSetSkip(indices, skip),
           }
         : undefined,
     [hasActions],
@@ -258,7 +263,7 @@ export const ThumbnailRail = memo(function ThumbnailRail({
     (PageComp: Page, i: number, active: boolean) => (
       <VerticalThumb
         index={i}
-        total={pages.length}
+        pages={pages}
         active={active}
         page={PageComp}
         design={design}
@@ -280,7 +285,7 @@ export const ThumbnailRail = memo(function ThumbnailRail({
       moduleTransition,
       onSelect,
       onThumbnailArrowKeyDown,
-      pages.length,
+      pages,
       scale,
       sortable,
       thumbWidth,
@@ -576,7 +581,7 @@ function HorizontalVirtualThumbList({
       >
         <HorizontalThumb
           index={i}
-          total={pages.length}
+          pages={pages}
           active={i === current}
           page={pages[i]}
           design={design}
@@ -607,7 +612,7 @@ function HorizontalVirtualThumbList({
 
 const HorizontalThumb = memo(function HorizontalThumb({
   index,
-  total,
+  pages,
   active,
   page,
   design,
@@ -619,7 +624,7 @@ const HorizontalThumb = memo(function HorizontalThumb({
   onArrowKeyDown,
 }: {
   index: number;
-  total: number;
+  pages: Page[];
   active: boolean;
   page: Page;
   design?: DesignSystem;
@@ -631,13 +636,14 @@ const HorizontalThumb = memo(function HorizontalThumb({
   onArrowKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => void;
 }) {
   const t = useLocale();
+  const skipped = page.skip === true;
   const button = (
     <button
       type="button"
       ref={active ? activeRef : undefined}
       onClick={() => onSelect(index)}
       onKeyDown={(event) => onArrowKeyDown(event, index)}
-      aria-label={format(t.thumbnailRail.goToPageAria, { n: index + 1 })}
+      aria-label={`${format(t.thumbnailRail.goToPageAria, { n: index + 1 })}${skipped ? ` · ${t.thumbnailRail.skippedIndicator}` : ''}`}
       aria-current={active ? 'page' : undefined}
       className={cn(
         'group/thumb relative flex shrink-0 flex-col items-center gap-1.5 rounded-[6px] text-left outline-none motion-safe:transition-[scale] motion-safe:duration-100 active:scale-[0.985]',
@@ -647,7 +653,7 @@ const HorizontalThumb = memo(function HorizontalThumb({
       <span
         className={cn(
           'font-mono text-[9.5px] font-medium tracking-[0.06em] tabular-nums uppercase',
-          active ? 'text-brand' : 'text-muted-foreground/70',
+          active ? 'text-brand' : skipped ? 'text-muted-foreground/40' : 'text-foreground/85',
         )}
       >
         {pad2(index + 1)}
@@ -655,17 +661,21 @@ const HorizontalThumb = memo(function HorizontalThumb({
       <div
         className={cn(
           'relative shrink-0 overflow-hidden rounded-[4px] border bg-card motion-safe:transition-[border-color,box-shadow]',
+          skipped && 'border-dashed',
           active
             ? 'border-brand shadow-[0_0_0_1px_var(--brand)]'
             : 'border-hairline group-hover/thumb:border-foreground/25',
         )}
         style={{ width: thumbWidth, height: HORIZONTAL_THUMB_HEIGHT }}
       >
-        <SlideCanvas scale={scale} center={false} flat freezeMotion design={design}>
-          <SlidePageProvider index={index} total={total}>
-            <SafePage page={page} />
-          </SlidePageProvider>
-        </SlideCanvas>
+        <div className={cn('h-full w-full', skipped && 'opacity-40 grayscale')}>
+          <SlideCanvas scale={scale} center={false} flat freezeMotion design={design}>
+            <SlidePageProvider index={index} total={pages.length} pages={pages}>
+              <SafePage page={page} />
+            </SlidePageProvider>
+          </SlideCanvas>
+        </div>
+        {skipped && <SkippedVeil compact />}
       </div>
       <PageCommentBadge index={index} className="absolute -top-0.5 -right-1" />
     </button>
@@ -676,7 +686,8 @@ const HorizontalThumb = memo(function HorizontalThumb({
     <ThumbContextMenu
       index={index}
       actions={actions}
-      pageCount={total}
+      pageCount={pages.length}
+      skipped={skipped}
       ariaLabel={format(t.thumbnailRail.pageActionsAria, { n: index + 1 })}
     >
       {button}
@@ -856,7 +867,7 @@ function scrollBehavior(): ScrollBehavior {
 
 const VerticalThumb = memo(function VerticalThumb({
   index,
-  total,
+  pages,
   active,
   page,
   design,
@@ -871,7 +882,7 @@ const VerticalThumb = memo(function VerticalThumb({
   onArrowKeyDown,
 }: {
   index: number;
-  total: number;
+  pages: Page[];
   active: boolean;
   page: Page;
   design?: DesignSystem;
@@ -892,7 +903,7 @@ const VerticalThumb = memo(function VerticalThumb({
   const inner = (
     <ThumbContents
       index={index}
-      total={total}
+      pages={pages}
       active={active}
       page={page}
       design={design}
@@ -933,7 +944,8 @@ const VerticalThumb = memo(function VerticalThumb({
     <ThumbContextMenu
       index={index}
       actions={actions}
-      pageCount={total}
+      pageCount={pages.length}
+      skipped={page.skip === true}
       ariaLabel={format(t.thumbnailRail.pageActionsAria, { n: index + 1 })}
     >
       {node}
@@ -943,7 +955,7 @@ const VerticalThumb = memo(function VerticalThumb({
 
 function ThumbContents({
   index,
-  total,
+  pages,
   active,
   page: PageComp,
   design,
@@ -953,7 +965,7 @@ function ThumbContents({
   moduleTransition,
 }: {
   index: number;
-  total: number;
+  pages: Page[];
   active: boolean;
   page: Page;
   design?: DesignSystem;
@@ -974,6 +986,7 @@ function ThumbContents({
   }, [PageComp]);
 
   const hasTransition = Boolean(PageComp.transition ?? moduleTransition);
+  const skipped = PageComp.skip === true;
 
   return (
     <>
@@ -981,14 +994,15 @@ function ThumbContents({
         <span
           className={cn(
             'font-mono text-[10px] font-medium tracking-[0.06em] tabular-nums uppercase',
-            active ? 'text-brand' : 'text-muted-foreground/70',
+            active ? 'text-brand' : skipped ? 'text-muted-foreground/40' : 'text-foreground/85',
           )}
         >
           {pad2(index + 1)}
         </span>
         <PageCommentBadge index={index} />
-        {(hasTransition || hasSteps) && (
+        {(skipped || hasTransition || hasSteps) && (
           <div className="flex flex-col items-end gap-0.5">
+            {skipped && <ThumbIndicator icon={EyeOff} label={t.thumbnailRail.skippedIndicator} />}
             {hasTransition && (
               <ThumbIndicator icon={Sparkles} label={t.thumbnailRail.transitionIndicator} />
             )}
@@ -1002,17 +1016,21 @@ function ThumbContents({
         ref={boxRef}
         className={cn(
           'relative shrink-0 overflow-hidden rounded-[4px] border bg-card motion-safe:transition-[border-color,box-shadow]',
+          skipped && 'border-dashed',
           active
             ? 'border-brand shadow-[0_0_0_1px_var(--brand)]'
             : 'border-hairline group-hover/thumb:border-foreground/25',
         )}
         style={{ width: thumbWidth, height }}
       >
-        <SlideCanvas scale={scale} center={false} flat freezeMotion design={design}>
-          <SlidePageProvider index={index} total={total}>
-            <SafePage page={PageComp} />
-          </SlidePageProvider>
-        </SlideCanvas>
+        <div className={cn('h-full w-full', skipped && 'opacity-40 grayscale')}>
+          <SlideCanvas scale={scale} center={false} flat freezeMotion design={design}>
+            <SlidePageProvider index={index} total={pages.length} pages={pages}>
+              <SafePage page={PageComp} />
+            </SlidePageProvider>
+          </SlideCanvas>
+        </div>
+        {skipped && <SkippedVeil />}
       </div>
     </>
   );
@@ -1046,12 +1064,14 @@ function ThumbContextMenu({
   index,
   actions,
   pageCount,
+  skipped,
   ariaLabel,
   children,
 }: {
   index: number;
   actions: ThumbnailActions;
   pageCount: number;
+  skipped: boolean;
   ariaLabel: string;
   children: React.ReactNode;
 }) {
@@ -1068,6 +1088,10 @@ function ThumbContextMenu({
         <ContextMenuItem onClick={() => actions.onDuplicate(index)}>
           <Copy />
           {t.thumbnailRail.duplicatePage}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => actions.onSetSkip([index], !skipped)}>
+          {skipped ? <Eye /> : <EyeOff />}
+          {skipped ? t.thumbnailRail.unskipPage : t.thumbnailRail.skipPage}
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem

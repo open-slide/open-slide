@@ -169,7 +169,7 @@ export function SlidePreloadLayer({ pages, index, design, includeCurrent = false
               height: CANVAS_HEIGHT,
             }}
           >
-            <SlidePageProvider index={pageIndex} total={pages.length}>
+            <SlidePageProvider index={pageIndex} total={pages.length} pages={pages}>
               <StepHost
                 isActivePage={false}
                 entryDirection="backward"

@@ -1,6 +1,6 @@
 ---
 name: slide-authoring
-description: Technical reference for writing or editing open-slide pages — file contract, 1920×1080 canvas, type scale, layout, palette/visual direction, assets, speaker notes, stepped reveals, page transitions, and morph transitions. Consult this whenever you are about to write or modify any file under `slides/<id>/`, including from inside the `create-slide` or `apply-comments` workflows, or for any ad-hoc slide edit. Triggers on phrases like "edit slide", "tweak this page", "fix the layout", "change the palette", "reveal one by one", "add a transition", "morph transition", "write the speaker notes", "generate the script / talk track", "preview / screenshot a page", "check how it looks", "investigate the slide framework", "how do slides work here".
+description: Technical reference for writing or editing open-slide pages — file contract, 1920×1080 canvas, type scale, layout, palette/visual direction, assets, speaker notes, stepped reveals, page transitions, and morph transitions. Consult this whenever you are about to write or modify any file under `slides/<id>/`, including from inside the `create-slide` or `apply-comments` workflows, or for any ad-hoc slide edit. Triggers on phrases like "edit slide", "tweak this page", "fix the layout", "change the palette", "reveal one by one", "add a transition", "morph transition", "write the speaker notes", "generate the script / talk track", "skip / hide this page", "preview / screenshot a page", "check how it looks", "investigate the slide framework", "how do slides work here".
 ---
 
 # Authoring open-slide pages
@@ -90,6 +90,18 @@ export const durations: (number | undefined)[] = [30, undefined, 120];
 - Plain numbers in **seconds**. Use `undefined` for a page with no budget; trailing `undefined` entries can be dropped.
 - Only add it when the user asks for timing / pacing, or gives a total talk length to split across pages.
 - Re-align it together with `notes` whenever pages are added, removed, or reordered.
+
+## Skipping pages (`skip`)
+
+Set `skip = true` on a page component to keep it in the deck but step over it in present mode, like "Skip slide" in Google Slides. The editor still shows it (dimmed, with an eye-off mark), and it can still be reached directly from the overview, the jump-to-page input, or `?p=N`. Use it when the user wants to hide or set aside a page without deleting it.
+
+```tsx
+const Backup: Page = () => <section>…</section>;
+Backup.skip = true;
+```
+
+- Put the assignment right under the page component, next to any `transition`. To bring the page back, delete the line.
+- `useSlidePageNumber()` counts presented pages only, so a `03 / 12` footer has no gaps where pages are skipped.
 
 ## Editing an existing slide
 

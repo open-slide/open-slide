@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ExternalLink, Maximize, Minimize } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { PresentProgressBar } from '@/components/present/progress-bar';
 import { useIdle } from '@/components/present/use-idle';
@@ -15,6 +15,12 @@ import {
   isTypingTarget,
 } from '@/lib/keys';
 import { deckUrl } from '@/lib/share-links';
+import {
+  adjacentPresentedIndex,
+  firstPresentedIndex,
+  lastPresentedIndex,
+  skippedPages,
+} from '@/lib/skip';
 import { formatLoadError } from '@/lib/slide-errors';
 import type { EntryDirection, StepAggregate, StepController } from '@/lib/step-context';
 import { useClickPageNavigation } from '@/lib/use-click-page-navigation';
@@ -52,27 +58,32 @@ export function Embed() {
       cur.revealed === next.revealed && cur.stepCount === next.stepCount ? cur : next,
     );
   }, []);
-  const canPrev = index > 0 || steps.revealed > 0;
-  const canNext = index < pageCount - 1 || steps.revealed < steps.stepCount;
+  const skipped = useMemo(() => skippedPages(pages), [pages]);
+  const prevIndex = adjacentPresentedIndex(skipped, index, -1);
+  const nextIndex = adjacentPresentedIndex(skipped, index, 1);
+  const canPrev = prevIndex !== null || steps.revealed > 0;
+  const canNext = nextIndex !== null || steps.revealed < steps.stepCount;
 
   const goTo = useCallback(
-    (next: number) => {
+    (next: number, direction?: EntryDirection) => {
       const clamped = Math.max(0, Math.min(pageCount - 1, next));
       if (clamped === index) return;
       const delta = clamped - index;
-      setEntryDirection(delta === 1 ? 'forward' : delta === -1 ? 'backward' : 'jump');
+      setEntryDirection(
+        direction ?? (delta === 1 ? 'forward' : delta === -1 ? 'backward' : 'jump'),
+      );
       setRequestedIndex(clamped);
     },
     [index, pageCount],
   );
   const goNext = useCallback(() => {
     if (stepControllerRef.current?.advance()) return;
-    goTo(index + 1);
-  }, [goTo, index]);
+    if (nextIndex !== null) goTo(nextIndex, 'forward');
+  }, [goTo, nextIndex]);
   const goPrev = useCallback(() => {
     if (stepControllerRef.current?.retreat()) return;
-    goTo(index - 1);
-  }, [goTo, index]);
+    if (prevIndex !== null) goTo(prevIndex, 'backward');
+  }, [goTo, prevIndex]);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const canFullscreen = typeof document !== 'undefined' && document.fullscreenEnabled;
@@ -98,10 +109,10 @@ export function Embed() {
         goPrev();
       } else if (e.key === 'Home') {
         e.preventDefault();
-        goTo(0);
+        goTo(firstPresentedIndex(skipped));
       } else if (e.key === 'End') {
         e.preventDefault();
-        goTo(pageCount - 1);
+        goTo(lastPresentedIndex(skipped));
       } else if ((e.key === 'f' || e.key === 'F') && canFullscreen) {
         e.preventDefault();
         toggleFullscreen();
@@ -109,7 +120,7 @@ export function Embed() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [goNext, goPrev, goTo, pageCount, canFullscreen, toggleFullscreen]);
+  }, [goNext, goPrev, goTo, skipped, canFullscreen, toggleFullscreen]);
 
   useClickPageNavigation({
     ref: rootRef,

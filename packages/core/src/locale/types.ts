@@ -541,6 +541,10 @@ export type Locale = {
     resizeRail: string;
     transitionIndicator: string;
     stepsIndicator: string;
+    skippedIndicator: string;
+    skipPage: string;
+    unskipPage: string;
+    toastSkipFailed: string;
     overviewAria: string;
     /** template: "Scroll up to current page {n}" */
     scrollUpToCurrentPage: string;

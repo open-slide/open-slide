@@ -84,3 +84,12 @@ Cover.transition = coverTransition;
 ```
 
 See [Transition](/docs/primitive/transition) for the animation model.
+
+Set `skip` to keep a page in the deck but step over it when presenting — see
+[Present mode](/docs/core-feature/present-mode#skipping-pages).
+
+```tsx
+const Backup: Page = () => <section>…</section>;
+
+Backup.skip = true;
+```

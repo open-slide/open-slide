@@ -2,7 +2,11 @@ import type { ComponentType } from 'react';
 import type { DesignSystem } from './design.ts';
 import type { SlideTransition } from './transition.ts';
 
-export type Page = ComponentType & { transition?: SlideTransition };
+export type Page = ComponentType & {
+  transition?: SlideTransition;
+  // Present mode steps over the page; the editor still shows it.
+  skip?: boolean;
+};
 
 export type SlideMeta = {
   title?: string;
