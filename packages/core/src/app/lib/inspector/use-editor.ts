@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import type { TrailStep } from './fiber';
 
 export type EditOp =
   | { kind: 'set-style'; key: string; value: string | null; prevText?: string }
@@ -20,7 +21,13 @@ export type StructureOp =
   | { kind: 'insert-element'; jsx: string; assetPath?: string }
   | { kind: 'copy-element' };
 
-export type Edit = { line: number; column: number; ops: EditOp[]; dependsOn?: number };
+export type Edit = {
+  line: number;
+  column: number;
+  ops: EditOp[];
+  dependsOn?: number;
+  trail?: TrailStep[];
+};
 
 // `page` addresses a page's root instead of a source location.
 export type StructureEdit =
@@ -29,7 +36,13 @@ export type StructureEdit =
 
 export type SourceLocation = { line: number; column: number };
 
-export type EditResult = { ok: boolean; error?: string; created?: SourceLocation; jsx?: string };
+export type EditResult = {
+  ok: boolean;
+  error?: string;
+  created?: SourceLocation;
+  jsx?: string;
+  shared?: boolean;
+};
 
 export type BatchOptions = {
   // Plans the edits and reports their results without writing the file.

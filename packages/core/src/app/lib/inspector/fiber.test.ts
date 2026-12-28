@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { findSlideSource } from './fiber.ts';
+import { findSlideSource, instanceTrail } from './fiber.ts';
 
 class FakeHTMLElement {
   dataset: Record<string, string> = {};
@@ -150,5 +150,93 @@ describe('findSlideSource fallback', () => {
     expect(hit).not.toBeNull();
     expect(hit?.line).toBe(99);
     expect(hit?.column).toBe(3);
+  });
+});
+
+describe('instanceTrail', () => {
+  type TrailFiber = {
+    return: TrailFiber | null;
+    child?: TrailFiber | null;
+    sibling?: TrailFiber | null;
+    alternate?: TrailFiber | null;
+    index?: number;
+    type?: unknown;
+    stateNode?: unknown;
+    memoizedProps?: Record<string, unknown>;
+  };
+
+  const node = (type: unknown, props: Record<string, unknown>, index = 0): TrailFiber => ({
+    return: null,
+    type,
+    index,
+    memoizedProps: props,
+  });
+
+  function link(parent: TrailFiber, ...children: TrailFiber[]) {
+    parent.child = children[0] ?? null;
+    children.forEach((child, i) => {
+      child.return = parent;
+      child.sibling = children[i + 1] ?? null;
+    });
+  }
+
+  const Card = () => null;
+
+  it('lists host elements and component call sites from the element outwards', () => {
+    const section = node('section', { 'data-slide-loc': '10:2' });
+    const first = node(Card, { 'data-slide-site': '11:4' }, 0);
+    const second = node(Card, { 'data-slide-site': '12:4' }, 1);
+    const article = node('article', { 'data-slide-loc': '2:2' });
+    const heading = node('h3', { 'data-slide-loc': '3:4' });
+    link(section, first, second);
+    link(second, article);
+    link(article, heading);
+
+    expect(instanceTrail(makeEl({ fiber: heading }) as unknown as Element)).toEqual([
+      { line: 3, column: 4, index: 0 },
+      { line: 2, column: 2, index: 0 },
+      { line: 12, column: 4, index: 1 },
+      { line: 10, column: 2, index: 0 },
+    ]);
+  });
+
+  it('counts a memo wrapper and its component as one call site', () => {
+    const section = node('section', { 'data-slide-loc': '10:2' });
+    const filler = node('p', { 'data-slide-loc': '11:4' }, 0);
+    const wrapper = node({ $$typeof: 'memo' }, { 'data-slide-site': '12:4' }, 1);
+    const inner = node(Card, { 'data-slide-site': '12:4' }, 0);
+    const heading = node('h3', { 'data-slide-loc': '3:4' });
+    link(section, filler, wrapper);
+    link(wrapper, inner);
+    link(inner, heading);
+
+    expect(instanceTrail(makeEl({ fiber: heading }) as unknown as Element)).toEqual([
+      { line: 3, column: 4, index: 0 },
+      { line: 12, column: 4, index: 1 },
+      { line: 10, column: 2, index: 0 },
+    ]);
+  });
+
+  it('reads the committed fiber when a return pointer leads to its stale twin', () => {
+    const root: TrailFiber = { return: null, type: null };
+    root.stateNode = { current: root };
+    const moved = node(Card, { 'data-slide-site': '20:4' }, 2);
+    const stale = node(Card, { 'data-slide-site': '12:4' }, 0);
+    moved.alternate = stale;
+    stale.alternate = moved;
+    const heading = node('h3', { 'data-slide-loc': '3:4' });
+    link(root, moved);
+    link(moved, heading);
+    stale.return = root;
+    heading.return = stale;
+
+    expect(instanceTrail(makeEl({ fiber: heading }) as unknown as Element)).toEqual([
+      { line: 3, column: 4, index: 0 },
+      { line: 20, column: 4, index: 2 },
+    ]);
+  });
+
+  it('is empty for an element React does not own', () => {
+    expect(instanceTrail(makeEl() as unknown as Element)).toEqual([]);
   });
 });

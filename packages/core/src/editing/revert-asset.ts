@@ -98,13 +98,25 @@ function planEnsureImagePlaceholderImport(ast: t.File): Splice | null {
   };
 }
 
+function collectReferences(ast: t.File, target: ImportInfo, identifier: string): t.Identifier[] {
+  const references: t.Identifier[] = [];
+  walkAll(ast, (n) => {
+    if (!t.isIdentifier(n) || n.name !== identifier) return;
+    const declared = target.node.specifiers.some((spec) => spec.local === n);
+    if (!declared) references.push(n);
+  });
+  return references;
+}
+
+// Counts every reference, not just `<img src>`: an image the deck passes to a
+// component or keeps in a list is still in use, and its import must not dangle.
 export function findAssetUsages(source: string, assetPath: string): number {
   const ast = parseSource(source);
   if (!ast) return 0;
   const imports = findImports(ast);
   const target = imports.find((imp) => imp.source === assetPath && imp.defaultIdent);
   if (!target?.defaultIdent) return 0;
-  return collectImgSrcUses(ast, target.defaultIdent).length;
+  return collectReferences(ast, target, target.defaultIdent).length;
 }
 
 export function findReferencedAssets(source: string, assetPaths: readonly string[]): Set<string> {
@@ -145,22 +157,9 @@ export function applyRevertAsset(source: string, assetPath: string): ApplyEditRe
   if (!target?.defaultIdent) return { ok: true, source };
   const identifier = target.defaultIdent;
 
-  const importLocal = (() => {
-    for (const spec of target.node.specifiers) {
-      if (t.isImportDefaultSpecifier(spec) && spec.local.name === identifier) return spec.local;
-    }
-    return null;
-  })();
-
   const imgUses = collectImgSrcUses(ast, identifier);
   const allowed = new Set<t.Identifier>(imgUses.map((u) => u.identNode));
-  if (importLocal) allowed.add(importLocal);
-
-  let foreign = false;
-  walkAll(ast, (n) => {
-    if (!t.isIdentifier(n) || n.name !== identifier) return;
-    if (!allowed.has(n)) foreign = true;
-  });
+  const foreign = collectReferences(ast, target, identifier).some((n) => !allowed.has(n));
   if (foreign) {
     return {
       ok: false,

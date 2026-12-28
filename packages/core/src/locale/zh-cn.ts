@@ -308,6 +308,8 @@ export const zhCN: Locale = {
     visualEditorHint:
       '按住 Shift 点击可多选，⌘A 全选。方向键移动 1 px，按住 Shift 移动 10 px。⌘ 暂停吸附。Shift 限制拖动方向或等比例缩放。⌥ 拖动或 ⌘D 可复制。',
     sharedLayoutHint: '此元素与其他实例共用 JSX 定义。请选择独立的父级容器，以单独调整排列。',
+    sharedStyleHint:
+      '此元素是同一段 JSX 渲染出的多个副本之一。样式修改会套用到所有副本；请选择独立的父级容器，以单独调整排列。',
     inlineLayoutHint: '请选择父级容器，以移动行内内容或调整尺寸。',
     layerLayoutHint: '部分内部内容无法独立定位。请选择已设置定位的父级容器，以调整图层。',
     inspect: '检查',
@@ -372,6 +374,8 @@ export const zhCN: Locale = {
     commentAddFailed: '无法添加评论：',
     commentRegionNoTarget: '找不到可以附加该区域的元素。',
     saveFailed: '保存失败：',
+    sharedTextSaved: '这段文字写在被重复使用的元素里，所以所有副本都一起更新了。',
+    sharedImageSaved: '这张图片写在被重复使用的元素里，所以所有副本都一起更新了。',
     decreaseFontSize: '缩小字号',
     increaseFontSize: '放大字号',
   },
