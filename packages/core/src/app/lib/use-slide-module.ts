@@ -1,5 +1,6 @@
 import config from 'virtual:open-slide/config';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { reloadForChunkError } from './chunk-reload';
 import type { SlideModule } from './sdk';
 import { describeLoadError, type SlideErrorInfo } from './slide-errors';
 import { loadSlide, slideChangeIncludes } from './slides';
@@ -26,6 +27,7 @@ export function useSlideModule(slideId: string) {
           setError(null);
         })
         .catch(async (e) => {
+          if (reloadForChunkError(e)) return;
           const info = await describeLoadError(
             e,
             startedAt,
