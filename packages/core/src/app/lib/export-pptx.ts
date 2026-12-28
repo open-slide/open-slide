@@ -120,13 +120,19 @@ export async function exportSlideAsImagePptx(
     for (let i = 0; i < mounted.frames.length; i++) {
       const frame = mounted.frames[i];
       freezeForCapture(frame);
-      const blob = await toBlob(frame, {
-        width: CANVAS_WIDTH,
-        height: CANVAS_HEIGHT,
-        pixelRatio: CAPTURE_PIXEL_RATIO,
-        backgroundColor: '#ffffff',
-        cacheBust: true,
-      });
+      const restoreSvgStyles = lib.inlineSvgStyles([frame]);
+      let blob: Blob | null;
+      try {
+        blob = await toBlob(frame, {
+          width: CANVAS_WIDTH,
+          height: CANVAS_HEIGHT,
+          pixelRatio: CAPTURE_PIXEL_RATIO,
+          backgroundColor: '#ffffff',
+          cacheBust: true,
+        });
+      } finally {
+        restoreSvgStyles();
+      }
       if (!blob) throw new Error(`failed to capture page ${i + 1}`);
       const imageId = images.add(new Uint8Array(await blob.arrayBuffer()), 'png');
       slides.push({
