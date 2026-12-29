@@ -78,7 +78,7 @@ export async function createViteConfig(opts: CreateViteConfigOptions): Promise<I
     envDir: userCwd,
     plugins: [
       locTagsPlugin({ userCwd, slidesDir }),
-      react(),
+      react({ jsxImportSource: '@open-slide/jsx' }),
       tailwindcss(),
       openSlidePlugin({ userCwd, config, coreVersion: CORE_VERSION }),
       themesPlugin({ userCwd, config }),
@@ -106,6 +106,14 @@ export async function createViteConfig(opts: CreateViteConfigOptions): Promise<I
         {
           find: /^@open-slide\/core\/locale$/,
           replacement: path.join(PKG_ROOT, 'dist', 'locale', 'index.js'),
+        },
+        {
+          find: /^@open-slide\/jsx\/jsx-dev-runtime$/,
+          replacement: path.join(PKG_ROOT, 'src', 'jsx', 'jsx-dev-runtime.ts'),
+        },
+        {
+          find: /^@open-slide\/jsx\/jsx-runtime$/,
+          replacement: path.join(PKG_ROOT, 'src', 'jsx', 'jsx-runtime.ts'),
         },
       ],
       // A workspace that still declares its own react (e.g. scaffolded before

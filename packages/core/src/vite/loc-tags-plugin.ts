@@ -10,10 +10,68 @@ import { tryParse, walkJsx } from '../editing/babel-walk.ts';
 // Capitalized components that explicitly forward `data-slide-loc` to a
 // host root, so the inspector can target them like a host element.
 const FORWARDING_COMPONENTS = new Set(['ImagePlaceholder']);
+const REACT_MODULES = new Set(['react', 'react/jsx-runtime', 'react/jsx-dev-runtime']);
+
+type FragmentBindings = {
+  ids: Set<string>;
+  namespaces: Set<string>;
+};
 
 function isTaggableJsxName(name: t.JSXOpeningElement['name']): name is t.JSXIdentifier {
   if (!t.isJSXIdentifier(name)) return false;
   return /^[a-z]/.test(name.name) || FORWARDING_COMPONENTS.has(name.name);
+}
+
+function jsxComponentRoot(name: t.JSXOpeningElement['name']): string | null {
+  if (t.isJSXIdentifier(name)) return name.name;
+  if (t.isJSXMemberExpression(name)) {
+    let current: t.JSXMemberExpression | t.JSXIdentifier = name;
+    while (t.isJSXMemberExpression(current)) current = current.object;
+    return t.isJSXIdentifier(current) ? current.name : null;
+  }
+  return null;
+}
+
+function collectReactFragmentBindings(ast: t.File): FragmentBindings {
+  const ids = new Set(['Fragment']);
+  const namespaces = new Set(['React']);
+  for (const stmt of ast.program.body) {
+    if (!t.isImportDeclaration(stmt) || !REACT_MODULES.has(stmt.source.value)) continue;
+    for (const spec of stmt.specifiers) {
+      if (t.isImportDefaultSpecifier(spec) || t.isImportNamespaceSpecifier(spec)) {
+        namespaces.add(spec.local.name);
+        continue;
+      }
+      if (!t.isImportSpecifier(spec)) continue;
+      const imported = t.isIdentifier(spec.imported) ? spec.imported.name : spec.imported.value;
+      if (imported === 'Fragment') ids.add(spec.local.name);
+    }
+  }
+  return { ids, namespaces };
+}
+
+function isReactFragmentJsx(
+  name: t.JSXOpeningElement['name'],
+  fragments: FragmentBindings,
+): boolean {
+  if (t.isJSXIdentifier(name)) return fragments.ids.has(name.name);
+  if (!t.isJSXMemberExpression(name) || !t.isJSXIdentifier(name.property)) return false;
+  if (name.property.name !== 'Fragment') return false;
+  const root = jsxComponentRoot(name);
+  return root != null && fragments.namespaces.has(root);
+}
+
+function isStampableComponentName(
+  name: t.JSXOpeningElement['name'],
+  fragments: FragmentBindings,
+): boolean {
+  if (isReactFragmentJsx(name, fragments)) return false;
+  // Member expressions are components even when the root is lowercase,
+  // as in `<shared.Heading />`. Host elements are bare lowercase identifiers.
+  if (t.isJSXMemberExpression(name)) return jsxComponentRoot(name) != null;
+  const root = jsxComponentRoot(name);
+  if (!root) return false;
+  return /^[A-Z]/.test(root) && !FORWARDING_COMPONENTS.has(root);
 }
 
 function alreadyTagged(opening: t.JSXOpeningElement): boolean {
@@ -23,16 +81,19 @@ function alreadyTagged(opening: t.JSXOpeningElement): boolean {
   );
 }
 
-export function injectLocTags(code: string): string | null {
+export function injectLocTags(code: string, stampComponentCalls = false): string | null {
   const ast = tryParse(code);
   if (!ast) return null;
+  const fragments = collectReactFragmentBindings(ast);
 
   const insertions: { offset: number; text: string }[] = [];
   walkJsx(ast, (node) => {
     if (!t.isJSXElement(node) || !node.loc) return;
     const opening = node.openingElement;
     const name = opening.name;
-    if (!isTaggableJsxName(name) || alreadyTagged(opening)) return;
+    const taggable =
+      isTaggableJsxName(name) || (stampComponentCalls && isStampableComponentName(name, fragments));
+    if (!taggable || alreadyTagged(opening)) return;
     insertions.push({
       offset: name.end ?? 0,
       text: ` data-slide-loc="${node.loc.start.line}:${node.loc.start.column}"`,
@@ -66,6 +127,13 @@ function isSlideSourceFile(id: string, slidesRootPosix: string): boolean {
   return rel.includes('/');
 }
 
+function isSlideEntryFile(id: string, slidesRootPosix: string): boolean {
+  if (!isSlideSourceFile(id, slidesRootPosix)) return false;
+  const filePath = id.split(/[?#]/)[0].replace(/\\/g, '/');
+  const rel = filePath.slice(slidesRootPosix.length + 1);
+  return /^[^/]+\/index\.tsx$/.test(rel);
+}
+
 export function locTagsPlugin(opts: LocTagsPluginOptions): Plugin {
   const slidesRoot = path.resolve(opts.userCwd, opts.slidesDir ?? 'slides').replace(/\\/g, '/');
   return {
@@ -76,7 +144,7 @@ export function locTagsPlugin(opts: LocTagsPluginOptions): Plugin {
     enforce: 'pre',
     transform(code, id) {
       if (!isSlideSourceFile(id, slidesRoot)) return null;
-      const next = injectLocTags(code);
+      const next = injectLocTags(code, isSlideEntryFile(id, slidesRoot));
       if (next === null) return null;
       return { code: next, map: null };
     },
