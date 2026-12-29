@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { applyEdit, assetImportSpecifier, safeAssetIdentifier } from './edit-ops.ts';
+import {
+  applyEdit,
+  assetImportSpecifier,
+  canonicalSlideAssetPath,
+  safeAssetIdentifier,
+} from './edit-ops.ts';
 
 describe('assetImportSpecifier', () => {
   it('walks up from a nested sibling and leaves entry paths alone', () => {
@@ -14,6 +19,22 @@ describe('assetImportSpecifier', () => {
     expect(assetImportSpecifier('@assets/photo.png', 'components/Card.tsx')).toBe(
       '@assets/photo.png',
     );
+  });
+});
+
+describe('canonicalSlideAssetPath', () => {
+  it('resolves sibling imports back to the slide asset path', () => {
+    expect(canonicalSlideAssetPath('../assets/photo.png', 'components/Card.tsx')).toBe(
+      './assets/photo.png',
+    );
+    expect(canonicalSlideAssetPath('../../assets/photo.png', 'components/nested/Card.tsx')).toBe(
+      './assets/photo.png',
+    );
+    expect(canonicalSlideAssetPath('./assets/photo.png', 'index.tsx')).toBe('./assets/photo.png');
+    expect(canonicalSlideAssetPath('@assets/photo.png', 'components/Card.tsx')).toBe(
+      '@assets/photo.png',
+    );
+    expect(canonicalSlideAssetPath('../other/secret.png', 'components/Card.tsx')).toBeNull();
   });
 });
 

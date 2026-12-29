@@ -1063,6 +1063,30 @@ export function assetImportSpecifier(assetPath: string, sourceRel?: string | nul
   return `${'../'.repeat(depth)}${assetPath.slice(2)}`;
 }
 
+export function canonicalSlideAssetPath(
+  specifier: string,
+  sourceRel?: string | null,
+): string | null {
+  if (specifier.startsWith('@assets/')) return specifier;
+  if (!specifier.startsWith('.')) return null;
+  const file = (sourceRel ?? 'index.tsx').replace(/\\/g, '/');
+  const slash = file.lastIndexOf('/');
+  const dir = slash === -1 ? '' : file.slice(0, slash);
+  const parts = [...(dir ? dir.split('/') : []), ...specifier.split('/')];
+  const resolved: string[] = [];
+  for (const part of parts) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') {
+      if (resolved.length === 0) return null;
+      resolved.pop();
+      continue;
+    }
+    resolved.push(part);
+  }
+  if (resolved[0] !== 'assets' || resolved.length < 2) return null;
+  return `./${resolved.join('/')}`;
+}
+
 export function planAssetImport(
   ast: t.File,
   assetPath: string,

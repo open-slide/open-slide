@@ -137,7 +137,10 @@ describe('POST /__edit/batch write failure', () => {
     let pagesReadOnly = false;
     writeSpy = vi.spyOn(fs, 'writeFile').mockImplementation(async (file, data, options) => {
       const name = String(file).replace(/\\/g, '/');
-      if (name.endsWith('/pages.tsx') || name.includes('/pages.tsx.restore-tmp')) {
+      if (
+        name.endsWith('/pages.tsx') ||
+        (name.includes('/pages.tsx.') && name.endsWith('.restore-tmp'))
+      ) {
         if (pagesReadOnly) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
         pagesReadOnly = true;
         throw new Error('disk full');
@@ -167,5 +170,53 @@ describe('POST /__edit/batch write failure', () => {
     expect(await fs.readFile(path.join(slide, 'index.tsx'), 'utf8')).toBe(SOURCE);
     expect(await fs.readFile(path.join(slide, 'pages.tsx'), 'utf8')).toBe(SOURCE);
     expect((await fs.readdir(slide)).sort()).toEqual(['index.tsx', 'pages.tsx']);
+  });
+
+  it('leaves a pre-existing restore staging file unchanged', async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'open-slide-edit-'));
+    const slide = path.join(root, 'slides', 'cover');
+    await fs.mkdir(slide, { recursive: true });
+    await fs.writeFile(path.join(slide, 'index.tsx'), SOURCE, 'utf8');
+    await fs.writeFile(path.join(slide, 'pages.tsx'), SOURCE, 'utf8');
+    const sentinel = path.join(slide, 'index.tsx.restore-tmp');
+    await fs.writeFile(sentinel, 'SENTINEL', 'utf8');
+
+    let handler: (req: Connect.IncomingMessage, res: FakeRes, next: () => void) => Promise<void> =
+      async () => {};
+    registerEditRoutes(
+      {
+        middlewares: {
+          use(_path: string, fn: typeof handler) {
+            handler = fn;
+          },
+        },
+      } as never,
+      makeContext({ userCwd: root, coreVersion: 'test', agentEnabled: false }),
+    );
+
+    const realWrite = fs.writeFile.bind(fs);
+    let failed = false;
+    writeSpy = vi.spyOn(fs, 'writeFile').mockImplementation(async (file, data, options) => {
+      const name = String(file).replace(/\\/g, '/');
+      if (!failed && name.endsWith('/pages.tsx')) {
+        failed = true;
+        throw new Error('disk full');
+      }
+      return realWrite(file, data, options);
+    });
+    const edit = {
+      line: 2,
+      column: 0,
+      ops: [{ kind: 'set-style', key: 'color', value: '#ef4444' }],
+    };
+    const { status } = await postBatch(handler, {
+      slideId: 'cover',
+      edits: [edit, { ...edit, file: 'pages.tsx' }],
+    });
+
+    expect(status).toBe(200);
+    expect(await fs.readFile(sentinel, 'utf8')).toBe('SENTINEL');
+    expect(await fs.readFile(path.join(slide, 'index.tsx'), 'utf8')).toBe(SOURCE);
+    expect(await fs.readFile(path.join(slide, 'pages.tsx'), 'utf8')).toBe(SOURCE);
   });
 });

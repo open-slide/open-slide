@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ViteDevServer } from 'vite';
 import { findAssetUsages, findReferencedAssets } from '../../editing/revert-asset.ts';
-import { resolveSlideEntry, SLIDE_ID_RE } from '../../editing/slide-ops.ts';
+import { listSlideSourceFiles, SLIDE_ID_RE } from '../../editing/slide-ops.ts';
 import {
   ASSET_MAX_BYTES,
   assetCreatedAt,
@@ -58,15 +58,16 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
         const usages: Array<{ slideId: string; count: number }> = [];
         let totalCount = 0;
         for (const sid of slideIds) {
-          const entry = resolveSlideEntry(ctx.slidesRoot, sid);
-          if (!entry) continue;
-          let source: string;
-          try {
-            source = await fs.readFile(entry, 'utf8');
-          } catch {
-            continue;
+          let count = 0;
+          for (const item of await listSlideSourceFiles(ctx.slidesRoot, sid)) {
+            let source: string;
+            try {
+              source = await fs.readFile(item.abs, 'utf8');
+            } catch {
+              continue;
+            }
+            count += findAssetUsages(source, assetPath, item.rel);
           }
-          const count = findAssetUsages(source, assetPath);
           if (count > 0) {
             usages.push({ slideId: sid, count });
             totalCount += count;
@@ -133,17 +134,17 @@ export function registerAssetRoutes(server: ViteDevServer, ctx: ApiContext): voi
           const paths = assets.map((a) => (isGlobal ? `@assets/${a.name}` : `./assets/${a.name}`));
           const pathToAsset = new Map(paths.map((p, i) => [p, assets[i]]));
           for (const sid of scanIds) {
-            const entry = resolveSlideEntry(ctx.slidesRoot, sid);
-            if (!entry) continue;
-            let source: string;
-            try {
-              source = await fs.readFile(entry, 'utf8');
-            } catch {
-              continue;
-            }
-            for (const p of findReferencedAssets(source, paths)) {
-              const a = pathToAsset.get(p);
-              if (a) a.unused = false;
+            for (const item of await listSlideSourceFiles(ctx.slidesRoot, sid)) {
+              let source: string;
+              try {
+                source = await fs.readFile(item.abs, 'utf8');
+              } catch {
+                continue;
+              }
+              for (const p of findReferencedAssets(source, paths, item.rel)) {
+                const a = pathToAsset.get(p);
+                if (a) a.unused = false;
+              }
             }
           }
         }

@@ -1,10 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { ViteDevServer } from 'vite';
 import { applyEditBatch, type BatchEdit, type BatchEditResult } from '../../editing/batch-edit.ts';
 import { applyEdit, type EditOp } from '../../editing/edit-ops.ts';
 import { applyRevertAsset } from '../../editing/revert-asset.ts';
-import { resolveSlideSourceFile } from '../../editing/slide-ops.ts';
+import { listSlideSourceFiles, resolveSlideSourceFile } from '../../editing/slide-ops.ts';
 import { validateMutationRequest } from '../../http/request-guard.ts';
 import { withFileLock } from '../file-lock.ts';
 import {
@@ -135,16 +136,23 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
           return json(res, 400, { error: 'asset path must start with ./assets/ or @assets/' });
         }
 
-        return await withFileLock(file, async () => {
-          const source = await readSlideSource(file);
-          if (source === null) return json(res, 404, { error: 'slide not found' });
-
-          const result = applyRevertAsset(source, assetPath);
-          if (!result.ok) return json(res, result.status, { error: result.error });
-          const changed = result.source !== source;
-          if (changed) await fs.writeFile(file, result.source, 'utf8');
-          return json(res, 200, { ok: true, changed });
-        });
+        const sources = await listSlideSourceFiles(ctx.slidesRoot, slideId);
+        if (sources.length === 0) return json(res, 404, { error: 'slide not found' });
+        return await withFileLocks(
+          sources.map((item) => item.abs),
+          async () => {
+            const planned: Array<{ abs: string; next: string }> = [];
+            for (const item of sources) {
+              const source = await readSlideSource(item.abs);
+              if (source === null) continue;
+              const result = applyRevertAsset(source, assetPath, item.rel);
+              if (!result.ok) return json(res, result.status, { error: result.error });
+              if (result.source !== source) planned.push({ abs: item.abs, next: result.source });
+            }
+            for (const item of planned) await fs.writeFile(item.abs, item.next, 'utf8');
+            return json(res, 200, { ok: true, changed: planned.length > 0 });
+          },
+        );
       }
 
       // One read-modify-write per source file so edits in one file land as a
@@ -282,13 +290,15 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
               // Stage beside the target and replace only after the staged
               // write succeeds, so a failed restore cannot truncate a file
               // that is still intact on disk.
-              const staged = `${item.file}.restore-tmp`;
+              const staged = `${item.file}.${randomUUID()}.restore-tmp`;
+              let created = false;
               try {
-                await fs.writeFile(staged, item.previous, 'utf8');
+                await fs.writeFile(staged, item.previous, { encoding: 'utf8', flag: 'wx' });
+                created = true;
                 await fs.rename(staged, item.file);
               } catch (rollbackErr) {
                 unrestored.set(item, String((rollbackErr as Error).message ?? rollbackErr));
-                await fs.unlink(staged).catch(() => {});
+                if (created) await fs.unlink(staged).catch(() => {});
               }
             }
             const restored = new Set(toRestore.filter((item) => !unrestored.has(item)));

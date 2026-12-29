@@ -310,6 +310,42 @@ export function resolveSlideEntry(slidesRoot: string, slideId: string): string |
   return resolveSlideSourceFile(slidesRoot, slideId, 'index.tsx');
 }
 
+export async function listSlideSourceFiles(
+  slidesRoot: string,
+  slideId: string,
+): Promise<Array<{ abs: string; rel: string }>> {
+  const entry = resolveSlideSourceFile(slidesRoot, slideId, 'index.tsx');
+  if (!entry) return [];
+  const dir = path.dirname(entry);
+  const out: Array<{ abs: string; rel: string }> = [];
+
+  async function walk(absDir: string, relDir: string): Promise<void> {
+    let entries: Array<{ name: string; isDirectory: () => boolean; isFile: () => boolean }>;
+    try {
+      entries = await fs.readdir(absDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const ent of entries) {
+      const rel = relDir ? `${relDir}/${ent.name}` : ent.name;
+      const abs = path.join(absDir, ent.name);
+      if (ent.isDirectory()) {
+        if (ent.name === 'assets' || ent.name.startsWith('.')) continue;
+        await walk(abs, rel);
+        continue;
+      }
+      if (!ent.isFile()) continue;
+      if (!rel.endsWith('.tsx') || rel.endsWith('.d.ts') || rel.endsWith('.test.tsx')) continue;
+      if (!resolveSlideSourceFile(slidesRoot, slideId, rel)) continue;
+      out.push({ abs, rel });
+    }
+  }
+
+  await walk(dir, '');
+  out.sort((a, b) => a.rel.localeCompare(b.rel));
+  return out;
+}
+
 function escapeSingleQuoted(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }

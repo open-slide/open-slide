@@ -3,6 +3,7 @@ import { parseSource, walkAll, walkJsx } from './babel-walk.ts';
 import {
   type ApplyEditResult,
   applySplices,
+  canonicalSlideAssetPath,
   findImports,
   findJsxAttr,
   formatJsxAttrValue,
@@ -98,16 +99,33 @@ function planEnsureImagePlaceholderImport(ast: t.File): Splice | null {
   };
 }
 
-export function findAssetUsages(source: string, assetPath: string): number {
+function importAssetPath(specifier: string, sourceRel?: string | null): string | null {
+  return (
+    canonicalSlideAssetPath(specifier, sourceRel) ??
+    (specifier.startsWith('@assets/') ? specifier : null)
+  );
+}
+
+export function findAssetUsages(
+  source: string,
+  assetPath: string,
+  sourceRel?: string | null,
+): number {
   const ast = parseSource(source);
   if (!ast) return 0;
   const imports = findImports(ast);
-  const target = imports.find((imp) => imp.source === assetPath && imp.defaultIdent);
+  const target = imports.find(
+    (imp) => importAssetPath(imp.source, sourceRel) === assetPath && imp.defaultIdent,
+  );
   if (!target?.defaultIdent) return 0;
   return collectImgSrcUses(ast, target.defaultIdent).length;
 }
 
-export function findReferencedAssets(source: string, assetPaths: readonly string[]): Set<string> {
+export function findReferencedAssets(
+  source: string,
+  assetPaths: readonly string[],
+  sourceRel?: string | null,
+): Set<string> {
   const referenced = new Set<string>();
   if (assetPaths.length === 0) return referenced;
   const ast = parseSource(source);
@@ -117,8 +135,9 @@ export function findReferencedAssets(source: string, assetPaths: readonly string
   const importLocals = new Set<t.Identifier>();
   for (const imp of findImports(ast)) {
     if (!imp.defaultIdent) continue;
-    if (!wanted.has(imp.source)) continue;
-    identToPath.set(imp.defaultIdent, imp.source);
+    const resolved = importAssetPath(imp.source, sourceRel);
+    if (!resolved || !wanted.has(resolved)) continue;
+    identToPath.set(imp.defaultIdent, resolved);
     for (const spec of imp.node.specifiers) {
       if (t.isImportDefaultSpecifier(spec) && spec.local.name === imp.defaultIdent) {
         importLocals.add(spec.local);
@@ -136,12 +155,18 @@ export function findReferencedAssets(source: string, assetPaths: readonly string
   return referenced;
 }
 
-export function applyRevertAsset(source: string, assetPath: string): ApplyEditResult {
+export function applyRevertAsset(
+  source: string,
+  assetPath: string,
+  sourceRel?: string | null,
+): ApplyEditResult {
   const ast = parseSource(source);
   if (!ast) return { ok: false, status: 422, error: 'could not parse source' };
 
   const imports = findImports(ast);
-  const target = imports.find((imp) => imp.source === assetPath && imp.defaultIdent);
+  const target = imports.find(
+    (imp) => importAssetPath(imp.source, sourceRel) === assetPath && imp.defaultIdent,
+  );
   if (!target?.defaultIdent) return { ok: true, source };
   const identifier = target.defaultIdent;
 

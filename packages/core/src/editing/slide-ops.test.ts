@@ -7,6 +7,7 @@ import {
   duplicatePageAlignedElementInSource,
   duplicatePageInDefaultExportInSource,
   duplicateSlideDir,
+  listSlideSourceFiles,
   removePageAlignedElementInSource,
   removePageFromDefaultExportInSource,
   renameSlideDir,
@@ -78,6 +79,27 @@ describe('renameSlideDir', () => {
       );
       expect(await renameSlideDir(root, 'untitled', 'x')).toMatchObject({ ok: false, status: 404 });
       expect(await renameSlideDir(root, 'rust-talk-2', '../x')).toMatchObject({ ok: false });
+    });
+  });
+});
+
+describe('listSlideSourceFiles', () => {
+  it('lists entry and nested tsx files and skips assets', async () => {
+    await withSlidesRoot(async (root) => {
+      await writeSlide(root, 'cover');
+      await fs.mkdir(path.join(root, 'cover', 'components'), { recursive: true });
+      await fs.writeFile(path.join(root, 'cover', 'pages.tsx'), 'export default [];\n', 'utf8');
+      await fs.writeFile(
+        path.join(root, 'cover', 'components', 'Card.tsx'),
+        'export function Card() { return null; }\n',
+        'utf8',
+      );
+      const files = await listSlideSourceFiles(root, 'cover');
+      expect(files.map((file) => file.rel)).toEqual([
+        'components/Card.tsx',
+        'index.tsx',
+        'pages.tsx',
+      ]);
     });
   });
 });

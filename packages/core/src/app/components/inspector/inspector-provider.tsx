@@ -17,6 +17,11 @@ import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { TooltipTrigger } from '@/components/ui/tooltip';
 import { findSlideSource } from '@/lib/inspector/fiber';
+import {
+  followBucketKey,
+  recordBucketMove,
+  relocationDecision,
+} from '@/lib/inspector/pending-bucket-keys';
 import { formatSlideLoc, parseSlideLoc, slideLocSelector } from '@/lib/inspector/slide-loc';
 import {
   appendTextEdit,
@@ -580,6 +585,7 @@ export function InspectorProvider({
   const history = useHistory();
 
   const pendingRef = useRef<Map<string, Bucket>>(new Map());
+  const bucketAliasesRef = useRef<Map<string, string>>(new Map());
   const inlineBaselinesRef = useRef(
     new WeakMap<HTMLElement, { text: string; html: TextDomSnapshot }>(),
   );
@@ -715,11 +721,12 @@ export function InspectorProvider({
       ops: EditOp[],
       file?: string | null,
     ) => {
-      const key = locKey(line, column, file);
+      const requested = locKey(line, column, file);
+      const key = followBucketKey(bucketAliasesRef.current, requested);
       let bucket = pendingRef.current.get(key);
       if (!bucket) {
         bucket = createBucket(line, column, file ?? null);
-        pendingRef.current.set(key, bucket);
+        pendingRef.current.set(requested, bucket);
       }
       const style = (anchor?.style ?? {}) as unknown as Record<string, string>;
       // Every key is read before any is written: clearing a shorthand such as
@@ -822,7 +829,7 @@ export function InspectorProvider({
       ops: EditOp[],
       file?: string | null,
     ): Snap[] => {
-      const key = locKey(line, column, file);
+      const key = followBucketKey(bucketAliasesRef.current, locKey(line, column, file));
       const bucket = pendingRef.current.get(key);
       const style = anchor.style as unknown as Record<string, string>;
       const snaps: Snap[] = [];
@@ -886,17 +893,18 @@ export function InspectorProvider({
   // logic of `cancelEdits` so an undo back to the absolute baseline cleans up.
   const restoreSnapshot = useCallback(
     (line: number, column: number, snaps: Snap[], recreate = false, file?: string | null) => {
-      const key = locKey(line, column, file);
+      const requested = locKey(line, column, file);
+      const key = followBucketKey(bucketAliasesRef.current, requested);
       let bucket = pendingRef.current.get(key);
       if (!bucket && recreate) {
         bucket = createBucket(line, column, file ?? null);
-        pendingRef.current.set(key, bucket);
+        pendingRef.current.set(requested, bucket);
       }
       if (!bucket) return;
       // Style/attr snaps share the loc-level anchor (first match);
       // text snaps look up their per-instance node below. The file keeps a
       // sibling edit's undo off the entry-file element at the same coordinates.
-      const sharedAnchor = findAnchor(line, column, undefined, file);
+      const sharedAnchor = findAnchor(bucket.line, bucket.column, undefined, bucket.file);
       const sharedStyle = (sharedAnchor?.style ?? {}) as unknown as Record<string, string>;
       for (const snap of snaps) {
         if (snap.kind === 'style') {
@@ -1066,12 +1074,13 @@ export function InspectorProvider({
   // `.map()` items and reused components all disappear on save.
   const setRemovedRaw = useCallback(
     (line: number, column: number, removed: boolean, file?: string | null) => {
-      const key = locKey(line, column, file);
+      const requested = locKey(line, column, file);
+      const key = followBucketKey(bucketAliasesRef.current, requested);
       let bucket = pendingRef.current.get(key);
       if (!bucket) {
         if (!removed) return;
         bucket = createBucket(line, column, file ?? null);
-        pendingRef.current.set(key, bucket);
+        pendingRef.current.set(requested, bucket);
       }
       bucket.removed = removed;
       const root = document.querySelector<HTMLElement>('[data-inspector-root]');
@@ -1260,6 +1269,7 @@ export function InspectorProvider({
       }
       if (writes.length === 0 && buckets.size > 0 && !dryRun) {
         pendingRef.current = new Map();
+        bucketAliasesRef.current = new Map();
         setPendingCount(0);
         history.clear();
       }
@@ -1446,6 +1456,7 @@ export function InspectorProvider({
       el.removeAttribute(REMOVED_ATTR);
     }
     pendingRef.current = new Map();
+    bucketAliasesRef.current = new Map();
     setPendingCount(0);
     setOpsVersion((version) => version + 1);
     history.clear();
@@ -1532,11 +1543,18 @@ export function InspectorProvider({
           }
           const hit = findSlideSource(anchor, slideId, { hostOnly: true });
           if (!hit || hit.anchor !== anchor) continue;
+          const nextFile = hit.file ?? null;
+          const destKey = locKey(hit.line, hit.column, nextFile);
+          const occupied = destKey !== key && pendingRef.current.has(destKey);
+          if (relocationDecision(key, destKey, occupied) === 'stay') {
+            if (!anchor.isContentEditable) replayDomTextEdits(anchor, html, steps);
+            continue;
+          }
           anchor.setAttribute(INSTANCE_ID_ATTR, instanceId);
           bucket.textTargets.set(instanceId, { ...rememberTarget(hit), pageIndex });
           bucket.line = hit.line;
           bucket.column = hit.column;
-          bucket.file = hit.file ?? null;
+          bucket.file = nextFile;
           // Native editing can mutate child nodes before its input event updates the buffer.
           if (!anchor.isContentEditable) replayDomTextEdits(anchor, html, steps);
         }
@@ -1548,9 +1566,18 @@ export function InspectorProvider({
         moved = false;
         for (let index = relocations.length - 1; index >= 0; index--) {
           const { key, nextKey, bucket } = relocations[index];
-          if (pendingRef.current.has(nextKey)) continue;
+          if (pendingRef.current.has(nextKey)) {
+            const held = parseSlideLoc(key);
+            if (held) {
+              bucket.line = held.line;
+              bucket.column = held.column;
+              bucket.file = held.file;
+            }
+            continue;
+          }
           pendingRef.current.delete(key);
           pendingRef.current.set(nextKey, bucket);
+          recordBucketMove(bucketAliasesRef.current, key, nextKey);
           relocations.splice(index, 1);
           moved = true;
         }
