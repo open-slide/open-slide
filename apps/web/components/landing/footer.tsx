@@ -20,8 +20,7 @@ export function Footer() {
             <span className="tracking-[-0.01em]">open-slide</span>
           </div>
           <p className="max-w-[38ch] text-[14px] leading-[1.6] text-[color:var(--color-muted)]">
-            A React-first slide framework authored by AI agents. Free and open source under the MIT
-            license.
+            The slide framework built for agents.
           </p>
         </div>
 
@@ -29,11 +28,9 @@ export function Footer() {
           title="Product"
           links={[
             ['Live demo', '/#demo'],
-            ['Features', '/#features'],
             ['Docs', '/docs'],
             ['Changelog', '/changelog'],
             ['Desktop', '/desktop'],
-            ['FAQ', '/#faq'],
           ]}
         />
         <FooterCol
@@ -47,7 +44,6 @@ export function Footer() {
           title="Elsewhere"
           links={[
             ['GitHub', 'https://github.com/open-slide/open-slide'],
-            ['npm', 'https://www.npmjs.com/package/@open-slide/core'],
             ['Issues', 'https://github.com/open-slide/open-slide/issues'],
             ['Buy me a coffee', 'https://buymeacoffee.com/1weiho'],
           ]}

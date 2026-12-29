@@ -3,9 +3,7 @@ import { AgentIconList } from './agent-icon-list';
 import { Container, SectionHeading } from './frame';
 
 type Step = {
-  num: string;
   title: string;
-  body: string;
   code: {
     prompt: string;
     line: string;
@@ -15,19 +13,15 @@ type Step = {
 
 const steps: Step[] = [
   {
-    num: '01',
     title: 'Spin up a workspace',
-    body: 'One command scaffolds the slide workspace. Every future deck you author lives inside it.',
     code: {
       prompt: '$',
-      line: 'npx @open-slide/cli init my-deck',
+      line: 'npx @open-slide/cli init',
       tail: '✓ ready in 3s',
     },
   },
   {
-    num: '02',
     title: 'Ask your agent',
-    body: 'Your agent drafts pages as arbitrary React components. You guide it with prompts.',
     code: {
       prompt: '›',
       line: '/create-slide for Q2 roadmap',
@@ -35,13 +29,11 @@ const steps: Step[] = [
     },
   },
   {
-    num: '03',
-    title: 'Edit, comment, apply',
-    body: 'Click any element to tweak it visually, or leave a comment for the agent to apply.',
+    title: 'Present it live',
     code: {
-      prompt: '›',
-      line: '/apply-comments',
-      tail: '✓ applied change',
+      prompt: 'F',
+      line: 'to go fullscreen',
+      tail: 'P for presenter view',
     },
   },
 ];
@@ -71,40 +63,27 @@ export function HowItWorks() {
   return (
     <section id="how-it-works">
       <Container className="pt-10 pb-24 sm:pt-14 sm:pb-32">
-        <SectionHeading
-          index={1}
-          label="How it works"
-          title="Three steps to a live deck."
-          lead="Scaffold once, prompt your agent, then iterate on the canvas. No config, no templates."
-        />
+        <SectionHeading index={1} label="How it works" title="Three steps to a live deck." />
 
         <ol className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {steps.map((s, i) => (
             <li
-              key={s.num}
+              key={s.title}
               data-reveal
               className="flex flex-col rounded-[20px] border border-[color:var(--color-rule-soft)] bg-[color:var(--color-panel)] p-6 transition-colors duration-300 hover:border-[color:var(--color-rule)] sm:p-7"
             >
-              <div className="flex items-center justify-between">
-                <span className="caption">
-                  Step <span className="text-[color:var(--color-text)]">{s.num}</span>
-                </span>
-                <span aria-hidden className="flex items-center gap-[5px]">
-                  {steps.map((other, j) => (
-                    <span
-                      key={other.num}
-                      className={`w-[15px] ${j === i ? 'slide-mark' : 'slide-mark-hollow'}`}
-                    />
-                  ))}
-                </span>
-              </div>
+              <span aria-hidden className="flex items-center gap-[5px]">
+                {steps.map((other, j) => (
+                  <span
+                    key={other.title}
+                    className={`w-[15px] ${j === i ? 'slide-mark' : 'slide-mark-hollow'}`}
+                  />
+                ))}
+              </span>
 
-              <h3 className="display mt-12 text-[26px] leading-[1.1] sm:mt-14 sm:text-[28px]">
+              <h3 className="display mt-10 mb-7 text-[26px] leading-[1.1] sm:mt-12 sm:text-[28px]">
                 {s.title}
               </h3>
-              <p className="mt-3 max-w-[36ch] pb-8 text-[14.5px] leading-[1.6] text-[color:var(--color-muted)]">
-                {s.body}
-              </p>
 
               <div className="mt-auto rounded-xl bg-[color:var(--color-panel-hi)] px-4 py-3.5 font-[family-name:var(--font-mono)] text-[13px]">
                 <div className="flex items-center gap-2">

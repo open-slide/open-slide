@@ -11,8 +11,6 @@ const navButtonClass =
 
 const CROSSFADE_MS = 700;
 
-const pad2 = (n: number) => String(n).padStart(2, '0');
-
 export function LiveDemo() {
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
@@ -140,21 +138,13 @@ export function LiveDemo() {
             </span>
             <span
               aria-hidden
-              className="nums hidden min-w-0 items-center font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.14em] sm:flex"
+              className="hidden min-w-0 items-center overflow-hidden font-[family-name:var(--font-mono)] text-[10.5px] uppercase tracking-[0.14em] sm:flex"
             >
-              <span className="inline-flex overflow-hidden text-[color:var(--color-text)]">
-                <span
-                  key={index}
-                  className={touched ? 'swap-in' : undefined}
-                  style={{ '--swap-y': `${direction * 70}%` } as CSSProperties}
-                >
-                  {pad2(index + 1)}
-                </span>
-              </span>
-              <span className="mx-1.5 text-[color:var(--color-dim)]">/</span>
-              {pad2(count)}
-              <span className="mx-2.5 text-[color:var(--color-dim)]">·</span>
-              <span key={slide.id} className={`truncate ${touched ? 'swap-in' : ''}`}>
+              <span
+                key={slide.id}
+                className={`truncate ${touched ? 'swap-in' : ''}`}
+                style={{ '--swap-y': `${direction * 70}%` } as CSSProperties}
+              >
                 {slide.label}
               </span>
             </span>
@@ -202,7 +192,7 @@ export function LiveDemo() {
                 onClick={() => posthog.capture('view_more_demos_clicked')}
                 className="group mr-2.5 hidden items-center gap-1.5 transition-colors hover:text-[color:var(--color-text)] sm:inline-flex"
               >
-                View more demos
+                More demos
                 <span
                   aria-hidden
                   className="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
