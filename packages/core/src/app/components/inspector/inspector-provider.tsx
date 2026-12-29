@@ -1206,12 +1206,21 @@ export function InspectorProvider({
             // An edit made while this save was in flight replaces the op under
             // the same key; it stays pending, now on top of the saved value.
             onSuccess: (b) => {
-              if (b.styleOps.get(k)?.seq !== op.seq) {
-                b.origStyle.set(k, op.value ?? '');
-                return;
+              const saved = op.value ?? '';
+              const keepPending = b.styleOps.get(k)?.seq !== op.seq;
+              if (keepPending) b.origStyle.set(k, saved);
+              else {
+                b.styleOps.delete(k);
+                b.origStyle.delete(k);
               }
-              b.styleOps.delete(k);
-              b.origStyle.delete(k);
+              // Discard restores origHostStyles, so a saved key must leave
+              // that snapshot even when leftover text edits keep the bucket.
+              for (const [instanceId, host] of b.origHostStyles) {
+                if (!host.has(k)) continue;
+                if (keepPending) host.set(k, saved);
+                else host.delete(k);
+                if (host.size === 0) b.origHostStyles.delete(instanceId);
+              }
             },
           });
         }
