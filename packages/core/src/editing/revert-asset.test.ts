@@ -36,6 +36,31 @@ describe('findAssetUsages', () => {
     ].join('\n');
     expect(findAssetUsages(src, './assets/hero.png')).toBe(0);
   });
+
+  it('counts a sibling import resolved relative to its source file', () => {
+    const src = [
+      "import photo from '../assets/photo.png';",
+      'export default [() => (<img src={photo} alt="p" />)];',
+      '',
+    ].join('\n');
+    expect(findAssetUsages(src, './assets/photo.png', 'components/Card.tsx')).toBe(1);
+    expect(findAssetUsages(src, './assets/photo.png')).toBe(0);
+  });
+
+  it('counts every equivalent sibling import of the same asset', () => {
+    const src = [
+      "import photo from '../assets/photo.png';",
+      "import photoAgain from '../assets/./photo.png';",
+      'export default [() => (',
+      '  <div>',
+      '    <img src={photo} alt="a" />',
+      '    <img src={photoAgain} alt="b" />',
+      '  </div>',
+      ')];',
+      '',
+    ].join('\n');
+    expect(findAssetUsages(src, './assets/photo.png', 'components/Card.tsx')).toBe(2);
+  });
 });
 
 describe('findReferencedAssets', () => {
@@ -90,6 +115,16 @@ describe('findReferencedAssets', () => {
     const refs = findReferencedAssets(src, ['./assets/hero.png', './assets/logo.svg']);
     expect(refs.has('./assets/hero.png')).toBe(true);
     expect(refs.has('./assets/logo.svg')).toBe(false);
+  });
+
+  it('flags a sibling import by the resolved slide asset path', () => {
+    const src = [
+      "import photo from '../assets/photo.png';",
+      'export default [() => (<img src={photo} alt="p" />)];',
+      '',
+    ].join('\n');
+    const refs = findReferencedAssets(src, ['./assets/photo.png'], 'components/Card.tsx');
+    expect(refs.has('./assets/photo.png')).toBe(true);
   });
 });
 
@@ -231,5 +266,41 @@ describe('applyRevertAsset', () => {
     expect(r.ok).toBe(false);
     if (r.ok) throw new Error('expected failure');
     expect(r.error).toMatch(/outside <img/);
+  });
+
+  it('reverts a sibling import that points at ../assets', () => {
+    const src = [
+      "import { ImagePlaceholder } from '@open-slide/core';",
+      "import photo from '../assets/photo.png';",
+      'export default [() => (',
+      "  <img src={photo} alt='Card photo' style={{ objectFit: 'cover' }} />",
+      ')];',
+      '',
+    ].join('\n');
+    const r = applyRevertAsset(src, './assets/photo.png', 'components/Card.tsx');
+    if (!r.ok) throw new Error(`expected ok, got ${r.error}`);
+    expect(r.source).not.toContain("from '../assets/photo.png'");
+    expect(r.source).toContain('<ImagePlaceholder hint="Card photo" />');
+  });
+
+  it('reverts every equivalent sibling import of the same asset', () => {
+    const src = [
+      "import { ImagePlaceholder } from '@open-slide/core';",
+      "import photo from '../assets/photo.png';",
+      "import photoAgain from '../assets/./photo.png';",
+      'export default [() => (',
+      '  <div>',
+      "    <img src={photo} alt='First' style={{ objectFit: 'cover' }} />",
+      "    <img src={photoAgain} alt='Second' style={{ objectFit: 'cover' }} />",
+      '  </div>',
+      ')];',
+      '',
+    ].join('\n');
+    const r = applyRevertAsset(src, './assets/photo.png', 'components/Card.tsx');
+    if (!r.ok) throw new Error(`expected ok, got ${r.error}`);
+    expect(r.source).not.toContain('../assets/photo.png');
+    expect(r.source).not.toContain('../assets/./photo.png');
+    expect(r.source).toContain('<ImagePlaceholder hint="First" />');
+    expect(r.source).toContain('<ImagePlaceholder hint="Second" />');
   });
 });

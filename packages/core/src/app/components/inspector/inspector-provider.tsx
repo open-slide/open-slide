@@ -18,6 +18,12 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { TooltipTrigger } from '@/components/ui/tooltip';
 import { findSlideSource } from '@/lib/inspector/fiber';
 import {
+  recordBucketMove,
+  relocationDecision,
+  resolveBucketKey,
+} from '@/lib/inspector/pending-bucket-keys';
+import { formatSlideLoc, parseSlideLoc, slideLocSelector } from '@/lib/inspector/slide-loc';
+import {
   appendTextEdit,
   type TextEditOp,
   type TextEditStep,
@@ -43,11 +49,16 @@ import { AssetPickerDialog } from './asset-picker-dialog';
 import { ImageCropDialog, type ImageCropRect } from './image-crop-dialog';
 
 export type SelectedTarget = {
+  file?: string | null;
   line: number;
   column: number;
   anchor: HTMLElement;
   canvasPath?: number[];
 };
+
+function locKey(line: number, column: number, file?: string | null): string {
+  return formatSlideLoc({ file: file ?? null, line, column });
+}
 
 const INSTANCE_ID_ATTR = 'data-slide-instance-id';
 const REMOVED_ATTR = 'data-osd-removed';
@@ -83,6 +94,7 @@ function findRememberedTarget(root: HTMLElement, path?: number[]): HTMLElement |
 // Enough to find an edited element again after its page remounts. The path is
 // relative to the page layer, since an outgoing page shifts canvas-level paths.
 type RevealTarget = {
+  file?: string | null;
   line: number;
   column: number;
   anchor: HTMLElement;
@@ -98,6 +110,7 @@ const PAGE_LAYER_ATTR = 'data-osd-current-page';
 function captureRevealTarget(target: SelectedTarget): RevealTarget {
   const layer = target.anchor.closest(`[${PAGE_LAYER_ATTR}]`);
   return {
+    file: target.file,
     line: target.line,
     column: target.column,
     anchor: target.anchor,
@@ -117,7 +130,9 @@ function locateRevealTarget(layer: Element, target: RevealTarget): HTMLElement |
   }
   const byPath = target.pagePath && elementAtPath(layer, target.pagePath);
   if (byPath?.tagName === target.tagName) return byPath;
-  return layer.querySelector<HTMLElement>(`[data-slide-loc="${target.line}:${target.column}"]`);
+  return layer.querySelector<HTMLElement>(
+    slideLocSelector({ file: target.file ?? null, line: target.line, column: target.column }),
+  );
 }
 
 function sameAnchors(a: SelectedTarget[], b: SelectedTarget[]): boolean {
@@ -148,6 +163,8 @@ type Sequenced<T> = T & { seq: number };
 type StyleOp = { value: string | null; prevText?: string };
 
 type Bucket = {
+  id: string;
+  file: string | null;
   line: number;
   column: number;
   styleOps: Map<string, Sequenced<StyleOp>>;
@@ -167,8 +184,12 @@ type Bucket = {
   removed: boolean;
 };
 
-function createBucket(line: number, column: number): Bucket {
+let bucketSeq = 0;
+
+function createBucket(line: number, column: number, file: string | null = null): Bucket {
   return {
+    id: `bucket-${++bucketSeq}`,
+    file,
     line,
     column,
     styleOps: new Map(),
@@ -181,6 +202,17 @@ function createBucket(line: number, column: number): Bucket {
     origAttrs: new Map(),
     removed: false,
   };
+}
+
+function findBucketById(
+  buckets: Map<string, Bucket>,
+  id: string | undefined,
+): { key: string; bucket: Bucket } | null {
+  if (!id) return null;
+  for (const [key, bucket] of buckets) {
+    if (bucket.id === id) return { key, bucket };
+  }
+  return null;
 }
 
 function bucketIsEmpty(bucket: Bucket): boolean {
@@ -465,11 +497,17 @@ type InspectorCtx = {
   // Bumped on every buffered-op mutation (including undo/redo restores) so
   // panels can re-read DOM snapshots without polling.
   opsVersion: number;
-  applyEdit: (line: number, column: number, ops: EditOp[]) => Promise<void>;
+  applyEdit: (line: number, column: number, ops: EditOp[], file?: string | null) => Promise<void>;
   // Mutate the DOM optimistically, snapshot the pre-edit values, and
   // remember the ops. `commitEdits` (manual Save or auto-flush on
   // close) is what actually writes to disk; `cancelEdits` reverts.
-  bufferOps: (line: number, column: number, anchor: HTMLElement, ops: EditOp[]) => void;
+  bufferOps: (
+    line: number,
+    column: number,
+    anchor: HTMLElement,
+    ops: EditOp[],
+    file?: string | null,
+  ) => void;
   pendingCount: number;
   commitEdits: () => Promise<void>;
   cancelEdits: () => void;
@@ -562,6 +600,7 @@ export function InspectorProvider({
   const history = useHistory();
 
   const pendingRef = useRef<Map<string, Bucket>>(new Map());
+  const bucketAliasesRef = useRef<Map<string, string>>(new Map());
   const inlineBaselinesRef = useRef(
     new WeakMap<HTMLElement, { text: string; html: TextDomSnapshot }>(),
   );
@@ -571,6 +610,7 @@ export function InspectorProvider({
   const [pendingCount, setPendingCount] = useState(0);
   const [committing, setCommitting] = useState(false);
   const [cropTarget, setCropTarget] = useState<{
+    file?: string | null;
     line: number;
     column: number;
     anchor: HTMLImageElement;
@@ -582,6 +622,7 @@ export function InspectorProvider({
     initialRect: ImageCropRect | null;
   } | null>(null);
   const [replaceTarget, setReplaceTarget] = useState<{
+    file?: string | null;
     line: number;
     column: number;
     anchor: HTMLElement;
@@ -609,15 +650,20 @@ export function InspectorProvider({
   // since the original `anchor` reference may have unmounted. With an
   // instance id, prefer the matching DOM node so per-instance text edits
   // round-trip onto the right element.
-  const findAnchor = useCallback((line: number, column: number, instanceId?: string) => {
-    const root = document.querySelector<HTMLElement>('[data-inspector-root]');
-    if (!root) return null;
-    if (instanceId) {
-      const byInstance = root.querySelector<HTMLElement>(`[${INSTANCE_ID_ATTR}="${instanceId}"]`);
-      if (byInstance) return byInstance;
-    }
-    return root.querySelector<HTMLElement>(`[data-slide-loc="${line}:${column}"]`);
-  }, []);
+  const findAnchor = useCallback(
+    (line: number, column: number, instanceId?: string, file?: string | null) => {
+      const root = document.querySelector<HTMLElement>('[data-inspector-root]');
+      if (!root) return null;
+      if (instanceId) {
+        const byInstance = root.querySelector<HTMLElement>(`[${INSTANCE_ID_ATTR}="${instanceId}"]`);
+        if (byInstance) return byInstance;
+      }
+      return root.querySelector<HTMLElement>(
+        slideLocSelector({ file: file ?? null, line, column }),
+      );
+    },
+    [],
+  );
 
   const pageIndexRef = useRef(pageIndex);
   pageIndexRef.current = pageIndex;
@@ -633,7 +679,13 @@ export function InspectorProvider({
       if (!target || target.pageIndex !== pageIndexRef.current) return null;
       const anchor =
         findRememberedTarget(root, target.canvasPath) ??
-        root.querySelector<HTMLElement>(`[data-slide-loc="${target.line}:${target.column}"]`);
+        root.querySelector<HTMLElement>(
+          slideLocSelector({
+            file: target.file ?? null,
+            line: target.line,
+            column: target.column,
+          }),
+        );
       if (!anchor || anchor.tagName !== target.anchor.tagName) return null;
       anchor.setAttribute(INSTANCE_ID_ATTR, instanceId);
       return anchor;
@@ -677,12 +729,29 @@ export function InspectorProvider({
   // Mutate bucket + DOM without recording history. Shared by `bufferOps`
   // (the public, history-recording entry point) and by `redo` closures.
   const applyOpsRaw = useCallback(
-    (line: number, column: number, anchor: HTMLElement | null, ops: EditOp[]) => {
-      const key = `${line}:${column}`;
-      let bucket = pendingRef.current.get(key);
+    (
+      line: number,
+      column: number,
+      anchor: HTMLElement | null,
+      ops: EditOp[],
+      file?: string | null,
+      followAlias = false,
+      bucketId?: string,
+    ) => {
+      const found = findBucketById(pendingRef.current, bucketId);
+      const requested = locKey(line, column, file);
+      const key =
+        found?.key ??
+        resolveBucketKey(
+          bucketAliasesRef.current,
+          requested,
+          followAlias,
+          pendingRef.current.has(requested),
+        );
+      let bucket = found?.bucket ?? pendingRef.current.get(key);
       if (!bucket) {
-        bucket = createBucket(line, column);
-        pendingRef.current.set(key, bucket);
+        bucket = createBucket(line, column, file ?? null);
+        pendingRef.current.set(followAlias ? requested : key, bucket);
       }
       const style = (anchor?.style ?? {}) as unknown as Record<string, string>;
       // Every key is read before any is written: clearing a shorthand such as
@@ -701,7 +770,7 @@ export function InspectorProvider({
           if (!anchor) continue;
           const instanceId = ensureInstanceId(anchor);
           bucket.textTargets.set(instanceId, {
-            ...rememberTarget({ line, column, anchor }),
+            ...rememberTarget({ file, line, column, anchor }),
             pageIndex,
           });
           const prevText = op.prevText ?? readEditableText(anchor);
@@ -778,8 +847,14 @@ export function InspectorProvider({
   type Snap = StyleSnap | TextSnap | AttrSnap;
 
   const snapshotForOps = useCallback(
-    (line: number, column: number, anchor: HTMLElement, ops: EditOp[]): Snap[] => {
-      const key = `${line}:${column}`;
+    (
+      line: number,
+      column: number,
+      anchor: HTMLElement,
+      ops: EditOp[],
+      file?: string | null,
+    ): Snap[] => {
+      const key = resolveBucketKey(bucketAliasesRef.current, locKey(line, column, file), false);
       const bucket = pendingRef.current.get(key);
       const style = anchor.style as unknown as Record<string, string>;
       const snaps: Snap[] = [];
@@ -842,17 +917,34 @@ export function InspectorProvider({
   // Restore the snapshotted values to bucket + DOM. Mirrors the bucket-empty
   // logic of `cancelEdits` so an undo back to the absolute baseline cleans up.
   const restoreSnapshot = useCallback(
-    (line: number, column: number, snaps: Snap[], recreate = false) => {
-      const key = `${line}:${column}`;
-      let bucket = pendingRef.current.get(key);
+    (
+      line: number,
+      column: number,
+      snaps: Snap[],
+      recreate = false,
+      file?: string | null,
+      bucketId?: string,
+    ) => {
+      const found = findBucketById(pendingRef.current, bucketId);
+      const requested = locKey(line, column, file);
+      const key =
+        found?.key ??
+        resolveBucketKey(
+          bucketAliasesRef.current,
+          requested,
+          true,
+          pendingRef.current.has(requested),
+        );
+      let bucket = found?.bucket ?? pendingRef.current.get(key);
       if (!bucket && recreate) {
-        bucket = createBucket(line, column);
-        pendingRef.current.set(key, bucket);
+        bucket = createBucket(line, column, file ?? null);
+        pendingRef.current.set(requested, bucket);
       }
       if (!bucket) return;
       // Style/attr snaps share the loc-level anchor (first match);
-      // text snaps look up their per-instance node below.
-      const sharedAnchor = findAnchor(line, column);
+      // text snaps look up their per-instance node below. The file keeps a
+      // sibling edit's undo off the entry-file element at the same coordinates.
+      const sharedAnchor = findAnchor(bucket.line, bucket.column, undefined, bucket.file);
       const sharedStyle = (sharedAnchor?.style ?? {}) as unknown as Record<string, string>;
       for (const snap of snaps) {
         if (snap.kind === 'style') {
@@ -903,22 +995,24 @@ export function InspectorProvider({
   );
 
   const bufferOps = useCallback(
-    (line: number, column: number, anchor: HTMLElement, ops: EditOp[]) => {
-      const target = findSlideSource(anchor, slideId, { hostOnly: true }) ?? {
-        line,
-        column,
-        anchor,
-      };
+    (line: number, column: number, anchor: HTMLElement, ops: EditOp[], file?: string | null) => {
+      const found = findSlideSource(anchor, slideId, { hostOnly: true });
+      const target = found ?? { file: file ?? null, line, column, anchor };
       const instanceId = ops.some(
         (op) => op.kind === 'set-text' || op.kind === 'set-text-range-style',
       )
         ? ensureInstanceId(target.anchor)
         : undefined;
-      const snaps = snapshotForOps(target.line, target.column, target.anchor, ops);
-      applyOpsRaw(target.line, target.column, target.anchor, ops);
-      const textAfter = snapshotForOps(target.line, target.column, target.anchor, ops).filter(
-        (snap) => snap.kind === 'text',
-      );
+      const snaps = snapshotForOps(target.line, target.column, target.anchor, ops, target.file);
+      applyOpsRaw(target.line, target.column, target.anchor, ops, target.file);
+      const bucketId = pendingRef.current.get(locKey(target.line, target.column, target.file))?.id;
+      const textAfter = snapshotForOps(
+        target.line,
+        target.column,
+        target.anchor,
+        ops,
+        target.file,
+      ).filter((snap) => snap.kind === 'text');
       const sharedOps = ops.filter(
         (op) => op.kind !== 'set-text' && op.kind !== 'set-text-range-style',
       );
@@ -930,25 +1024,33 @@ export function InspectorProvider({
             ? first.attr
             : 'text'
         : 'noop';
-      const coalesceKey = `inspector:${target.line}:${target.column}:${first?.kind ?? 'noop'}:${opKey}`;
+      const coalesceKey = `inspector:${locKey(target.line, target.column, target.file)}:${first?.kind ?? 'noop'}:${opKey}`;
       const reveal = [captureRevealTarget(target)];
       history.record({
         coalesceKey,
         pageIndex,
         undo: () => {
-          restoreSnapshot(target.line, target.column, snaps);
+          restoreSnapshot(target.line, target.column, snaps, false, target.file, bucketId);
           revealTargets(reveal, pageIndex);
         },
         redo: () => {
+          const found = findBucketById(pendingRef.current, bucketId);
+          const redoFile = found?.bucket.file ?? target.file;
+          const redoLine = found?.bucket.line ?? target.line;
+          const redoColumn = found?.bucket.column ?? target.column;
           if (sharedOps.length) {
             applyOpsRaw(
-              target.line,
-              target.column,
-              findAnchor(target.line, target.column, instanceId),
+              redoLine,
+              redoColumn,
+              findAnchor(redoLine, redoColumn, instanceId, redoFile),
               sharedOps,
+              redoFile,
+              true,
+              bucketId,
             );
           }
-          if (textAfter.length) restoreSnapshot(target.line, target.column, textAfter, true);
+          if (textAfter.length)
+            restoreSnapshot(redoLine, redoColumn, textAfter, true, redoFile, bucketId);
           revealTargets(reveal, pageIndex);
         },
       });
@@ -974,9 +1076,13 @@ export function InspectorProvider({
         ...findSlideSource(edit.anchor, slideId, { hostOnly: true }),
       }));
       const snapshots = edits.map((edit) =>
-        snapshotForOps(edit.line, edit.column, edit.anchor, edit.ops),
+        snapshotForOps(edit.line, edit.column, edit.anchor, edit.ops, edit.file),
       );
-      for (const edit of edits) applyOpsRaw(edit.line, edit.column, edit.anchor, edit.ops);
+      for (const edit of edits)
+        applyOpsRaw(edit.line, edit.column, edit.anchor, edit.ops, edit.file);
+      const bucketIds = edits.map(
+        (edit) => pendingRef.current.get(locKey(edit.line, edit.column, edit.file))?.id,
+      );
       const reveal = edits.map(captureRevealTarget);
       history.record({
         coalesceKey,
@@ -984,13 +1090,34 @@ export function InspectorProvider({
         undo: () => {
           for (let index = edits.length - 1; index >= 0; index--) {
             const edit = edits[index];
-            restoreSnapshot(edit.line, edit.column, snapshots[index]);
+            restoreSnapshot(
+              edit.line,
+              edit.column,
+              snapshots[index],
+              false,
+              edit.file,
+              bucketIds[index],
+            );
           }
           revealTargets(reveal, pageIndex);
         },
         redo: () => {
-          for (const edit of edits)
-            applyOpsRaw(edit.line, edit.column, findAnchor(edit.line, edit.column), edit.ops);
+          for (let index = 0; index < edits.length; index++) {
+            const edit = edits[index];
+            const found = findBucketById(pendingRef.current, bucketIds[index]);
+            const redoFile = found?.bucket.file ?? edit.file;
+            const redoLine = found?.bucket.line ?? edit.line;
+            const redoColumn = found?.bucket.column ?? edit.column;
+            applyOpsRaw(
+              redoLine,
+              redoColumn,
+              findAnchor(redoLine, redoColumn, undefined, redoFile),
+              edit.ops,
+              redoFile,
+              true,
+              bucketIds[index],
+            );
+          }
           revealTargets(reveal, pageIndex);
         },
       });
@@ -1011,13 +1138,19 @@ export function InspectorProvider({
   // Every DOM instance of the loc hides: removal edits the shared JSX, so
   // `.map()` items and reused components all disappear on save.
   const setRemovedRaw = useCallback(
-    (line: number, column: number, removed: boolean) => {
-      const key = `${line}:${column}`;
+    (line: number, column: number, removed: boolean, file?: string | null, followAlias = false) => {
+      const requested = locKey(line, column, file);
+      const key = resolveBucketKey(
+        bucketAliasesRef.current,
+        requested,
+        followAlias,
+        pendingRef.current.has(requested),
+      );
       let bucket = pendingRef.current.get(key);
       if (!bucket) {
         if (!removed) return;
-        bucket = createBucket(line, column);
-        pendingRef.current.set(key, bucket);
+        bucket = createBucket(line, column, file ?? null);
+        pendingRef.current.set(requested, bucket);
       }
       bucket.removed = removed;
       const root = document.querySelector<HTMLElement>('[data-inspector-root]');
@@ -1036,25 +1169,26 @@ export function InspectorProvider({
       const unique = new Map<string, SelectedTarget>();
       for (const target of independentTargets(targets)) {
         const hit = findSlideSource(target.anchor, slideId, { hostOnly: true }) ?? target;
-        const key = `${hit.line}:${hit.column}`;
+        const key = locKey(hit.line, hit.column, hit.file);
         if (!pendingRef.current.get(key)?.removed) unique.set(key, hit);
       }
       const removed = [...unique.values()];
       if (!removed.length) return;
       const reveal = removed.map(captureRevealTarget);
-      const apply = (value: boolean) => {
-        for (const target of removed) setRemovedRaw(target.line, target.column, value);
+      const apply = (value: boolean, followAlias = false) => {
+        for (const target of removed)
+          setRemovedRaw(target.line, target.column, value, target.file, followAlias);
       };
       apply(true);
       setSelection([]);
       history.record({
         pageIndex,
         undo: () => {
-          apply(false);
+          apply(false, true);
           revealTargets(reveal, pageIndex);
         },
         redo: () => {
-          apply(true);
+          apply(true, true);
           setSelection([]);
         },
       });
@@ -1089,7 +1223,8 @@ export function InspectorProvider({
       };
       const pending: PendingItem[] = [];
       for (const bucket of buckets.values()) {
-        const { line, column, styleOps, textEdits, attrOps } = bucket;
+        const { file, line, column, styleOps, textEdits, attrOps } = bucket;
+        const located = file ? { file } : {};
         // A dry run reads elements back, including ones a cut is about to remove.
         if (bucket.removed && !dryRun) {
           pending.push({
@@ -1097,7 +1232,7 @@ export function InspectorProvider({
             // Removals go last so edits inside the removed element don't fail
             // with "target was removed by an earlier edit".
             seq: Number.MAX_SAFE_INTEGER,
-            edit: { line, column, ops: [{ kind: 'remove-element' }] },
+            edit: { ...located, line, column, ops: [{ kind: 'remove-element' }] },
             onSuccess: (b) => {
               b.removed = false;
             },
@@ -1107,8 +1242,9 @@ export function InspectorProvider({
           pending.push({
             bucket,
             seq: op.seq,
-            property: `${slideId}\n${line}:${column}\nstyle:${k}`,
+            property: `${slideId}\n${locKey(line, column, file)}\nstyle:${k}`,
             edit: {
+              ...located,
               line,
               column,
               ops: [{ kind: 'set-style', key: k, value: op.value, prevText: op.prevText }],
@@ -1129,8 +1265,9 @@ export function InspectorProvider({
           pending.push({
             bucket,
             seq: op.seq,
-            property: `${slideId}\n${line}:${column}\nattr:${attr}`,
+            property: `${slideId}\n${locKey(line, column, file)}\nattr:${attr}`,
             edit: {
+              ...located,
               line,
               column,
               ops: [
@@ -1154,12 +1291,14 @@ export function InspectorProvider({
         }
         for (const [instanceId, steps] of textEdits) {
           const target = bucket.textTargets.get(instanceId);
+          const editFile = target ? target.file : file;
           for (const step of steps) {
             pending.push({
               bucket,
               seq: step.seq,
               instanceId,
               edit: {
+                ...(editFile ? { file: editFile } : {}),
                 line: target?.line ?? line,
                 column: target?.column ?? column,
                 ops: [step.op],
@@ -1201,6 +1340,7 @@ export function InspectorProvider({
       }
       if (writes.length === 0 && buckets.size > 0 && !dryRun) {
         pendingRef.current = new Map();
+        bucketAliasesRef.current = new Map();
         setPendingCount(0);
         history.clear();
       }
@@ -1360,7 +1500,9 @@ export function InspectorProvider({
     }
     const root = document.querySelector<HTMLElement>('[data-inspector-root]');
     for (const b of pendingRef.current.values()) {
-      const sharedEl = root?.querySelector<HTMLElement>(`[data-slide-loc="${b.line}:${b.column}"]`);
+      const sharedEl = root?.querySelector<HTMLElement>(
+        slideLocSelector({ file: b.file, line: b.line, column: b.column }),
+      );
       if (sharedEl) {
         const style = sharedEl.style as unknown as Record<string, string>;
         for (const [k, v] of b.origStyle) style[k] = v;
@@ -1385,6 +1527,7 @@ export function InspectorProvider({
       el.removeAttribute(REMOVED_ATTR);
     }
     pendingRef.current = new Map();
+    bucketAliasesRef.current = new Map();
     setPendingCount(0);
     setOpsVersion((version) => version + 1);
     history.clear();
@@ -1471,14 +1614,22 @@ export function InspectorProvider({
           }
           const hit = findSlideSource(anchor, slideId, { hostOnly: true });
           if (!hit || hit.anchor !== anchor) continue;
+          const nextFile = hit.file ?? null;
+          const destKey = locKey(hit.line, hit.column, nextFile);
+          const occupied = destKey !== key && pendingRef.current.has(destKey);
+          if (relocationDecision(key, destKey, occupied) === 'stay') {
+            if (!anchor.isContentEditable) replayDomTextEdits(anchor, html, steps);
+            continue;
+          }
           anchor.setAttribute(INSTANCE_ID_ATTR, instanceId);
           bucket.textTargets.set(instanceId, { ...rememberTarget(hit), pageIndex });
           bucket.line = hit.line;
           bucket.column = hit.column;
+          bucket.file = nextFile;
           // Native editing can mutate child nodes before its input event updates the buffer.
           if (!anchor.isContentEditable) replayDomTextEdits(anchor, html, steps);
         }
-        const nextKey = `${bucket.line}:${bucket.column}`;
+        const nextKey = locKey(bucket.line, bucket.column, bucket.file);
         if (nextKey !== key) relocations.push({ key, nextKey, bucket });
       }
       let moved = true;
@@ -1486,9 +1637,18 @@ export function InspectorProvider({
         moved = false;
         for (let index = relocations.length - 1; index >= 0; index--) {
           const { key, nextKey, bucket } = relocations[index];
-          if (pendingRef.current.has(nextKey)) continue;
+          if (pendingRef.current.has(nextKey)) {
+            const held = parseSlideLoc(key);
+            if (held) {
+              bucket.line = held.line;
+              bucket.column = held.column;
+              bucket.file = held.file;
+            }
+            continue;
+          }
           pendingRef.current.delete(key);
           pendingRef.current.set(nextKey, bucket);
+          recordBucketMove(bucketAliasesRef.current, key, nextKey);
           relocations.splice(index, 1);
           moved = true;
         }
@@ -1541,12 +1701,21 @@ export function InspectorProvider({
         const anchor = target.anchor.isConnected
           ? target.anchor
           : (findRememberedTarget(root, target.canvasPath) ??
-            root.querySelector<HTMLElement>(`[data-slide-loc="${target.line}:${target.column}"]`));
+            root.querySelector<HTMLElement>(
+              slideLocSelector({
+                file: target.file ?? null,
+                line: target.line,
+                column: target.column,
+              }),
+            ));
         if (!anchor) return target;
         const hit = findSlideSource(anchor, slideId, { hostOnly: true });
         if (
           !hit ||
-          (hit.anchor === target.anchor && hit.line === target.line && hit.column === target.column)
+          (hit.anchor === target.anchor &&
+            hit.line === target.line &&
+            hit.column === target.column &&
+            (hit.file ?? null) === (target.file ?? null))
         )
           return target;
         changed = true;
@@ -1604,7 +1773,9 @@ export function InspectorProvider({
         html: captureTextDom(target.anchor),
       });
       setInlineSelection(null);
-      setSelection([{ line: target.line, column: target.column, anchor: target.anchor }]);
+      setSelection([
+        { file: target.file, line: target.line, column: target.column, anchor: target.anchor },
+      ]);
       setInlineEdit({ ...target, session: ++inlineEditSessionRef.current });
     },
     [setSelection],
@@ -1627,11 +1798,9 @@ export function InspectorProvider({
   const openReplace = useCallback((anchor: HTMLElement) => {
     const loc = anchor.dataset.slideLoc;
     if (!loc) return;
-    const [lineStr, columnStr] = loc.split(':');
-    const line = Number(lineStr);
-    const column = Number(columnStr);
-    if (!Number.isFinite(line) || !Number.isFinite(column)) return;
-    setReplaceTarget({ line, column, anchor });
+    const parsed = parseSlideLoc(loc);
+    if (!parsed) return;
+    setReplaceTarget({ ...parsed, anchor });
   }, []);
 
   useEffect(() => {
@@ -1670,14 +1839,11 @@ export function InspectorProvider({
   const openCrop = useCallback((anchor: HTMLImageElement) => {
     const loc = anchor.dataset.slideLoc;
     if (!loc) return;
-    const [lineStr, columnStr] = loc.split(':');
-    const line = Number(lineStr);
-    const column = Number(columnStr);
-    if (!Number.isFinite(line) || !Number.isFinite(column)) return;
+    const parsed = parseSlideLoc(loc);
+    if (!parsed) return;
     const cs = window.getComputedStyle(anchor);
     setCropTarget({
-      line,
-      column,
+      ...parsed,
       anchor,
       src: anchor.currentSrc || anchor.src,
       targetWidth: anchor.offsetWidth || anchor.getBoundingClientRect().width,
@@ -1784,7 +1950,7 @@ export function InspectorProvider({
           slideId={slideId}
           onClose={() => setReplaceTarget(null)}
           onPick={(asset, scope) => {
-            const { line, column, anchor } = replaceTarget;
+            const { file, line, column, anchor } = replaceTarget;
             const assetPath =
               scope === 'global' ? `@assets/${asset.name}` : `./assets/${asset.name}`;
             const ops: EditOp[] = [
@@ -1805,7 +1971,7 @@ export function InspectorProvider({
                 ops.push({ kind: 'set-style', key: 'objectPosition', value: '50% 50%' });
               }
             }
-            bufferOps(line, column, anchor, ops);
+            bufferOps(line, column, anchor, ops, file);
             setReplaceTarget(null);
           }}
         />
@@ -1820,7 +1986,7 @@ export function InspectorProvider({
           initialRect={cropTarget.initialRect}
           onClose={() => setCropTarget(null)}
           onApply={(result) => {
-            const { line, column, anchor } = cropTarget;
+            const { file, line, column, anchor } = cropTarget;
             if (anchor.isConnected) {
               const ops: EditOp[] = [
                 { kind: 'set-style', key: 'objectFit', value: result.fit },
@@ -1840,7 +2006,7 @@ export function InspectorProvider({
               } else {
                 ops.push({ kind: 'set-style', key: 'objectViewBox', value: null });
               }
-              bufferOps(line, column, anchor, ops);
+              bufferOps(line, column, anchor, ops, file);
             }
             setCropTarget(null);
           }}

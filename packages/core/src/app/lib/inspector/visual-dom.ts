@@ -7,6 +7,7 @@ import {
   rectsIntersect,
   solveResizeDimensions,
 } from './geometry';
+import { slideLocSelector } from './slide-loc';
 import type { EditOp } from './use-editor';
 
 export type Canvas = {
@@ -96,6 +97,15 @@ export function marqueeTargets(
     .map(({ target }) => target);
 }
 
+export function locInstanceCount(
+  root: { querySelectorAll(selector: string): { length: number } },
+  target: { file?: string | null; line: number; column: number },
+): number {
+  return root.querySelectorAll(
+    slideLocSelector({ file: target.file ?? null, line: target.line, column: target.column }),
+  ).length;
+}
+
 export function canTransform(target: SelectedTarget, canvas: Canvas): boolean {
   const style = getComputedStyle(target.anchor);
   const rect = target.anchor.getBoundingClientRect();
@@ -106,7 +116,7 @@ export function canTransform(target: SelectedTarget, canvas: Canvas): boolean {
     rect.width > 0 &&
     rect.height > 0 &&
     (style.display !== 'inline' || target.anchor instanceof HTMLImageElement) &&
-    canvas.root.querySelectorAll(`[data-slide-loc="${target.line}:${target.column}"]`).length === 1
+    locInstanceCount(canvas.root, target) === 1
   );
 }
 

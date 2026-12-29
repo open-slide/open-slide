@@ -479,6 +479,7 @@ function planInsert(
   source: string,
   container: JsxContainer,
   op: Extract<StructureOp, { kind: 'insert-element' }>,
+  sourceRel?: string | null,
 ): StructurePlan {
   if (typeof op.jsx !== 'string') return fail('missing jsx');
   const snippet = parseSnippet(op.jsx);
@@ -496,7 +497,7 @@ function planInsert(
     }
     const tokens = collectIdentifiers(snippet.element, ASSET_TOKEN);
     if (!tokens.length) return fail('snippet does not reference its asset');
-    const planned = planAssetImport(ast, op.assetPath);
+    const planned = planAssetImport(ast, op.assetPath, sourceRel);
     importSplice = planned.importSplice;
     for (const token of tokens.sort((a, b) => (b.start ?? 0) - (a.start ?? 0))) {
       text =
@@ -567,12 +568,17 @@ function planInsert(
   return done({ from: closeStart, to: closeStart, text: body }, 0);
 }
 
-export function planStructure(source: string, offset: number, op: StructureOp): StructurePlan {
+export function planStructure(
+  source: string,
+  offset: number,
+  op: StructureOp,
+  sourceRel?: string | null,
+): StructurePlan {
   const ast = parseSource(source);
   if (!ast) return fail('could not parse source');
   const node = findJsxAt(ast, offset);
   if (!node) return fail('no JSX element at location');
-  if (op.kind === 'insert-element') return planInsert(ast, source, node, op);
+  if (op.kind === 'insert-element') return planInsert(ast, source, node, op, sourceRel);
   if (!t.isJSXElement(node)) return fail('no JSX element at location');
   if (op.kind === 'copy-element') return { ok: true, splices: [], jsx: elementText(source, node) };
   return planDuplicate(ast, source, node, op);

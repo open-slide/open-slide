@@ -70,6 +70,7 @@ function locationOf(source: string, offset: number): { line: number; column: num
 export function applyEditBatch(
   source: string,
   edits: BatchEdit[],
+  sourceRel?: string | null,
 ): {
   source: string;
   results: BatchEditResult[];
@@ -163,10 +164,10 @@ export function applyEditBatch(
     const structure = edit.ops.find(isStructureOp);
     let plan: ReturnType<typeof planStructure>;
     if (structure) {
-      plan = planStructure(next, edit.offset, structure);
+      plan = planStructure(next, edit.offset, structure, sourceRel);
     } else {
       const { line, column } = locationOf(next, edit.offset);
-      plan = planEdit(next, line, column, edit.ops as EditOp[], true);
+      plan = planEdit(next, line, column, edit.ops as EditOp[], true, sourceRel);
     }
     if (!plan.ok) {
       results.push({ ok: false, error: plan.error });

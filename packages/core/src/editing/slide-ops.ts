@@ -278,13 +278,72 @@ export async function renameSlideDir(
   return { ok: false, status: 409, error: 'no free slide id' };
 }
 
-export function resolveSlideEntry(slidesRoot: string, slideId: string): string | null {
+function isInsideDir(dir: string, file: string): boolean {
+  const rel = path.relative(dir, file);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+export function resolveSlideSourceFile(
+  slidesRoot: string,
+  slideId: string,
+  relPath?: string | null,
+): string | null {
   if (!SLIDE_ID_RE.test(slideId)) return null;
-  const dir = path.resolve(slidesRoot, slideId);
-  if (!dir.startsWith(slidesRoot + path.sep)) return null;
-  // The SlideMeta contract says every slide has slides/<id>/index.tsx; we only
-  // edit that file to keep the write surface tiny and predictable.
-  return path.join(dir, 'index.tsx');
+  const root = path.resolve(slidesRoot);
+  const dir = path.resolve(root, slideId);
+  if (!isInsideDir(root, dir)) return null;
+
+  const raw = relPath == null || relPath === '' ? 'index.tsx' : relPath;
+  const posix = raw.replace(/\\/g, '/');
+  if (path.isAbsolute(raw) || path.isAbsolute(posix) || /^[a-zA-Z]:/.test(posix)) return null;
+  if (!posix.endsWith('.tsx') || posix.includes('\0')) return null;
+  const parts = posix.split('/');
+  if (parts.some((part) => part === '' || part === '.' || part === '..')) return null;
+
+  const file = path.resolve(dir, ...parts);
+  if (!isInsideDir(dir, file)) return null;
+  return file;
+}
+
+export function resolveSlideEntry(slidesRoot: string, slideId: string): string | null {
+  // Notes/assets/meta stay on the entry. Inspector writes use resolveSlideSourceFile.
+  return resolveSlideSourceFile(slidesRoot, slideId, 'index.tsx');
+}
+
+export async function listSlideSourceFiles(
+  slidesRoot: string,
+  slideId: string,
+): Promise<Array<{ abs: string; rel: string }>> {
+  const entry = resolveSlideSourceFile(slidesRoot, slideId, 'index.tsx');
+  if (!entry) return [];
+  const dir = path.dirname(entry);
+  const out: Array<{ abs: string; rel: string }> = [];
+
+  async function walk(absDir: string, relDir: string): Promise<void> {
+    let entries: Array<{ name: string; isDirectory: () => boolean; isFile: () => boolean }>;
+    try {
+      entries = await fs.readdir(absDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const ent of entries) {
+      const rel = relDir ? `${relDir}/${ent.name}` : ent.name;
+      const abs = path.join(absDir, ent.name);
+      if (ent.isDirectory()) {
+        if (ent.name === 'assets' || ent.name.startsWith('.')) continue;
+        await walk(abs, rel);
+        continue;
+      }
+      if (!ent.isFile()) continue;
+      if (!rel.endsWith('.tsx') || rel.endsWith('.d.ts') || rel.endsWith('.test.tsx')) continue;
+      if (!resolveSlideSourceFile(slidesRoot, slideId, rel)) continue;
+      out.push({ abs, rel });
+    }
+  }
+
+  await walk(dir, '');
+  out.sort((a, b) => a.rel.localeCompare(b.rel));
+  return out;
 }
 
 function escapeSingleQuoted(s: string): string {

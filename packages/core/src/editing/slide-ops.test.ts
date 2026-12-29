@@ -7,11 +7,14 @@ import {
   duplicatePageAlignedElementInSource,
   duplicatePageInDefaultExportInSource,
   duplicateSlideDir,
+  listSlideSourceFiles,
   removePageAlignedElementInSource,
   removePageFromDefaultExportInSource,
   renameSlideDir,
   reorderDefaultExportPagesInSource,
   reorderPageAlignedArrayInSource,
+  resolveSlideEntry,
+  resolveSlideSourceFile,
   slugifyTitle,
   updateMetaTitleInSource,
   validateSlideName,
@@ -76,6 +79,27 @@ describe('renameSlideDir', () => {
       );
       expect(await renameSlideDir(root, 'untitled', 'x')).toMatchObject({ ok: false, status: 404 });
       expect(await renameSlideDir(root, 'rust-talk-2', '../x')).toMatchObject({ ok: false });
+    });
+  });
+});
+
+describe('listSlideSourceFiles', () => {
+  it('lists entry and nested tsx files and skips assets', async () => {
+    await withSlidesRoot(async (root) => {
+      await writeSlide(root, 'cover');
+      await fs.mkdir(path.join(root, 'cover', 'components'), { recursive: true });
+      await fs.writeFile(path.join(root, 'cover', 'pages.tsx'), 'export default [];\n', 'utf8');
+      await fs.writeFile(
+        path.join(root, 'cover', 'components', 'Card.tsx'),
+        'export function Card() { return null; }\n',
+        'utf8',
+      );
+      const files = await listSlideSourceFiles(root, 'cover');
+      expect(files.map((file) => file.rel)).toEqual([
+        'components/Card.tsx',
+        'index.tsx',
+        'pages.tsx',
+      ]);
     });
   });
 });
@@ -176,6 +200,35 @@ describe('validateSlideName', () => {
   it('rejects empty input', () => {
     expect(validateSlideName('')).toBeNull();
     expect(validateSlideName('   ')).toBeNull();
+  });
+});
+
+describe('resolveSlideSourceFile', () => {
+  it('defaults to the slide entry and confines sibling files to the deck folder', () => {
+    const root = path.join(os.tmpdir(), 'open-slide-loc-root');
+    const entry = resolveSlideSourceFile(root, 'cover');
+    expect(entry).toBe(path.resolve(root, 'cover', 'index.tsx'));
+    expect(resolveSlideEntry(root, 'cover')).toBe(entry);
+    expect(resolveSlideSourceFile(root, 'cover', 'pages.tsx')).toBe(
+      path.resolve(root, 'cover', 'pages.tsx'),
+    );
+    expect(resolveSlideSourceFile(root, 'cover', 'components/Card.tsx')).toBe(
+      path.resolve(root, 'cover', 'components', 'Card.tsx'),
+    );
+    expect(resolveSlideSourceFile(root, 'cover', 'components/Card.preview.tsx')).toBe(
+      path.resolve(root, 'cover', 'components', 'Card.preview.tsx'),
+    );
+  });
+
+  it('rejects traversal, other slide ids, and non-tsx names', () => {
+    const root = path.join(os.tmpdir(), 'open-slide-loc-root');
+    expect(resolveSlideSourceFile(root, 'cover', '../other/index.tsx')).toBeNull();
+    expect(
+      resolveSlideSourceFile(root, 'cover', path.resolve(root, 'other', 'index.tsx')),
+    ).toBeNull();
+    expect(resolveSlideSourceFile(root, '../cover', 'index.tsx')).toBeNull();
+    expect(resolveSlideSourceFile(root, 'cover', 'pages.ts')).toBeNull();
+    expect(resolveSlideSourceFile(root, 'cover', 'notes.md')).toBeNull();
   });
 });
 
