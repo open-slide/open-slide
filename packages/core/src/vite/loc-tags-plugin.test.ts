@@ -57,6 +57,17 @@ describe('injectLocTags', () => {
     expect(out).toContain('<div data-slide-loc="2:2"><MyComp data-slide-loc="2:7" /></div>');
   });
 
+  it('stamps member-expression component calls with the original column', () => {
+    const src = ['export default [() => (', '  <div><Shared.Heading /></div>', ')];', ''].join(
+      '\n',
+    );
+    const out = injectLocTags(src, true);
+    if (out === null) throw new Error('expected transform');
+    expect(out).toContain(
+      '<div data-slide-loc="2:2"><Shared.Heading data-slide-loc="2:7" /></div>',
+    );
+  });
+
   it('tags every host element including nested ones', () => {
     const src = [
       'export default [() => (',
@@ -163,6 +174,20 @@ describe('locTagsPlugin', () => {
   it('does not stamp component calls in a slide helper file', () => {
     const out = transformWithLocTags('/repo/slides/cover/helper.tsx', pluginComponentSource);
     expect(out).toBeNull();
+  });
+
+  it('does not stamp component calls in a nested helper index file', () => {
+    const out = transformWithLocTags('/repo/slides/cover/helper/index.tsx', pluginComponentSource);
+    expect(out).toBeNull();
+  });
+
+  it('stamps member-expression calls in a slide entry file', () => {
+    const out = transformWithLocTags(
+      '/repo/slides/cover/index.tsx',
+      'export default [() => <Shared.Heading />];',
+    );
+    if (out === null) throw new Error('expected tagged transform result');
+    expect(out.code).toContain('<Shared.Heading data-slide-loc=');
   });
 
   it('tags shared slide source files', () => {

@@ -122,12 +122,22 @@ function locateRevealTarget(layer: Element, target: RevealTarget): HTMLElement |
 
 const OPEN_SLIDE_LOC_ATTR = 'data-open-slide-loc';
 
-function findLocElement(root: ParentNode, line: number, column: number): HTMLElement | null {
+function findLocElements(root: ParentNode, line: number, column: number): HTMLElement[] {
   const key = `${line}:${column}`;
-  return (
-    root.querySelector<HTMLElement>(`[data-slide-loc="${key}"]`) ??
-    root.querySelector<HTMLElement>(`[${OPEN_SLIDE_LOC_ATTR}="${key}"]`)
-  );
+  const seen = new Set<HTMLElement>();
+  const found: HTMLElement[] = [];
+  for (const selector of [`[data-slide-loc="${key}"]`, `[${OPEN_SLIDE_LOC_ATTR}="${key}"]`]) {
+    for (const el of root.querySelectorAll<HTMLElement>(selector)) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      found.push(el);
+    }
+  }
+  return found;
+}
+
+function findLocElement(root: ParentNode, line: number, column: number): HTMLElement | null {
+  return findLocElements(root, line, column)[0] ?? null;
 }
 
 function rememberUntaggedAnchor(anchor: HTMLElement, line: number, column: number) {
@@ -667,7 +677,7 @@ export function InspectorProvider({
     const resolved: SelectedTarget[] = [];
     for (const target of pending.targets) {
       const anchor = locateRevealTarget(layer, target);
-      const hit = anchor && findSlideSource(anchor, slideId, { hostOnly: true });
+      const hit = anchor && findSlideSource(anchor, slideId);
       if (hit && hit.anchor === anchor && !resolved.some((t) => t.anchor === anchor)) {
         resolved.push(hit);
       }
@@ -867,10 +877,12 @@ export function InspectorProvider({
         pendingRef.current.set(key, bucket);
       }
       if (!bucket) return;
-      // Style/attr snaps share the loc-level anchor (first match);
-      // text snaps look up their per-instance node below.
-      const sharedAnchor = findAnchor(line, column);
-      const sharedStyle = (sharedAnchor?.style ?? {}) as unknown as Record<string, string>;
+      // Style/attr snaps apply to every host of this call site. A shared
+      // component can render several untagged hosts for one loc.
+      const root = document.querySelector<HTMLElement>('[data-inspector-root]');
+      const sharedAnchors = root ? findLocElements(root, line, column) : [];
+      const fallbackAnchor = sharedAnchors.length ? null : findAnchor(line, column);
+      if (fallbackAnchor) sharedAnchors.push(fallbackAnchor);
       for (const snap of snaps) {
         if (snap.kind === 'style') {
           if (snap.existed) {
@@ -878,11 +890,17 @@ export function InspectorProvider({
             const v = prev.value ?? '';
             // Undo restores the edit's original position in the text timeline.
             bucket.styleOps.set(snap.key, { ...prev });
-            if (sharedAnchor?.isConnected) sharedStyle[snap.key] = v;
+            for (const sharedAnchor of sharedAnchors) {
+              if (!sharedAnchor.isConnected) continue;
+              (sharedAnchor.style as unknown as Record<string, string>)[snap.key] = v;
+            }
           } else {
             bucket.styleOps.delete(snap.key);
             const orig = bucket.origStyle.get(snap.key);
-            if (sharedAnchor?.isConnected) sharedStyle[snap.key] = orig ?? '';
+            for (const sharedAnchor of sharedAnchors) {
+              if (!sharedAnchor.isConnected) continue;
+              (sharedAnchor.style as unknown as Record<string, string>)[snap.key] = orig ?? '';
+            }
           }
         } else if (snap.kind === 'text') {
           if (snap.target) bucket.textTargets.set(snap.instanceId, snap.target);
@@ -902,11 +920,14 @@ export function InspectorProvider({
           if (snap.source === 'op') {
             const op = snap.value as Sequenced<AssetAttrOp>;
             bucket.attrOps.set(snap.attr, { ...op, seq: editLedger.next() });
-            if (sharedAnchor?.isConnected) sharedAnchor.setAttribute(snap.attr, op.previewUrl);
+            for (const sharedAnchor of sharedAnchors) {
+              if (sharedAnchor.isConnected) sharedAnchor.setAttribute(snap.attr, op.previewUrl);
+            }
           } else {
             bucket.attrOps.delete(snap.attr);
             const orig = bucket.origAttrs.get(snap.attr);
-            if (sharedAnchor?.isConnected) {
+            for (const sharedAnchor of sharedAnchors) {
+              if (!sharedAnchor.isConnected) continue;
               if (orig === null || orig === undefined) sharedAnchor.removeAttribute(snap.attr);
               else sharedAnchor.setAttribute(snap.attr, orig);
             }
@@ -1038,7 +1059,7 @@ export function InspectorProvider({
       }
       bucket.removed = removed;
       const root = document.querySelector<HTMLElement>('[data-inspector-root]');
-      for (const el of root?.querySelectorAll(`[data-slide-loc="${key}"]`) ?? []) {
+      for (const el of root ? findLocElements(root, line, column) : []) {
         el.toggleAttribute(REMOVED_ATTR, removed);
       }
       if (bucketIsEmpty(bucket)) pendingRef.current.delete(key);
@@ -1058,6 +1079,23 @@ export function InspectorProvider({
       }
       const removed = [...unique.values()];
       if (!removed.length) return;
+      const root = document.querySelector<HTMLElement>('[data-inspector-root]');
+      for (const target of removed) {
+        rememberUntaggedAnchor(target.anchor, target.line, target.column);
+        if (!root) continue;
+        for (const el of root.querySelectorAll<HTMLElement>('*')) {
+          if (el.dataset.slideLoc) continue;
+          const hit = findSlideSource(el, slideId);
+          if (
+            hit &&
+            hit.anchor === el &&
+            hit.line === target.line &&
+            hit.column === target.column
+          ) {
+            rememberUntaggedAnchor(el, hit.line, hit.column);
+          }
+        }
+      }
       const reveal = removed.map(captureRevealTarget);
       const apply = (value: boolean) => {
         for (const target of removed) setRemovedRaw(target.line, target.column, value);
@@ -1377,8 +1415,7 @@ export function InspectorProvider({
     }
     const root = document.querySelector<HTMLElement>('[data-inspector-root]');
     for (const b of pendingRef.current.values()) {
-      const sharedEl = root ? findLocElement(root, b.line, b.column) : null;
-      if (sharedEl) {
+      for (const sharedEl of root ? findLocElements(root, b.line, b.column) : []) {
         const style = sharedEl.style as unknown as Record<string, string>;
         for (const [k, v] of b.origStyle) style[k] = v;
         for (const [attr, value] of b.origAttrs) {
@@ -1448,7 +1485,7 @@ export function InspectorProvider({
     if (!root) return;
 
     const applyBuffered = (el: HTMLElement) => {
-      const loc = el.dataset.slideLoc;
+      const loc = el.dataset.slideLoc ?? el.getAttribute(OPEN_SLIDE_LOC_ATTR);
       if (!loc) return;
       const bucket = pendingRef.current.get(loc);
       if (!bucket) return;
@@ -1486,7 +1523,7 @@ export function InspectorProvider({
             )
               continue;
           }
-          const hit = findSlideSource(anchor, slideId, { hostOnly: true });
+          const hit = findSlideSource(anchor, slideId);
           if (!hit || hit.anchor !== anchor) continue;
           anchor.setAttribute(INSTANCE_ID_ATTR, instanceId);
           bucket.textTargets.set(instanceId, { ...rememberTarget(hit), pageIndex });
@@ -1511,11 +1548,20 @@ export function InspectorProvider({
         }
       }
       root.querySelectorAll<HTMLElement>('[data-slide-loc]').forEach(applyBuffered);
+      root.querySelectorAll<HTMLElement>(`[${OPEN_SLIDE_LOC_ATTR}]`).forEach(applyBuffered);
+      for (const el of root.querySelectorAll<HTMLElement>('*')) {
+        if (el.dataset.slideLoc || el.hasAttribute(OPEN_SLIDE_LOC_ATTR)) continue;
+        const hit = findSlideSource(el, slideId);
+        if (!hit || hit.anchor !== el) continue;
+        if (!pendingRef.current.has(`${hit.line}:${hit.column}`)) continue;
+        rememberUntaggedAnchor(el, hit.line, hit.column);
+        applyBuffered(el);
+      }
       observer?.observe(root, {
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['data-slide-loc'],
+        attributeFilter: ['data-slide-loc', OPEN_SLIDE_LOC_ATTR],
       });
     };
 
@@ -1525,7 +1571,7 @@ export function InspectorProvider({
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-slide-loc'],
+      attributeFilter: ['data-slide-loc', OPEN_SLIDE_LOC_ATTR],
     });
     return () => observer?.disconnect();
   }, [pageIndex, slideId]);

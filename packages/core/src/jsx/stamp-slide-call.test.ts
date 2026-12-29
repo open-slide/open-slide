@@ -43,6 +43,13 @@ describe('stampSlideCall', () => {
         columnNumber: 5,
       }),
     ).toBe(props);
+    expect(
+      stampSlideCall(Heading, props, {
+        fileName: '/repo/slides/cover/helper/index.tsx',
+        lineNumber: 4,
+        columnNumber: 5,
+      }),
+    ).toBe(props);
   });
 
   it('keeps a location the component already declared', () => {
@@ -63,5 +70,6 @@ describe('isSlideModule', () => {
     expect(isSlideModule('slides/root.tsx')).toBe(false);
     expect(isSlideModule('/repo/slides/shared-select/index.test.tsx')).toBe(false);
     expect(isSlideModule('/repo/slides/cover/helper.tsx')).toBe(false);
+    expect(isSlideModule('/repo/slides/cover/helper/index.tsx')).toBe(false);
   });
 });

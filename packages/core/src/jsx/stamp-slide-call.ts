@@ -38,5 +38,5 @@ export function isSlideModule(fileName: string): boolean {
   const rel =
     at >= 0 ? file.slice(at + marker.length) : file.startsWith('slides/') ? file.slice(7) : '';
   if (rel.endsWith('.test.tsx') || rel.endsWith('.test.jsx')) return false;
-  return rel.endsWith('/index.tsx') || rel.endsWith('/index.jsx');
+  return /^[^/]+\/index\.(tsx|jsx)$/.test(rel);
 }

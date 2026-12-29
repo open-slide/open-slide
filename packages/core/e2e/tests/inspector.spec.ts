@@ -165,4 +165,63 @@ test.describe('inspector editing', () => {
     await expect(panel).toBeVisible();
     await expect(panel.getByPlaceholder('Element text')).toHaveValue('Nested shared heading');
   });
+
+  test('deleting a shared heading hides it immediately and undo restores it', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(60_000);
+    createdSlides.push('insp-shared-delete');
+    await duplicateSlide(request, 'shared-select', 'insp-shared-delete');
+    await openSlide(page, 'insp-shared-delete');
+    await expect(page.locator('[data-inspector-ready]')).toBeVisible();
+    const heading = editorCanvas(page).getByText('Shared heading click target');
+    await heading.click();
+    await page.keyboard.press('Delete');
+    await expect(heading).toBeHidden();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(heading).toBeVisible();
+    await expect(page.locator('aside[data-inspector-ui]')).toBeVisible();
+  });
+
+  test('discard restores every shared host that shares one call site', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(60_000);
+    createdSlides.push('insp-shared-pair');
+    await duplicateSlide(request, 'shared-select', 'insp-shared-pair');
+    await openSlide(page, 'insp-shared-pair');
+    await expect(page.locator('[data-inspector-ready]')).toBeVisible();
+    const hostA = editorCanvas(page).getByText('Pair host A');
+    const hostB = editorCanvas(page).getByText('Pair host B');
+    const panel = page.locator('aside[data-inspector-ui]');
+    await hostA.click();
+    await panel.getByRole('button', { name: 'Bold' }).click();
+    await expect(hostA).toHaveCSS('font-weight', '700');
+    await hostB.click();
+    await panel.getByRole('button', { name: 'Italic' }).click();
+    await expect(hostB).toHaveCSS('font-style', 'italic');
+    await page.getByRole('button', { name: 'Discard' }).click();
+    await expect(hostA).not.toHaveCSS('font-weight', '700');
+    await expect(hostB).not.toHaveCSS('font-style', 'italic');
+  });
+
+  test('a remounted shared heading keeps a buffered text edit', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    createdSlides.push('insp-shared-replay');
+    await duplicateSlide(request, 'shared-select', 'insp-shared-replay');
+    await openSlide(page, 'insp-shared-replay');
+    await expect(page.locator('[data-inspector-ready]')).toBeVisible();
+    await editorCanvas(page).getByText('Shared heading click target').click();
+    await page
+      .locator('aside[data-inspector-ui]')
+      .getByPlaceholder('Element text')
+      .fill('Replayed shared heading');
+    await expect(editorCanvas(page).getByText('Replayed shared heading')).toBeVisible();
+    await page.getByRole('button', { name: 'Go to page 2' }).click();
+    await expect(editorCanvas(page).getByText('Shared select second page')).toBeVisible();
+    await page.getByRole('button', { name: 'Go to page 1' }).click();
+    await expect(editorCanvas(page).getByText('Replayed shared heading')).toBeVisible();
+  });
 });

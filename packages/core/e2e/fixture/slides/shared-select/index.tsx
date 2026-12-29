@@ -1,5 +1,5 @@
-﻿import type { Page, SlideMeta } from '@open-slide/core';
-import { Card, Heading } from '../../components/shared';
+import type { Page, SlideMeta } from '@open-slide/core';
+import { Card, Heading, Pair } from '../../components/shared';
 
 export const meta: SlideMeta = {
   title: 'Shared Select',
@@ -12,7 +12,10 @@ const Only: Page = () => (
     <Card>
       <Heading>Nested shared heading</Heading>
     </Card>
+    <Pair />
   </>
 );
 
-export default [Only] satisfies Page[];
+const Next: Page = () => <div>Shared select second page</div>;
+
+export default [Only, Next] satisfies Page[];
