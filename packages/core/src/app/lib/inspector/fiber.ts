@@ -14,6 +14,7 @@ export type FindSlideSourceOptions = {
 
 type FiberLike = {
   return: FiberLike | null;
+  alternate?: FiberLike | null;
   stateNode?: unknown;
   _debugSource?: { fileName?: string; lineNumber?: number; columnNumber?: number };
   memoizedProps?: {
@@ -23,10 +24,33 @@ type FiberLike = {
   _debugOwner?: { type?: unknown } | null;
 };
 
+function fiberRoot(fiber: FiberLike): FiberLike {
+  let root = fiber;
+  while (root.return) root = root.return;
+  return root;
+}
+
+function onCurrentTree(fiber: FiberLike, currentRoot: FiberLike): boolean {
+  return fiberRoot(fiber) === currentRoot;
+}
+
+// React 19 can leave the DOM `__reactFiber$` pointer on the previous tree
+// after an update. The live props, including a moved `data-slide-loc`, sit
+// on the alternate that `HostRoot.current` still reaches.
+function resolveCurrentFiber(fiber: FiberLike): FiberLike {
+  const root = fiberRoot(fiber);
+  const currentRoot = (root.stateNode as { current?: FiberLike } | null)?.current;
+  if (!currentRoot) return fiber;
+  if (onCurrentTree(fiber, currentRoot)) return fiber;
+  if (fiber.alternate && onCurrentTree(fiber.alternate, currentRoot)) return fiber.alternate;
+  return fiber;
+}
+
 function getFiber(el: Element): FiberLike | null {
   const key = Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
   if (!key) return null;
-  return (el as unknown as Record<string, FiberLike>)[key] ?? null;
+  const fiber = (el as unknown as Record<string, FiberLike>)[key] ?? null;
+  return fiber ? resolveCurrentFiber(fiber) : null;
 }
 
 function getSource(fiber: FiberLike) {

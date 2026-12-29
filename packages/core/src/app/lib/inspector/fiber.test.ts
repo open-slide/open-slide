@@ -16,6 +16,7 @@ class FakeHTMLElement {
 type DebugSource = { fileName?: string; lineNumber?: number; columnNumber?: number };
 type FakeFiber = {
   return: FakeFiber | null;
+  alternate?: FakeFiber | null;
   stateNode?: unknown;
   _debugSource?: DebugSource;
   memoizedProps?: { 'data-slide-loc'?: string };
@@ -339,5 +340,47 @@ describe('findSlideSource fallback', () => {
     expect(hit?.line).toBe(7);
     expect(hit?.column).toBe(15);
     expect(hit?.anchor).toBe(el as unknown as HTMLElement);
+  });
+
+  it('reads the current alternate stamp after the DOM fiber pointer goes stale', () => {
+    const currentRoot: FakeFiber = {
+      return: null,
+      stateNode: {},
+    };
+    const staleRoot: FakeFiber = {
+      return: null,
+      alternate: currentRoot,
+      stateNode: { current: currentRoot },
+    };
+    currentRoot.alternate = staleRoot;
+    currentRoot.stateNode = staleRoot.stateNode;
+
+    const currentCall: FakeFiber = {
+      return: currentRoot,
+      memoizedProps: { 'data-slide-loc': '30:2' },
+    };
+    const staleCall: FakeFiber = {
+      return: staleRoot,
+      alternate: currentCall,
+      memoizedProps: { 'data-slide-loc': '12:6' },
+    };
+    currentCall.alternate = staleCall;
+
+    const currentHost: FakeFiber = {
+      return: currentCall,
+    };
+    const staleHost: FakeFiber = {
+      return: staleCall,
+      alternate: currentHost,
+    };
+    currentHost.alternate = staleHost;
+
+    const el = makeEl({ fiber: staleHost });
+    staleHost.stateNode = el;
+    currentHost.stateNode = el;
+
+    const hit = findSlideSource(el as unknown as HTMLElement, 'cover');
+    expect(hit?.line).toBe(30);
+    expect(hit?.column).toBe(2);
   });
 });

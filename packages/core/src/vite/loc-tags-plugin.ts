@@ -16,6 +16,11 @@ function isTaggableJsxName(name: t.JSXOpeningElement['name']): name is t.JSXIden
   return /^[a-z]/.test(name.name) || FORWARDING_COMPONENTS.has(name.name);
 }
 
+function isStampableComponentName(name: t.JSXOpeningElement['name']): name is t.JSXIdentifier {
+  if (!t.isJSXIdentifier(name)) return false;
+  return /^[A-Z]/.test(name.name) && !FORWARDING_COMPONENTS.has(name.name);
+}
+
 function alreadyTagged(opening: t.JSXOpeningElement): boolean {
   return opening.attributes.some(
     (attr) =>
@@ -23,7 +28,7 @@ function alreadyTagged(opening: t.JSXOpeningElement): boolean {
   );
 }
 
-export function injectLocTags(code: string): string | null {
+export function injectLocTags(code: string, stampComponentCalls = false): string | null {
   const ast = tryParse(code);
   if (!ast) return null;
 
@@ -32,7 +37,9 @@ export function injectLocTags(code: string): string | null {
     if (!t.isJSXElement(node) || !node.loc) return;
     const opening = node.openingElement;
     const name = opening.name;
-    if (!isTaggableJsxName(name) || alreadyTagged(opening)) return;
+    const taggable =
+      isTaggableJsxName(name) || (stampComponentCalls && isStampableComponentName(name));
+    if (!taggable || alreadyTagged(opening)) return;
     insertions.push({
       offset: name.end ?? 0,
       text: ` data-slide-loc="${node.loc.start.line}:${node.loc.start.column}"`,
@@ -66,6 +73,12 @@ function isSlideSourceFile(id: string, slidesRootPosix: string): boolean {
   return rel.includes('/');
 }
 
+function isSlideEntryFile(id: string, slidesRootPosix: string): boolean {
+  if (!isSlideSourceFile(id, slidesRootPosix)) return false;
+  const filePath = id.split(/[?#]/)[0].replace(/\\/g, '/');
+  return filePath.endsWith('/index.tsx');
+}
+
 export function locTagsPlugin(opts: LocTagsPluginOptions): Plugin {
   const slidesRoot = path.resolve(opts.userCwd, opts.slidesDir ?? 'slides').replace(/\\/g, '/');
   return {
@@ -76,7 +89,7 @@ export function locTagsPlugin(opts: LocTagsPluginOptions): Plugin {
     enforce: 'pre',
     transform(code, id) {
       if (!isSlideSourceFile(id, slidesRoot)) return null;
-      const next = injectLocTags(code);
+      const next = injectLocTags(code, isSlideEntryFile(id, slidesRoot));
       if (next === null) return null;
       return { code: next, map: null };
     },

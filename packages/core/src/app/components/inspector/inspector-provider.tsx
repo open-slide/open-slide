@@ -921,7 +921,7 @@ export function InspectorProvider({
 
   const bufferOps = useCallback(
     (line: number, column: number, anchor: HTMLElement, ops: EditOp[]) => {
-      const target = findSlideSource(anchor, slideId, { hostOnly: true }) ?? {
+      const target = findSlideSource(anchor, slideId) ?? {
         line,
         column,
         anchor,
@@ -988,7 +988,7 @@ export function InspectorProvider({
       if (input.length === 0 || committing) return;
       const edits = input.map((edit) => ({
         ...edit,
-        ...findSlideSource(edit.anchor, slideId, { hostOnly: true }),
+        ...findSlideSource(edit.anchor, slideId),
       }));
       const snapshots = edits.map((edit) =>
         snapshotForOps(edit.line, edit.column, edit.anchor, edit.ops),
@@ -1052,7 +1052,7 @@ export function InspectorProvider({
       if (committing) return;
       const unique = new Map<string, SelectedTarget>();
       for (const target of independentTargets(targets)) {
-        const hit = findSlideSource(target.anchor, slideId, { hostOnly: true }) ?? target;
+        const hit = findSlideSource(target.anchor, slideId) ?? target;
         const key = `${hit.line}:${hit.column}`;
         if (!pendingRef.current.get(key)?.removed) unique.set(key, hit);
       }

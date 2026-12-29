@@ -6,7 +6,9 @@ const pluginTransformSource = 'export default [() => <div />];';
 
 type LocTagsTransformResult = null | { code: string; map: null };
 
-function transformWithLocTags(id: string) {
+const pluginComponentSource = 'export default [() => <Heading />];';
+
+function transformWithLocTags(id: string, source = pluginTransformSource) {
   // Force `path.resolve` to return a POSIX slidesRoot so this suite
   // exercises the same code path regardless of host OS.
   const resolveSpy = vi.spyOn(path, 'resolve').mockReturnValue('/repo/slides');
@@ -14,7 +16,7 @@ function transformWithLocTags(id: string) {
     const plugin = locTagsPlugin({ userCwd: '/repo' });
     const transform = plugin.transform;
     if (typeof transform !== 'function') throw new Error('expected transform function');
-    return transform.call({} as never, pluginTransformSource, id) as LocTagsTransformResult;
+    return transform.call({} as never, source, id) as LocTagsTransformResult;
   } finally {
     resolveSpy.mockRestore();
   }
@@ -38,6 +40,13 @@ describe('injectLocTags', () => {
     const src = ['export default [() => (', '  <MyComp>hi</MyComp>', ')];', ''].join('\n');
     const out = injectLocTags(src);
     expect(out).toBeNull();
+  });
+
+  it('stamps component calls with the original column when asked', () => {
+    const src = ['export default [() => (', '  <div><MyComp /></div>', ')];', ''].join('\n');
+    const out = injectLocTags(src, true);
+    if (out === null) throw new Error('expected transform');
+    expect(out).toContain('<div data-slide-loc="2:2"><MyComp data-slide-loc="2:7" /></div>');
   });
 
   it('tags every host element including nested ones', () => {
@@ -135,6 +144,17 @@ describe('injectLocTags', () => {
 describe('locTagsPlugin', () => {
   it('tags slide index files', () => {
     expectTaggedTransform('/repo/slides/cover/index.tsx');
+  });
+
+  it('stamps component calls in a slide entry file', () => {
+    const out = transformWithLocTags('/repo/slides/cover/index.tsx', pluginComponentSource);
+    if (out === null) throw new Error('expected tagged transform result');
+    expect(out.code).toContain('<Heading data-slide-loc=');
+  });
+
+  it('does not stamp component calls in a slide helper file', () => {
+    const out = transformWithLocTags('/repo/slides/cover/helper.tsx', pluginComponentSource);
+    expect(out).toBeNull();
   });
 
   it('tags shared slide source files', () => {
