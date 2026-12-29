@@ -146,6 +146,37 @@ function rememberUntaggedAnchor(anchor: HTMLElement, line: number, column: numbe
   anchor.setAttribute(OPEN_SLIDE_LOC_ATTR, key);
 }
 
+function snapshotHostStyle(
+  bucket: Bucket,
+  el: HTMLElement,
+  key: string,
+  ensureInstanceId: (el: HTMLElement) => string,
+) {
+  const instanceId = ensureInstanceId(el);
+  let host = bucket.origHostStyles.get(instanceId);
+  if (!host) {
+    host = new Map();
+    bucket.origHostStyles.set(instanceId, host);
+  }
+  if (host.has(key)) return;
+  const style = el.style as unknown as Record<string, string>;
+  const value = style[key] ?? '';
+  host.set(key, value);
+  if (!bucket.origStyle.has(key)) bucket.origStyle.set(key, value);
+}
+
+function restoreHostStyle(bucket: Bucket, el: HTMLElement, key: string) {
+  const instanceId = el.getAttribute(INSTANCE_ID_ATTR);
+  const hostOrig = instanceId ? bucket.origHostStyles.get(instanceId)?.get(key) : undefined;
+  const style = el.style as unknown as Record<string, string>;
+  if (hostOrig !== undefined) {
+    style[key] = hostOrig;
+    return;
+  }
+  if (bucket.origHostStyles.size > 0 || !bucket.origStyle.has(key)) return;
+  style[key] = bucket.origStyle.get(key) ?? '';
+}
+
 function sameAnchors(a: SelectedTarget[], b: SelectedTarget[]): boolean {
   return a.length === b.length && a.every((target, index) => target.anchor === b[index].anchor);
 }
@@ -187,6 +218,7 @@ type Bucket = {
   // Pre-edit snapshot of the DOM, captured the first time we touch
   // each style key / text / attribute. Used by `cancelEdits` to revert.
   origStyle: Map<string, string>;
+  origHostStyles: Map<string /* instanceId */, Map<string, string>>;
   origTexts: Map<string /* instanceId */, { value: string }>;
   origHtmls: Map<string /* instanceId */, TextDomSnapshot>;
   origAttrs: Map<string, string | null>;
@@ -202,6 +234,7 @@ function createBucket(line: number, column: number): Bucket {
     textTargets: new Map(),
     attrOps: new Map(),
     origStyle: new Map(),
+    origHostStyles: new Map(),
     origTexts: new Map(),
     origHtmls: new Map(),
     origAttrs: new Map(),
@@ -715,8 +748,8 @@ export function InspectorProvider({
       // Every key is read before any is written: clearing a shorthand such as
       // `background` also clears the longhands a later op in the batch sets.
       for (const op of ops) {
-        if (op.kind === 'set-style' && anchor && !bucket.origStyle.has(op.key)) {
-          bucket.origStyle.set(op.key, style[op.key] ?? '');
+        if (op.kind === 'set-style' && anchor?.isConnected) {
+          snapshotHostStyle(bucket, anchor, op.key, ensureInstanceId);
         }
       }
       for (const op of ops) {
@@ -892,14 +925,16 @@ export function InspectorProvider({
             bucket.styleOps.set(snap.key, { ...prev });
             for (const sharedAnchor of sharedAnchors) {
               if (!sharedAnchor.isConnected) continue;
-              (sharedAnchor.style as unknown as Record<string, string>)[snap.key] = v;
+              const instanceId = sharedAnchor.getAttribute(INSTANCE_ID_ATTR);
+              if (instanceId && bucket.origHostStyles.has(instanceId)) {
+                (sharedAnchor.style as unknown as Record<string, string>)[snap.key] = v;
+              }
             }
           } else {
             bucket.styleOps.delete(snap.key);
-            const orig = bucket.origStyle.get(snap.key);
             for (const sharedAnchor of sharedAnchors) {
               if (!sharedAnchor.isConnected) continue;
-              (sharedAnchor.style as unknown as Record<string, string>)[snap.key] = orig ?? '';
+              restoreHostStyle(bucket, sharedAnchor, snap.key);
             }
           }
         } else if (snap.kind === 'text') {
@@ -1416,8 +1451,11 @@ export function InspectorProvider({
     const root = document.querySelector<HTMLElement>('[data-inspector-root]');
     for (const b of pendingRef.current.values()) {
       for (const sharedEl of root ? findLocElements(root, b.line, b.column) : []) {
-        const style = sharedEl.style as unknown as Record<string, string>;
-        for (const [k, v] of b.origStyle) style[k] = v;
+        const keys = new Set(b.origStyle.keys());
+        const instanceId = sharedEl.getAttribute(INSTANCE_ID_ATTR);
+        const hostOrig = instanceId ? b.origHostStyles.get(instanceId) : undefined;
+        if (hostOrig) for (const key of hostOrig.keys()) keys.add(key);
+        for (const key of keys) restoreHostStyle(b, sharedEl, key);
         for (const [attr, value] of b.origAttrs) {
           if (value === null) sharedEl.removeAttribute(attr);
           else sharedEl.setAttribute(attr, value);
@@ -1491,6 +1529,7 @@ export function InspectorProvider({
       if (!bucket) return;
       const style = el.style as unknown as Record<string, string>;
       for (const [key, op] of bucket.styleOps) {
+        snapshotHostStyle(bucket, el, key, ensureInstanceId);
         const v = op.value ?? '';
         if (style[key] !== v) style[key] = v;
       }
@@ -1574,7 +1613,7 @@ export function InspectorProvider({
       attributeFilter: ['data-slide-loc', OPEN_SLIDE_LOC_ATTR],
     });
     return () => observer?.disconnect();
-  }, [pageIndex, slideId]);
+  }, [ensureInstanceId, pageIndex, slideId]);
 
   useEffect(() => {
     setSelectionState([]);

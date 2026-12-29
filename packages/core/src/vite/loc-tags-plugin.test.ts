@@ -68,6 +68,43 @@ describe('injectLocTags', () => {
     );
   });
 
+  it('stamps lowercase-root member-expression calls with the original column', () => {
+    const src = ['export default [() => (', '  <div><shared.Heading /></div>', ')];', ''].join(
+      '\n',
+    );
+    const out = injectLocTags(src, true);
+    if (out === null) throw new Error('expected transform');
+    expect(out).toContain(
+      '<div data-slide-loc="2:2"><shared.Heading data-slide-loc="2:7" /></div>',
+    );
+  });
+
+  it('does not stamp React.Fragment or imported Fragment aliases', () => {
+    const src = [
+      "import React, { Fragment as Frag } from 'react';",
+      "import * as R from 'react';",
+      'export default [() => (',
+      '  <React.Fragment>',
+      '    <Frag>',
+      '      <R.Fragment>',
+      '        <Fragment>',
+      '          <Shared.Heading />',
+      '        </Fragment>',
+      '      </R.Fragment>',
+      '    </Frag>',
+      '  </React.Fragment>',
+      ')];',
+      '',
+    ].join('\n');
+    const out = injectLocTags(src, true);
+    if (out === null) throw new Error('expected transform');
+    expect(out).toContain('<Shared.Heading data-slide-loc=');
+    expect(out).not.toContain('<React.Fragment data-slide-loc');
+    expect(out).not.toContain('<Frag data-slide-loc');
+    expect(out).not.toContain('<R.Fragment data-slide-loc');
+    expect(out).not.toContain('<Fragment data-slide-loc');
+  });
+
   it('tags every host element including nested ones', () => {
     const src = [
       'export default [() => (',
@@ -188,6 +225,15 @@ describe('locTagsPlugin', () => {
     );
     if (out === null) throw new Error('expected tagged transform result');
     expect(out.code).toContain('<Shared.Heading data-slide-loc=');
+  });
+
+  it('stamps lowercase-root member-expression calls in a slide entry file', () => {
+    const out = transformWithLocTags(
+      '/repo/slides/cover/index.tsx',
+      'export default [() => <shared.Heading />];',
+    );
+    if (out === null) throw new Error('expected tagged transform result');
+    expect(out.code).toContain('<shared.Heading data-slide-loc=');
   });
 
   it('tags shared slide source files', () => {

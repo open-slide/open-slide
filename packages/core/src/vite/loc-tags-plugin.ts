@@ -10,6 +10,12 @@ import { tryParse, walkJsx } from '../editing/babel-walk.ts';
 // Capitalized components that explicitly forward `data-slide-loc` to a
 // host root, so the inspector can target them like a host element.
 const FORWARDING_COMPONENTS = new Set(['ImagePlaceholder']);
+const REACT_MODULES = new Set(['react', 'react/jsx-runtime', 'react/jsx-dev-runtime']);
+
+type FragmentBindings = {
+  ids: Set<string>;
+  namespaces: Set<string>;
+};
 
 function isTaggableJsxName(name: t.JSXOpeningElement['name']): name is t.JSXIdentifier {
   if (!t.isJSXIdentifier(name)) return false;
@@ -26,7 +32,43 @@ function jsxComponentRoot(name: t.JSXOpeningElement['name']): string | null {
   return null;
 }
 
-function isStampableComponentName(name: t.JSXOpeningElement['name']): boolean {
+function collectReactFragmentBindings(ast: t.File): FragmentBindings {
+  const ids = new Set(['Fragment']);
+  const namespaces = new Set(['React']);
+  for (const stmt of ast.program.body) {
+    if (!t.isImportDeclaration(stmt) || !REACT_MODULES.has(stmt.source.value)) continue;
+    for (const spec of stmt.specifiers) {
+      if (t.isImportDefaultSpecifier(spec) || t.isImportNamespaceSpecifier(spec)) {
+        namespaces.add(spec.local.name);
+        continue;
+      }
+      if (!t.isImportSpecifier(spec)) continue;
+      const imported = t.isIdentifier(spec.imported) ? spec.imported.name : spec.imported.value;
+      if (imported === 'Fragment') ids.add(spec.local.name);
+    }
+  }
+  return { ids, namespaces };
+}
+
+function isReactFragmentJsx(
+  name: t.JSXOpeningElement['name'],
+  fragments: FragmentBindings,
+): boolean {
+  if (t.isJSXIdentifier(name)) return fragments.ids.has(name.name);
+  if (!t.isJSXMemberExpression(name) || !t.isJSXIdentifier(name.property)) return false;
+  if (name.property.name !== 'Fragment') return false;
+  const root = jsxComponentRoot(name);
+  return root != null && fragments.namespaces.has(root);
+}
+
+function isStampableComponentName(
+  name: t.JSXOpeningElement['name'],
+  fragments: FragmentBindings,
+): boolean {
+  if (isReactFragmentJsx(name, fragments)) return false;
+  // Member expressions are components even when the root is lowercase,
+  // as in `<shared.Heading />`. Host elements are bare lowercase identifiers.
+  if (t.isJSXMemberExpression(name)) return jsxComponentRoot(name) != null;
   const root = jsxComponentRoot(name);
   if (!root) return false;
   return /^[A-Z]/.test(root) && !FORWARDING_COMPONENTS.has(root);
@@ -42,6 +84,7 @@ function alreadyTagged(opening: t.JSXOpeningElement): boolean {
 export function injectLocTags(code: string, stampComponentCalls = false): string | null {
   const ast = tryParse(code);
   if (!ast) return null;
+  const fragments = collectReactFragmentBindings(ast);
 
   const insertions: { offset: number; text: string }[] = [];
   walkJsx(ast, (node) => {
@@ -49,7 +92,7 @@ export function injectLocTags(code: string, stampComponentCalls = false): string
     const opening = node.openingElement;
     const name = opening.name;
     const taggable =
-      isTaggableJsxName(name) || (stampComponentCalls && isStampableComponentName(name));
+      isTaggableJsxName(name) || (stampComponentCalls && isStampableComponentName(name, fragments));
     if (!taggable || alreadyTagged(opening)) return;
     insertions.push({
       offset: name.end ?? 0,

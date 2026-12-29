@@ -207,6 +207,34 @@ test.describe('inspector editing', () => {
     await expect(hostB).not.toHaveCSS('font-style', 'italic');
   });
 
+  test('undo and discard restore each shared host to its own style', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    createdSlides.push('insp-shared-weights');
+    await duplicateSlide(request, 'shared-select', 'insp-shared-weights');
+    await openSlide(page, 'insp-shared-weights');
+    await expect(page.locator('[data-inspector-ready]')).toBeVisible();
+    const hostA = editorCanvas(page).getByText('Pair host A');
+    const hostB = editorCanvas(page).getByText('Pair host B');
+    const panel = page.locator('aside[data-inspector-ui]');
+    await expect(hostA).toHaveCSS('font-weight', '400');
+    await expect(hostB).toHaveCSS('font-weight', '700');
+    await hostA.click();
+    await panel.getByRole('button', { name: 'Bold' }).click();
+    await expect(hostA).toHaveCSS('font-weight', '700');
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(hostA).toHaveCSS('font-weight', '400');
+    await expect(hostB).toHaveCSS('font-weight', '700');
+    await hostA.click();
+    await panel.getByRole('button', { name: 'Bold' }).click();
+    await hostB.click();
+    await panel.getByRole('button', { name: 'Italic' }).click();
+    await expect(hostB).toHaveCSS('font-style', 'italic');
+    await page.getByRole('button', { name: 'Discard' }).click();
+    await expect(hostA).toHaveCSS('font-weight', '400');
+    await expect(hostB).toHaveCSS('font-weight', '700');
+    await expect(hostB).not.toHaveCSS('font-style', 'italic');
+  });
+
   test('a remounted shared heading keeps a buffered text edit', async ({ page, request }) => {
     test.setTimeout(90_000);
     createdSlides.push('insp-shared-replay');

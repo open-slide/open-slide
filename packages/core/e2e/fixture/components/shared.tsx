@@ -11,8 +11,8 @@ export function Card({ children }: { children: ReactNode }) {
 export function Pair() {
   return (
     <>
-      <div>Pair host A</div>
-      <div>Pair host B</div>
+      <div style={{ fontWeight: 400 }}>Pair host A</div>
+      <div style={{ fontWeight: 700 }}>Pair host B</div>
     </>
   );
 }
