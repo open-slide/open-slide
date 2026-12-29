@@ -152,14 +152,21 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
               }
             }
             const written: typeof planned = [];
+            let writing: (typeof planned)[number] | null = null;
             try {
               for (const item of planned) {
+                writing = item;
                 await fs.writeFile(item.abs, item.next, 'utf8');
                 written.push(item);
+                writing = null;
               }
             } catch (err) {
+              // writeFile can truncate or partially write the current file
+              // before throwing, so restore that file as well as earlier ones.
+              const toRestore =
+                writing && !written.includes(writing) ? [...written, writing] : [...written];
               const unrestored: string[] = [];
-              for (const item of [...written].reverse()) {
+              for (const item of [...toRestore].reverse()) {
                 const staged = `${item.abs}.${randomUUID()}.restore-tmp`;
                 let created = false;
                 try {
@@ -176,7 +183,7 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
                 error:
                   unrestored.length > 0
                     ? `write failed (${writeMessage}) and restoring ${unrestored.join(', ')} failed; the file's contents are unverified`
-                    : `write failed (${writeMessage}); earlier reverted files were restored`,
+                    : `write failed (${writeMessage}); reverted files were restored`,
                 unrestored,
               });
             }

@@ -163,4 +163,38 @@ describe('sibling asset discovery', () => {
       writeSpy.mockRestore();
     }
   });
+
+  it('restores a partially written file when a revert write fails', async () => {
+    const { slide, edit } = await setup();
+    const indexSource = [
+      "import photo from './assets/photo.png';",
+      'export default [() => (<img src={photo} alt="Index photo" />)];',
+      '',
+    ].join('\n');
+    await fs.writeFile(path.join(slide, 'index.tsx'), indexSource, 'utf8');
+
+    const realWrite = fs.writeFile.bind(fs);
+    let failed = false;
+    const writeSpy = vi.spyOn(fs, 'writeFile').mockImplementation(async (file, data, options) => {
+      const name = String(file).replace(/\\/g, '/');
+      if (!failed && name.endsWith('/index.tsx')) {
+        failed = true;
+        await realWrite(file, 'partial', 'utf8');
+        throw new Error('disk full');
+      }
+      return realWrite(file, data, options);
+    });
+
+    try {
+      const reverted = await dispatch(edit, 'POST', '/revert-asset', {
+        slideId: 'cover',
+        assetPath: './assets/photo.png',
+      });
+      expect(reverted.status).toBe(500);
+      expect(await fs.readFile(path.join(slide, 'components', 'Card.tsx'), 'utf8')).toBe(CARD);
+      expect(await fs.readFile(path.join(slide, 'index.tsx'), 'utf8')).toBe(indexSource);
+    } finally {
+      writeSpy.mockRestore();
+    }
+  });
 });
