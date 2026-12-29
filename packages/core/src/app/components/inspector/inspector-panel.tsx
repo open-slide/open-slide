@@ -448,6 +448,7 @@ export function InspectorPanel({
                       hint={snapshot.placeholder.hint}
                       line={selected.line}
                       column={selected.column}
+                      file={selected.file ?? null}
                       applyEdit={applyEdit}
                     />
                   </Section>
@@ -1019,13 +1020,15 @@ function PlaceholderField({
   hint,
   line,
   column,
+  file,
   applyEdit,
 }: {
   slideId: string;
   hint: string;
   line: number;
   column: number;
-  applyEdit: (line: number, column: number, ops: EditOp[]) => Promise<void>;
+  file?: string | null;
+  applyEdit: (line: number, column: number, ops: EditOp[], file?: string | null) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -1057,12 +1060,17 @@ function PlaceholderField({
             try {
               const assetPath =
                 scope === 'global' ? `@assets/${asset.name}` : `./assets/${asset.name}`;
-              await applyEdit(line, column, [
-                {
-                  kind: 'replace-placeholder-with-image',
-                  assetPath,
-                },
-              ]);
+              await applyEdit(
+                line,
+                column,
+                [
+                  {
+                    kind: 'replace-placeholder-with-image',
+                    assetPath,
+                  },
+                ],
+                file,
+              );
             } finally {
               setSubmitting(false);
             }

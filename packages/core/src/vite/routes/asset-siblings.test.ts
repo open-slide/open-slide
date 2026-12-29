@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { Connect } from 'vite';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerAssetRoutes } from './assets.ts';
 import { makeContext } from './context.ts';
 import { registerEditRoutes } from './edit.ts';
@@ -129,5 +129,38 @@ describe('sibling asset discovery', () => {
     expect(card).not.toContain('../assets/photo.png');
     expect(card).toContain('ImagePlaceholder');
     expect(await fs.readFile(path.join(slide, 'index.tsx'), 'utf8')).toBe(INDEX);
+  });
+
+  it('restores an earlier reverted file when a later revert write fails', async () => {
+    const { slide, edit } = await setup();
+    const indexSource = [
+      "import photo from './assets/photo.png';",
+      'export default [() => (<img src={photo} alt="Index photo" />)];',
+      '',
+    ].join('\n');
+    await fs.writeFile(path.join(slide, 'index.tsx'), indexSource, 'utf8');
+
+    const realWrite = fs.writeFile.bind(fs);
+    let failed = false;
+    const writeSpy = vi.spyOn(fs, 'writeFile').mockImplementation(async (file, data, options) => {
+      const name = String(file).replace(/\\/g, '/');
+      if (!failed && name.endsWith('/index.tsx')) {
+        failed = true;
+        throw new Error('disk full');
+      }
+      return realWrite(file, data, options);
+    });
+
+    try {
+      const reverted = await dispatch(edit, 'POST', '/revert-asset', {
+        slideId: 'cover',
+        assetPath: './assets/photo.png',
+      });
+      expect(reverted.status).toBe(500);
+      expect(await fs.readFile(path.join(slide, 'components', 'Card.tsx'), 'utf8')).toBe(CARD);
+      expect(await fs.readFile(path.join(slide, 'index.tsx'), 'utf8')).toBe(indexSource);
+    } finally {
+      writeSpy.mockRestore();
+    }
   });
 });

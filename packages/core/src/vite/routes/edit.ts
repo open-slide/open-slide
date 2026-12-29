@@ -141,15 +141,45 @@ export function registerEditRoutes(server: ViteDevServer, ctx: ApiContext): void
         return await withFileLocks(
           sources.map((item) => item.abs),
           async () => {
-            const planned: Array<{ abs: string; next: string }> = [];
+            const planned: Array<{ abs: string; previous: string; next: string }> = [];
             for (const item of sources) {
               const source = await readSlideSource(item.abs);
               if (source === null) continue;
               const result = applyRevertAsset(source, assetPath, item.rel);
               if (!result.ok) return json(res, result.status, { error: result.error });
-              if (result.source !== source) planned.push({ abs: item.abs, next: result.source });
+              if (result.source !== source) {
+                planned.push({ abs: item.abs, previous: source, next: result.source });
+              }
             }
-            for (const item of planned) await fs.writeFile(item.abs, item.next, 'utf8');
+            const written: typeof planned = [];
+            try {
+              for (const item of planned) {
+                await fs.writeFile(item.abs, item.next, 'utf8');
+                written.push(item);
+              }
+            } catch (err) {
+              const unrestored: string[] = [];
+              for (const item of [...written].reverse()) {
+                const staged = `${item.abs}.${randomUUID()}.restore-tmp`;
+                let created = false;
+                try {
+                  await fs.writeFile(staged, item.previous, { encoding: 'utf8', flag: 'wx' });
+                  created = true;
+                  await fs.rename(staged, item.abs);
+                } catch {
+                  unrestored.push(path.basename(item.abs));
+                  if (created) await fs.unlink(staged).catch(() => {});
+                }
+              }
+              const writeMessage = String((err as Error).message ?? err);
+              return json(res, 500, {
+                error:
+                  unrestored.length > 0
+                    ? `write failed (${writeMessage}) and restoring ${unrestored.join(', ')} failed; the file's contents are unverified`
+                    : `write failed (${writeMessage}); earlier reverted files were restored`,
+                unrestored,
+              });
+            }
             return json(res, 200, { ok: true, changed: planned.length > 0 });
           },
         );

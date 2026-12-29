@@ -18,9 +18,9 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { TooltipTrigger } from '@/components/ui/tooltip';
 import { findSlideSource } from '@/lib/inspector/fiber';
 import {
-  followBucketKey,
   recordBucketMove,
   relocationDecision,
+  resolveBucketKey,
 } from '@/lib/inspector/pending-bucket-keys';
 import { formatSlideLoc, parseSlideLoc, slideLocSelector } from '@/lib/inspector/slide-loc';
 import {
@@ -163,6 +163,7 @@ type Sequenced<T> = T & { seq: number };
 type StyleOp = { value: string | null; prevText?: string };
 
 type Bucket = {
+  id: string;
   file: string | null;
   line: number;
   column: number;
@@ -183,8 +184,11 @@ type Bucket = {
   removed: boolean;
 };
 
+let bucketSeq = 0;
+
 function createBucket(line: number, column: number, file: string | null = null): Bucket {
   return {
+    id: `bucket-${++bucketSeq}`,
     file,
     line,
     column,
@@ -198,6 +202,17 @@ function createBucket(line: number, column: number, file: string | null = null):
     origAttrs: new Map(),
     removed: false,
   };
+}
+
+function findBucketById(
+  buckets: Map<string, Bucket>,
+  id: string | undefined,
+): { key: string; bucket: Bucket } | null {
+  if (!id) return null;
+  for (const [key, bucket] of buckets) {
+    if (bucket.id === id) return { key, bucket };
+  }
+  return null;
 }
 
 function bucketIsEmpty(bucket: Bucket): boolean {
@@ -482,7 +497,7 @@ type InspectorCtx = {
   // Bumped on every buffered-op mutation (including undo/redo restores) so
   // panels can re-read DOM snapshots without polling.
   opsVersion: number;
-  applyEdit: (line: number, column: number, ops: EditOp[]) => Promise<void>;
+  applyEdit: (line: number, column: number, ops: EditOp[], file?: string | null) => Promise<void>;
   // Mutate the DOM optimistically, snapshot the pre-edit values, and
   // remember the ops. `commitEdits` (manual Save or auto-flush on
   // close) is what actually writes to disk; `cancelEdits` reverts.
@@ -720,13 +735,23 @@ export function InspectorProvider({
       anchor: HTMLElement | null,
       ops: EditOp[],
       file?: string | null,
+      followAlias = false,
+      bucketId?: string,
     ) => {
+      const found = findBucketById(pendingRef.current, bucketId);
       const requested = locKey(line, column, file);
-      const key = followBucketKey(bucketAliasesRef.current, requested);
-      let bucket = pendingRef.current.get(key);
+      const key =
+        found?.key ??
+        resolveBucketKey(
+          bucketAliasesRef.current,
+          requested,
+          followAlias,
+          pendingRef.current.has(requested),
+        );
+      let bucket = found?.bucket ?? pendingRef.current.get(key);
       if (!bucket) {
         bucket = createBucket(line, column, file ?? null);
-        pendingRef.current.set(requested, bucket);
+        pendingRef.current.set(followAlias ? requested : key, bucket);
       }
       const style = (anchor?.style ?? {}) as unknown as Record<string, string>;
       // Every key is read before any is written: clearing a shorthand such as
@@ -829,7 +854,7 @@ export function InspectorProvider({
       ops: EditOp[],
       file?: string | null,
     ): Snap[] => {
-      const key = followBucketKey(bucketAliasesRef.current, locKey(line, column, file));
+      const key = resolveBucketKey(bucketAliasesRef.current, locKey(line, column, file), false);
       const bucket = pendingRef.current.get(key);
       const style = anchor.style as unknown as Record<string, string>;
       const snaps: Snap[] = [];
@@ -892,10 +917,25 @@ export function InspectorProvider({
   // Restore the snapshotted values to bucket + DOM. Mirrors the bucket-empty
   // logic of `cancelEdits` so an undo back to the absolute baseline cleans up.
   const restoreSnapshot = useCallback(
-    (line: number, column: number, snaps: Snap[], recreate = false, file?: string | null) => {
+    (
+      line: number,
+      column: number,
+      snaps: Snap[],
+      recreate = false,
+      file?: string | null,
+      bucketId?: string,
+    ) => {
+      const found = findBucketById(pendingRef.current, bucketId);
       const requested = locKey(line, column, file);
-      const key = followBucketKey(bucketAliasesRef.current, requested);
-      let bucket = pendingRef.current.get(key);
+      const key =
+        found?.key ??
+        resolveBucketKey(
+          bucketAliasesRef.current,
+          requested,
+          true,
+          pendingRef.current.has(requested),
+        );
+      let bucket = found?.bucket ?? pendingRef.current.get(key);
       if (!bucket && recreate) {
         bucket = createBucket(line, column, file ?? null);
         pendingRef.current.set(requested, bucket);
@@ -965,6 +1005,7 @@ export function InspectorProvider({
         : undefined;
       const snaps = snapshotForOps(target.line, target.column, target.anchor, ops, target.file);
       applyOpsRaw(target.line, target.column, target.anchor, ops, target.file);
+      const bucketId = pendingRef.current.get(locKey(target.line, target.column, target.file))?.id;
       const textAfter = snapshotForOps(
         target.line,
         target.column,
@@ -989,21 +1030,27 @@ export function InspectorProvider({
         coalesceKey,
         pageIndex,
         undo: () => {
-          restoreSnapshot(target.line, target.column, snaps, false, target.file);
+          restoreSnapshot(target.line, target.column, snaps, false, target.file, bucketId);
           revealTargets(reveal, pageIndex);
         },
         redo: () => {
+          const found = findBucketById(pendingRef.current, bucketId);
+          const redoFile = found?.bucket.file ?? target.file;
+          const redoLine = found?.bucket.line ?? target.line;
+          const redoColumn = found?.bucket.column ?? target.column;
           if (sharedOps.length) {
             applyOpsRaw(
-              target.line,
-              target.column,
-              findAnchor(target.line, target.column, instanceId, target.file),
+              redoLine,
+              redoColumn,
+              findAnchor(redoLine, redoColumn, instanceId, redoFile),
               sharedOps,
-              target.file,
+              redoFile,
+              true,
+              bucketId,
             );
           }
           if (textAfter.length)
-            restoreSnapshot(target.line, target.column, textAfter, true, target.file);
+            restoreSnapshot(redoLine, redoColumn, textAfter, true, redoFile, bucketId);
           revealTargets(reveal, pageIndex);
         },
       });
@@ -1033,6 +1080,9 @@ export function InspectorProvider({
       );
       for (const edit of edits)
         applyOpsRaw(edit.line, edit.column, edit.anchor, edit.ops, edit.file);
+      const bucketIds = edits.map(
+        (edit) => pendingRef.current.get(locKey(edit.line, edit.column, edit.file))?.id,
+      );
       const reveal = edits.map(captureRevealTarget);
       history.record({
         coalesceKey,
@@ -1040,19 +1090,34 @@ export function InspectorProvider({
         undo: () => {
           for (let index = edits.length - 1; index >= 0; index--) {
             const edit = edits[index];
-            restoreSnapshot(edit.line, edit.column, snapshots[index], false, edit.file);
+            restoreSnapshot(
+              edit.line,
+              edit.column,
+              snapshots[index],
+              false,
+              edit.file,
+              bucketIds[index],
+            );
           }
           revealTargets(reveal, pageIndex);
         },
         redo: () => {
-          for (const edit of edits)
+          for (let index = 0; index < edits.length; index++) {
+            const edit = edits[index];
+            const found = findBucketById(pendingRef.current, bucketIds[index]);
+            const redoFile = found?.bucket.file ?? edit.file;
+            const redoLine = found?.bucket.line ?? edit.line;
+            const redoColumn = found?.bucket.column ?? edit.column;
             applyOpsRaw(
-              edit.line,
-              edit.column,
-              findAnchor(edit.line, edit.column, undefined, edit.file),
+              redoLine,
+              redoColumn,
+              findAnchor(redoLine, redoColumn, undefined, redoFile),
               edit.ops,
-              edit.file,
+              redoFile,
+              true,
+              bucketIds[index],
             );
+          }
           revealTargets(reveal, pageIndex);
         },
       });
@@ -1073,9 +1138,14 @@ export function InspectorProvider({
   // Every DOM instance of the loc hides: removal edits the shared JSX, so
   // `.map()` items and reused components all disappear on save.
   const setRemovedRaw = useCallback(
-    (line: number, column: number, removed: boolean, file?: string | null) => {
+    (line: number, column: number, removed: boolean, file?: string | null, followAlias = false) => {
       const requested = locKey(line, column, file);
-      const key = followBucketKey(bucketAliasesRef.current, requested);
+      const key = resolveBucketKey(
+        bucketAliasesRef.current,
+        requested,
+        followAlias,
+        pendingRef.current.has(requested),
+      );
       let bucket = pendingRef.current.get(key);
       if (!bucket) {
         if (!removed) return;
@@ -1105,19 +1175,20 @@ export function InspectorProvider({
       const removed = [...unique.values()];
       if (!removed.length) return;
       const reveal = removed.map(captureRevealTarget);
-      const apply = (value: boolean) => {
-        for (const target of removed) setRemovedRaw(target.line, target.column, value, target.file);
+      const apply = (value: boolean, followAlias = false) => {
+        for (const target of removed)
+          setRemovedRaw(target.line, target.column, value, target.file, followAlias);
       };
       apply(true);
       setSelection([]);
       history.record({
         pageIndex,
         undo: () => {
-          apply(false);
+          apply(false, true);
           revealTargets(reveal, pageIndex);
         },
         redo: () => {
-          apply(true);
+          apply(true, true);
           setSelection([]);
         },
       });

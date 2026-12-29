@@ -114,11 +114,12 @@ export function findAssetUsages(
   const ast = parseSource(source);
   if (!ast) return 0;
   const imports = findImports(ast);
-  const target = imports.find(
-    (imp) => importAssetPath(imp.source, sourceRel) === assetPath && imp.defaultIdent,
-  );
-  if (!target?.defaultIdent) return 0;
-  return collectImgSrcUses(ast, target.defaultIdent).length;
+  let count = 0;
+  for (const imp of imports) {
+    if (importAssetPath(imp.source, sourceRel) !== assetPath || !imp.defaultIdent) continue;
+    count += collectImgSrcUses(ast, imp.defaultIdent).length;
+  }
+  return count;
 }
 
 export function findReferencedAssets(
@@ -164,54 +165,60 @@ export function applyRevertAsset(
   if (!ast) return { ok: false, status: 422, error: 'could not parse source' };
 
   const imports = findImports(ast);
-  const target = imports.find(
-    (imp) => importAssetPath(imp.source, sourceRel) === assetPath && imp.defaultIdent,
-  );
-  if (!target?.defaultIdent) return { ok: true, source };
-  const identifier = target.defaultIdent;
-
-  const importLocal = (() => {
-    for (const spec of target.node.specifiers) {
-      if (t.isImportDefaultSpecifier(spec) && spec.local.name === identifier) return spec.local;
-    }
-    return null;
-  })();
-
-  const imgUses = collectImgSrcUses(ast, identifier);
-  const allowed = new Set<t.Identifier>(imgUses.map((u) => u.identNode));
-  if (importLocal) allowed.add(importLocal);
-
-  let foreign = false;
-  walkAll(ast, (n) => {
-    if (!t.isIdentifier(n) || n.name !== identifier) return;
-    if (!allowed.has(n)) foreign = true;
-  });
-  if (foreign) {
-    return {
-      ok: false,
-      status: 422,
-      error: `cannot revert: '${identifier}' is referenced outside <img src={${identifier}}>`,
-    };
-  }
+  const targets = imports.filter((imp) => importAssetPath(imp.source, sourceRel) === assetPath);
+  if (targets.length === 0) return { ok: true, source };
 
   const splices: Splice[] = [];
+  let revertedImg = false;
 
-  for (const use of imgUses) {
-    const opening = use.element.openingElement;
-    const hint = readJsxStringAttr(opening, 'alt') ?? '';
-    const width = readStyleNumericDim(opening, 'width');
-    const height = readStyleNumericDim(opening, 'height');
-    splices.push(spliceRange(use.element, buildPlaceholderReplacement(hint, width, height)));
+  for (const target of targets) {
+    const identifier = target.defaultIdent;
+    if (identifier) {
+      const importLocal = (() => {
+        for (const spec of target.node.specifiers) {
+          if (t.isImportDefaultSpecifier(spec) && spec.local.name === identifier) return spec.local;
+        }
+        return null;
+      })();
+
+      const imgUses = collectImgSrcUses(ast, identifier);
+      const allowed = new Set<t.Identifier>(imgUses.map((u) => u.identNode));
+      if (importLocal) allowed.add(importLocal);
+
+      let foreign = false;
+      walkAll(ast, (n) => {
+        if (!t.isIdentifier(n) || n.name !== identifier) return;
+        if (!allowed.has(n)) foreign = true;
+      });
+      if (foreign) {
+        return {
+          ok: false,
+          status: 422,
+          error: `cannot revert: '${identifier}' is referenced outside <img src={${identifier}}>`,
+        };
+      }
+
+      for (const use of imgUses) {
+        const opening = use.element.openingElement;
+        const hint = readJsxStringAttr(opening, 'alt') ?? '';
+        const width = readStyleNumericDim(opening, 'width');
+        const height = readStyleNumericDim(opening, 'height');
+        splices.push(spliceRange(use.element, buildPlaceholderReplacement(hint, width, height)));
+        revertedImg = true;
+      }
+    }
+
+    const importNode = target.node;
+    const importFrom = importNode.start ?? 0;
+    let importTo = importNode.end ?? 0;
+    if (source[importTo] === '\n') importTo += 1;
+    splices.push({ from: importFrom, to: importTo, text: '' });
   }
 
-  const importNode = target.node;
-  const importFrom = importNode.start ?? 0;
-  let importTo = importNode.end ?? 0;
-  if (source[importTo] === '\n') importTo += 1;
-  splices.push({ from: importFrom, to: importTo, text: '' });
-
-  const ensureSplice = planEnsureImagePlaceholderImport(ast);
-  if (ensureSplice) splices.push(ensureSplice);
+  if (revertedImg) {
+    const ensureSplice = planEnsureImagePlaceholderImport(ast);
+    if (ensureSplice) splices.push(ensureSplice);
+  }
 
   return applySplices(source, splices);
 }

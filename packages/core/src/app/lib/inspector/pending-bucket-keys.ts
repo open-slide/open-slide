@@ -8,6 +8,17 @@ export function followBucketKey(aliases: Map<string, string>, key: string): stri
   return current;
 }
 
+export function resolveBucketKey(
+  aliases: Map<string, string>,
+  requested: string,
+  followAlias: boolean,
+  requestedOccupied = false,
+): string {
+  if (!followAlias) return requested;
+  if (requestedOccupied) return requested;
+  return followBucketKey(aliases, requested);
+}
+
 export function recordBucketMove(aliases: Map<string, string>, from: string, to: string): void {
   aliases.set(from, to);
 }
