@@ -9,7 +9,7 @@ import {
   MANAGED_CORE_ENV,
   RESTART_EXIT_CODE,
   SHUTDOWN_GRACE_MS,
-} from '../../../../packages/core/src/supervision';
+} from '../../../../packages/shared/src/supervision';
 import type { ServerStatus } from '../shared/types';
 import { errorMessage } from './errors';
 import { stripAnsi } from './process';

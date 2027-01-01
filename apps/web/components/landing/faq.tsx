@@ -6,19 +6,23 @@ export type QA = { q: string; a: string };
 export const faqs: QA[] = [
   {
     q: 'What is open-slide?',
-    a: 'A slide framework where every deck is React code on a 1920×1080 canvas — versioned in your repo and written by you or your agent.',
+    a: 'A slide framework where every deck is React or Svelte code on a 1920×1080 canvas — versioned in your repo and written by you or your agent.',
   },
   {
     q: 'How is it different from Reveal.js or Slidev?',
-    a: 'They lean on Markdown or preset layouts. open-slide gives each page a full React component: fewer guardrails, more control.',
+    a: 'They lean on Markdown or preset layouts. open-slide gives each page a full React or Svelte component: fewer guardrails, more control.',
   },
   {
     q: 'Which agents work with open-slide?',
-    a: 'Any agent that edits React, including Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Windsurf, and Zed.',
+    a: 'Any agent that edits React or Svelte, including Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Windsurf, and Zed.',
   },
   {
-    q: 'Do I need to know React?',
-    a: 'No. Describe the slides, let your agent write them, then adjust visually in the browser. Knowing React just takes you further.',
+    q: 'Do I need to know React or Svelte?',
+    a: 'No. Describe the slides, let your agent write them, then adjust visually in the browser. Knowing either framework just takes you further.',
+  },
+  {
+    q: 'Is open-slide open source?',
+    a: 'Yes. open-slide is MIT-licensed. The React runtime ships as @open-slide/react, the Svelte runtime as @open-slide/svelte, and the scaffolder as @open-slide/cli. Existing @open-slide/core installations continue to work. Source lives at github.com/open-slide/open-slide.',
   },
 ];
 

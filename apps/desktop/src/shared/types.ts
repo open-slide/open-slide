@@ -1,4 +1,4 @@
-import type { HapticPattern } from '../../../../packages/core/src/app/lib/desktop-host';
+import type { HapticPattern } from '../../../../packages/react/src/app/lib/desktop-host';
 
 export type {
   DesktopHost,
@@ -7,7 +7,7 @@ export type {
   UnsavedGuard,
   UnsavedOutcome,
   UnsavedStatus,
-} from '../../../../packages/core/src/app/lib/desktop-host';
+} from '../../../../packages/react/src/app/lib/desktop-host';
 
 export const TAB_STRIP_HEIGHT = 40;
 

@@ -3,7 +3,14 @@ import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { installSkillsFromCore, sanitizeDirName } from './init.ts';
+import { installReactSkills, runtimePackage, sanitizeDirName } from './init.ts';
+
+describe('runtimePackage', () => {
+  it('maps framework choices to their runtime packages', () => {
+    expect(runtimePackage('react')).toBe('@open-slide/react');
+    expect(runtimePackage('svelte')).toBe('@open-slide/svelte');
+  });
+});
 
 describe('sanitizeDirName', () => {
   it('leaves safe names untouched', () => {
@@ -93,7 +100,7 @@ describe('sanitizeDirName', () => {
   });
 });
 
-describe('installSkillsFromCore', () => {
+describe('installReactSkills', () => {
   let root: string;
 
   afterEach(async () => {
@@ -108,14 +115,14 @@ describe('installSkillsFromCore', () => {
 
   const read = (rel: string) => readFile(join(root, rel), 'utf8');
 
-  it('copies skills from the installed core and links them for Claude', async () => {
+  it('copies skills from the installed React runtime and links them for Claude', async () => {
     root = await mkdtemp(join(tmpdir(), 'open-slide-init-'));
     await write('.agents/skills/create-slide/SKILL.md', 'stale');
     await write('.agents/skills/user-skill/SKILL.md', 'mine');
-    await write('node_modules/@open-slide/core/skills/create-slide/SKILL.md', 'fresh');
-    await write('node_modules/@open-slide/core/skills/new-skill/SKILL.md', 'new');
+    await write('node_modules/@open-slide/react/skills/create-slide/SKILL.md', 'fresh');
+    await write('node_modules/@open-slide/react/skills/new-skill/SKILL.md', 'new');
 
-    expect(await installSkillsFromCore(root)).toBe(true);
+    expect(await installReactSkills(root)).toBe(true);
 
     expect(await read('.agents/skills/create-slide/SKILL.md')).toBe('fresh');
     expect(await read('.agents/skills/new-skill/SKILL.md')).toBe('new');
@@ -126,19 +133,19 @@ describe('installSkillsFromCore', () => {
     }
   });
 
-  it('finds core hoisted to a parent node_modules', async () => {
+  it('finds React runtime hoisted to a parent node_modules', async () => {
     root = await mkdtemp(join(tmpdir(), 'open-slide-init-'));
-    await write('node_modules/@open-slide/core/skills/create-slide/SKILL.md', 'hoisted');
+    await write('node_modules/@open-slide/react/skills/create-slide/SKILL.md', 'hoisted');
     await mkdir(join(root, 'decks', 'talk'), { recursive: true });
 
-    expect(await installSkillsFromCore(join(root, 'decks', 'talk'))).toBe(true);
+    expect(await installReactSkills(join(root, 'decks', 'talk'))).toBe(true);
     expect(await read('decks/talk/.agents/skills/create-slide/SKILL.md')).toBe('hoisted');
   });
 
-  it('reports false when core is not installed', async () => {
+  it('reports false when React runtime is not installed', async () => {
     root = await mkdtemp(join(tmpdir(), 'open-slide-init-'));
 
-    expect(await installSkillsFromCore(root)).toBe(false);
+    expect(await installReactSkills(root)).toBe(false);
     expect(existsSync(join(root, '.agents'))).toBe(false);
   });
 });

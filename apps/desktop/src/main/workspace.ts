@@ -14,7 +14,12 @@ import { type RunResult, run, runNodeScript } from './process';
 
 const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
 const IGNORED_ENTRIES = new Set(['.DS_Store', '.git', 'Thumbs.db']);
-const PROVIDED_DEPENDENCIES = new Set(['@open-slide/core', 'react', 'react-dom']);
+const PROVIDED_DEPENDENCIES = new Set([
+  '@open-slide/core',
+  '@open-slide/react',
+  'react',
+  'react-dom',
+]);
 const LOCKFILES: [string, PackageManager][] = [
   ['pnpm-lock.yaml', 'pnpm'],
   ['bun.lock', 'bun'],
@@ -88,7 +93,10 @@ export function inspectWorkspace(dir: string): WorkspaceInspection {
     return { path: resolved, name, kind: 'missing' };
   }
   const pkg = readPackageJson(resolved);
-  if (pkg && dependencyNames(pkg).includes('@open-slide/core')) {
+  if (
+    pkg &&
+    dependencyNames(pkg).some((name) => name === '@open-slide/core' || name === '@open-slide/react')
+  ) {
     return {
       path: resolved,
       name: typeof pkg.name === 'string' ? pkg.name : name,

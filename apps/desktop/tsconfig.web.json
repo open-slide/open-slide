@@ -15,7 +15,7 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
     "paths": {
-      "@/*": ["../../packages/core/src/app/*"]
+      "@/*": ["../../packages/react/src/app/*"]
     },
     "types": ["vite/client"]
   },

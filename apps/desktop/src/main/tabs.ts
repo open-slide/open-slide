@@ -7,7 +7,7 @@ import {
   type WebContents,
   WebContentsView,
 } from 'electron';
-import { deckIdFromPath, isHomePath } from '../../../../packages/core/src/app/lib/desktop-routes';
+import { deckIdFromPath, isHomePath } from '../../../../packages/react/src/app/lib/desktop-routes';
 import {
   type Backdrop,
   SPARE_PATH,

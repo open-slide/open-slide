@@ -1,8 +1,8 @@
-@import "../../../../packages/core/src/app/styles.css";
+@import "../../../../packages/react/src/app/styles.css";
 
 @source "./";
-@source "../../../../packages/core/src/app/components/ui";
-@source "../../../../packages/core/src/app/components/agent/provider-logo.tsx";
+@source "../../../../packages/react/src/app/components/ui";
+@source "../../../../packages/react/src/app/components/agent/provider-logo.tsx";
 
 html,
 body,

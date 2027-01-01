@@ -11,7 +11,7 @@ pnpm --filter desktop dist      # installers
 ```
 
 - `src/main`: window, tabs (one `WebContentsView` each), dev server supervisor, workspace init/install, skills sync, agent sign-in, telemetry.
-- `src/preload/view.ts`: the `window.openSlideDesktop` bridge read by `packages/core/src/app/lib/desktop.ts`.
+- `src/preload/view.ts`: the `window.openSlideDesktop` bridge read by `packages/react/src/app/lib/desktop.ts`.
 - `src/renderer`: tab strip, welcome, and settings, built from core's UI primitives and tokens.
 - Closing or reloading a tab, switching workspaces, and quitting first ask each tab to save or discard unsaved work (`src/main/unsaved.ts`).
 - First launch plays a full-screen intro, then a short tour. **Help → Welcome to open-slide** replays both.

@@ -36,7 +36,7 @@ export function Footer() {
         <FooterCol
           title="Packages"
           links={[
-            ['@open-slide/core', 'https://www.npmjs.com/package/@open-slide/core'],
+            ['@open-slide/react', 'https://www.npmjs.com/package/@open-slide/react'],
             ['@open-slide/cli', 'https://www.npmjs.com/package/@open-slide/cli'],
           ]}
         />

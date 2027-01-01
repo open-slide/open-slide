@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
 import type { Plugin } from 'vite';
 
-const coreApp = resolve(import.meta.dirname, '../../packages/core/src/app');
+const coreApp = resolve(import.meta.dirname, '../../packages/react/src/app');
 
 const CSP = [
   "default-src 'self'",

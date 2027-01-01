@@ -13,7 +13,7 @@ import {
   systemPreferences,
   type WebContents,
 } from 'electron';
-import { AGENT_MODULES_ENV } from '../../../../packages/core/src/supervision';
+import { AGENT_MODULES_ENV } from '../../../../packages/shared/src/supervision';
 import {
   AGENT_IDS,
   type AgentId,
