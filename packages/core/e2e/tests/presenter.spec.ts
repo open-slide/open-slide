@@ -56,6 +56,7 @@ test.describe('presenter view', () => {
           const got: unknown[] = [];
           const channel = new BroadcastChannel('open-slide:presenter:alpha');
           channel.onmessage = (e) => {
+            if (e.data.type === 'request-state') return;
             got.push(e.data);
             if (got.length === 3) resolve(got);
           };
