@@ -18,6 +18,7 @@ pnpm + Turbo monorepo.
 | `apps/demo` | private | React dogfood target consuming `@open-slide/react` via `workspace:*`. |
 | `apps/svelte-demo` | private | Svelte dogfood target consuming `@open-slide/svelte` via `workspace:*`. |
 | `apps/web` | private | Marketing site (Next.js). |
+| `apps/desktop` | private | Electron app: tabs per deck, native window material, bundled agent SDKs. Runs every workspace on the core it ships. |
 
 Shared config: `biome.json`, `turbo.json`, `pnpm-workspace.yaml`, `tsconfig` per package.
 

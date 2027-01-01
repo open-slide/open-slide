@@ -26,7 +26,7 @@ export function HeroActions() {
   return (
     <div className="flex flex-col items-center gap-5">
       <div className="flex flex-col items-center gap-3 sm:flex-row">
-        <ButtonLink href="/docs" size="lg">
+        <ButtonLink href="/docs" size="lg" arrow>
           Get started
         </ButtonLink>
         <CopyCommand command="npx @open-slide/cli init" location="hero" size="lg" />
@@ -36,14 +36,13 @@ export function HeroActions() {
         type="button"
         onClick={copyPrompt}
         aria-label="Copy agent setup prompt"
-        className="group inline-flex items-center gap-1.5 text-[13px] text-[color:var(--color-muted)] transition-colors hover:text-[color:var(--color-text)]"
+        className="group inline-flex items-center text-[13px]"
       >
-        <span>Using an agent?</span>
         <span
           key={copied ? 'copied' : 'idle'}
           className="swap-in font-medium text-[color:var(--color-text-soft)] underline decoration-[color:var(--color-rule)] underline-offset-4 transition-colors group-hover:text-[color:var(--color-text)] group-hover:decoration-[color:var(--color-dim)]"
         >
-          {copied ? 'Prompt copied' : 'Copy the setup prompt instead'}
+          {copied ? 'Prompt copied' : 'Or copy the prompt for your agent'}
         </span>
         <span className="sr-only" aria-live="polite">
           {copied ? 'Copied' : ''}

@@ -66,7 +66,7 @@ const jsonLd = [
     '@type': 'HowTo',
     name: 'Author a slide deck with open-slide',
     description:
-      'Scaffold an open-slide workspace, ask an AI agent to draft slides, then iterate visually in the browser.',
+      'Scaffold an open-slide workspace, ask an AI agent to draft slides, then present them from the browser.',
     totalTime: 'PT2M',
     supply: [
       { '@type': 'HowToSupply', name: 'Node.js 18+' },
@@ -88,8 +88,8 @@ const jsonLd = [
       {
         '@type': 'HowToStep',
         position: 3,
-        name: 'Edit, comment, apply',
-        text: 'Click any element to tweak it visually, or leave an @slide-comment marker and run /apply-comments to let the agent rewrite the source.',
+        name: 'Present it live',
+        text: 'Press F to play the deck fullscreen, and P to open the presenter view with speaker notes, a next-slide preview, and a timer.',
       },
     ],
   },
@@ -121,10 +121,10 @@ export default async function HomePage() {
         <Hero />
         <HowItWorks />
         <Features />
-        <UsedBy />
+        <UsedBy githubStars={githubStars} />
         <FAQ />
-        <Support />
         <GetStarted />
+        <Support />
       </main>
       <Footer />
     </>

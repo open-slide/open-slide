@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useHistory } from '@/components/history-provider';
 import { SaveCard } from '@/components/panel/save-card';
 import { useDesignPanelState } from '@/components/style-panel/design-provider';
@@ -28,8 +28,19 @@ export function SaveBar() {
     await Promise.all(tasks).catch(() => {});
   };
 
+  // An undo or redo pressed while a write is in flight runs once it lands,
+  // so stepping quickly through history never drops a keystroke.
+  const queuedRef = useRef<'undo' | 'redo' | null>(null);
   useEffect(() => {
-    if (!insp.active || committing) return;
+    if (committing || !queuedRef.current) return;
+    const step = queuedRef.current;
+    queuedRef.current = null;
+    if (step === 'redo') history.redo();
+    else history.undo();
+  }, [committing, history]);
+
+  useEffect(() => {
+    if (!insp.active) return;
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       if (isTypingTarget(event.target) && event.key.toLowerCase() !== 's') return;
@@ -43,8 +54,12 @@ export function SaveBar() {
       if (key === 'z' || (key === 'y' && event.ctrlKey)) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (event.shiftKey || key === 'y') history.redo();
+        const step = event.shiftKey || key === 'y' ? 'redo' : 'undo';
+        if (committing) queuedRef.current = step;
+        else if (step === 'redo') history.redo();
         else history.undo();
+      } else if (committing) {
+        return;
       } else if (key === 's') {
         event.preventDefault();
         event.stopImmediatePropagation();

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { findSpawnableCli, importWorkspacePackage } from '../detect.ts';
+import { findSpawnableCli, importAgentPackage } from '../detect.ts';
 import { extractQuestionBlock, TEXT_QUESTIONS_INSTRUCTION } from '../prompt.ts';
 import {
   type AgentProvider,
@@ -10,8 +10,23 @@ import {
   type ProviderRunOptions,
   ProviderUnavailableError,
 } from '../provider.ts';
-import { type AgentModelOption, isAgentEffort } from '../types.ts';
-import type { CodexItem, CodexSdkModule, CodexThreadEvent } from './sdk-types.ts';
+import { newId } from '../store.ts';
+import { type AgentModelOption, type AgentPermissionMode, isAgentEffort } from '../types.ts';
+import type {
+  CodexItem,
+  CodexSdkModule,
+  CodexThreadEvent,
+  CodexThreadOptions,
+} from './sdk-types.ts';
+
+// `codex exec` has no channel to ask for approval mid-turn, so each mode is a
+// sandbox: supervised keeps Codex read-only and leaves the edits to the user.
+const CODEX_SANDBOXES: Record<AgentPermissionMode, CodexThreadOptions['sandboxMode']> = {
+  supervised: 'read-only',
+  acceptEdits: 'workspace-write',
+  auto: 'workspace-write',
+  fullAccess: 'danger-full-access',
+};
 
 const CODEX_SDK_PACKAGE = '@openai/codex-sdk';
 
@@ -61,15 +76,19 @@ async function readCodexModels(): Promise<AgentModelOption[]> {
 }
 
 // The Codex SDK only reports completed items (no token deltas), so each
-// agent message lands as one finished block.
+// agent message lands as one finished block. Codex numbers items from
+// `item_0` again on every turn, so its ids can't key transcript items.
 export function createCodexMapper(emit: (event: ProviderEvent) => void) {
-  const started = new Set<string>();
+  const toolIds = new Map<string, string>();
   let resultSeen = false;
 
   const startTool = (item: CodexItem, name: string, title: string, detail: string | null) => {
-    if (started.has(item.id)) return;
-    started.add(item.id);
-    emit({ type: 'tool-start', id: item.id, name, title, detail });
+    const known = toolIds.get(item.id);
+    if (known) return known;
+    const id = newId('c');
+    toolIds.set(item.id, id);
+    emit({ type: 'tool-start', id, name, title, detail });
+    return id;
   };
 
   const describe = (item: CodexItem): { name: string; title: string; detail: string | null } => {
@@ -98,8 +117,9 @@ export function createCodexMapper(emit: (event: ProviderEvent) => void) {
         const asked = extractQuestionBlock(item.text);
         const text = asked ? asked.text : item.text;
         if (text) {
-          emit({ type: 'text-start', id: item.id });
-          emit({ type: 'text-end', id: item.id, text });
+          const id = newId('t');
+          emit({ type: 'text-start', id });
+          emit({ type: 'text-end', id, text });
         }
         if (asked) emit({ type: 'questions', questions: asked.questions });
         return;
@@ -112,10 +132,10 @@ export function createCodexMapper(emit: (event: ProviderEvent) => void) {
       case 'mcp_tool_call':
       case 'web_search': {
         const { name, title, detail } = describe(item);
-        startTool(item, name, title, detail);
+        const id = startTool(item, name, title, detail);
         if (phase === 'completed') {
           const status = 'status' in item ? item.status : 'completed';
-          emit({ type: 'tool-end', id: item.id, ok: status !== 'failed' });
+          emit({ type: 'tool-end', id, ok: status !== 'failed' });
         }
         return;
       }
@@ -174,7 +194,7 @@ export function createCodexProvider(): AgentProvider {
     cliCommand: 'codex',
     models: readCodexModels,
     async run(opts: ProviderRunOptions): Promise<void> {
-      const sdk = await importWorkspacePackage<CodexSdkModule>(opts.cwd, CODEX_SDK_PACKAGE);
+      const sdk = await importAgentPackage<CodexSdkModule>(opts.cwd, CODEX_SDK_PACKAGE);
       if (!sdk || typeof sdk.Codex !== 'function') throw new ProviderUnavailableError(this);
 
       const localCli = findSpawnableCli('codex');
@@ -182,7 +202,7 @@ export function createCodexProvider(): AgentProvider {
       const threadOptions = {
         workingDirectory: opts.cwd,
         skipGitRepoCheck: true,
-        sandboxMode: 'workspace-write' as const,
+        sandboxMode: CODEX_SANDBOXES[opts.permissionMode],
         approvalPolicy: 'never' as const,
         ...(opts.model ? { model: opts.model } : {}),
         ...(opts.effort ? { modelReasoningEffort: opts.effort } : {}),

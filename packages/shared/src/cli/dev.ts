@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { InlineConfig } from 'vite';
 import { createServer, mergeConfig } from 'vite';
-import { DEV_SUPERVISED_ENV, RESTART_EXIT_CODE } from '../vite/restart-routes.ts';
+import { DEV_SUPERVISED_ENV, RESTART_EXIT_CODE } from '../supervision.ts';
 
 export interface DevOptions {
   port?: number;

@@ -20,10 +20,12 @@ function resolved(id: string): string {
 type Frontmatter = {
   name: string;
   description: string;
+  mode: 'dark' | 'light' | null;
 };
 
 type ParsedTheme = {
   id: string;
+  file: string;
   frontmatter: Frontmatter;
   body: string;
   demoAbs: string | null;
@@ -54,6 +56,7 @@ function parseFrontmatter(raw: string, themeId: string): { fm: Frontmatter; body
     fm: {
       name: data.name || themeId,
       description: data.description || '',
+      mode: data.mode === 'dark' || data.mode === 'light' ? data.mode : null,
     },
     body: body.trim(),
   };
@@ -69,6 +72,7 @@ async function findThemes(userCwd: string, themesDir: string): Promise<string[]>
 async function readTheme(
   mdAbs: string,
   themesRoot: string,
+  userCwd: string,
   demoExtensions: readonly string[],
 ): Promise<ParsedTheme> {
   const id = path.basename(mdAbs, '.md');
@@ -83,7 +87,8 @@ async function readTheme(
       break;
     }
   }
-  return { id, frontmatter: fm, body, demoAbs };
+  const file = normalizePath(path.relative(userCwd, mdAbs));
+  return { id, file, frontmatter: fm, body, demoAbs };
 }
 
 function generateThemesModule(themes: ParsedTheme[], isDev: boolean): string {
@@ -91,6 +96,8 @@ function generateThemesModule(themes: ParsedTheme[], isDev: boolean): string {
     id: t.id,
     name: t.frontmatter.name,
     description: t.frontmatter.description,
+    mode: t.frontmatter.mode,
+    file: t.file,
     body: t.body,
     hasDemo: t.demoAbs !== null,
   }));
@@ -139,7 +146,9 @@ export function themesPlugin(opts: ThemesPluginOptions): Plugin {
     async load(id) {
       if (id !== resolved(THEMES_VMOD)) return null;
       const files = await findThemes(userCwd, themesDir);
-      const themes = await Promise.all(files.map((f) => readTheme(f, themesRoot, demoExtensions)));
+      const themes = await Promise.all(
+        files.map((f) => readTheme(f, themesRoot, userCwd, demoExtensions)),
+      );
       return generateThemesModule(themes, isDev);
     },
     configureServer(server) {

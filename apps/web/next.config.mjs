@@ -7,6 +7,10 @@ const withMDX = createMDX();
 const config = {
   reactStrictMode: true,
   skipTrailingSlashRedirect: true,
+  // /changelog re-renders at runtime (ISR) and reads these via a path the tracer can't follow.
+  outputFileTracingIncludes: {
+    '/changelog': ['../../packages/core/CHANGELOG.md', '../../packages/core/package.json'],
+  },
   turbopack: {
     rules: {
       '*.wgsl': wgslTurbopackRule({ minify: true }),

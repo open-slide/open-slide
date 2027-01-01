@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
+import { ContributorsStat } from '@/components/changelog/contributors-stat';
 import { Timeline } from '@/components/changelog/timeline';
 import { Footer } from '@/components/landing/footer';
 import { Nav } from '@/components/landing/nav';
 import { ScrollReveal } from '@/components/landing/scroll-reveal';
-import { contributorCount, eras, latestVersion } from '@/lib/changelog';
+import { contributors, eras, latestVersion } from '@/lib/changelog';
 import { coreDir, readCoreRelease } from '@/lib/changelog-source';
 import { fetchGitHubStars, formatStarCount } from '@/lib/github';
 import { gitConfig } from '@/lib/shared';
@@ -18,6 +19,8 @@ export const metadata: Metadata = {
   openGraph: { title: 'Changelog — open-slide', description, url: '/changelog' },
 };
 
+const firstCommit = new Date('2026-04-19T00:00:00Z');
+
 const rawChangelog = `https://github.com/${gitConfig.owner}/${gitConfig.repo}/blob/${gitConfig.branch}/packages/core/CHANGELOG.md`;
 
 export default async function ChangelogPage() {
@@ -28,8 +31,7 @@ export default async function ChangelogPage() {
   const stats = [
     { value: `v${latestVersion}`, label: 'Latest release' },
     { value: String(releaseCount), label: 'Releases' },
-    { value: String(contributorCount), label: 'Contributors' },
-    { value: 'Apr 19, 2026', label: 'First commit' },
+    { value: formatAge(firstCommit, new Date()), label: 'Since Apr 19, 2026' },
   ];
 
   return (
@@ -41,7 +43,7 @@ export default async function ChangelogPage() {
           <section className="pt-20 pb-16 sm:pt-28 sm:pb-24">
             <p className="eyebrow rise">Changelog</p>
             <h1
-              className="rise mt-4 text-balance text-[44px] font-medium leading-[1.02] tracking-[-0.04em] text-[color:var(--color-text)] sm:text-[60px]"
+              className="display rise mt-5 text-balance text-[46px] leading-[1.02] text-[color:var(--color-text)] sm:text-[68px]"
               style={{ animationDelay: '80ms' }}
             >
               Every release, written up.
@@ -58,16 +60,12 @@ export default async function ChangelogPage() {
               className="rise mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-[color:var(--color-rule-soft)] shadow-[var(--shadow-edge)] sm:grid-cols-4"
               style={{ animationDelay: '240ms' }}
             >
-              {stats.map((stat) => (
-                <div
-                  key={stat.label}
-                  className="flex flex-col gap-1 bg-[color:var(--color-panel)] px-4 py-4"
-                >
-                  <dt className="caption order-2">{stat.label}</dt>
-                  <dd className="nums order-1 font-[family-name:var(--font-mono)] text-[17px] font-medium text-[color:var(--color-text)]">
-                    {stat.value}
-                  </dd>
-                </div>
+              {stats.slice(0, 2).map((stat) => (
+                <Stat key={stat.label} {...stat} />
+              ))}
+              <ContributorsStat contributors={contributors} />
+              {stats.slice(2).map((stat) => (
+                <Stat key={stat.label} {...stat} />
               ))}
             </dl>
 
@@ -94,5 +92,33 @@ export default async function ChangelogPage() {
       </main>
       <Footer />
     </>
+  );
+}
+
+function formatAge(from: Date, to: Date): string {
+  let months =
+    (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + (to.getUTCMonth() - from.getUTCMonth());
+  if (to.getUTCDate() < from.getUTCDate()) months -= 1;
+  if (months < 1) {
+    const days = Math.max(0, Math.floor((to.getTime() - from.getTime()) / 86_400_000));
+    return `${days} ${days === 1 ? 'day' : 'days'} old`;
+  }
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  const parts = [
+    years > 0 && `${years} ${years === 1 ? 'year' : 'years'}`,
+    rest > 0 && `${rest} ${rest === 1 ? 'month' : 'months'}`,
+  ].filter(Boolean);
+  return `${parts.join(', ')} old`;
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="flex flex-col gap-1 bg-[color:var(--color-panel)] px-4 py-4">
+      <dt className="caption order-2">{label}</dt>
+      <dd className="nums order-1 font-[family-name:var(--font-mono)] text-[17px] font-medium text-[color:var(--color-text)]">
+        {value}
+      </dd>
+    </div>
   );
 }

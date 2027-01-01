@@ -6,15 +6,23 @@ const pluginTransformSource = 'export default [() => <div />];';
 
 type LocTagsTransformResult = null | { code: string; map: null };
 
+function runTransform(userCwd: string, id: string) {
+  const { transform } = locTagsPlugin({ userCwd });
+  if (typeof transform !== 'function') throw new Error('expected transform function');
+  return transform.call({} as never, pluginTransformSource, id, {
+    moduleType: 'tsx',
+    rawId: id,
+    attributes: {},
+    phase: 'evaluation',
+  }) as LocTagsTransformResult;
+}
+
 function transformWithLocTags(id: string) {
   // Force `path.resolve` to return a POSIX slidesRoot so this suite
   // exercises the same code path regardless of host OS.
   const resolveSpy = vi.spyOn(path, 'resolve').mockReturnValue('/repo/slides');
   try {
-    const plugin = locTagsPlugin({ userCwd: '/repo' });
-    const transform = plugin.transform;
-    if (typeof transform !== 'function') throw new Error('expected transform function');
-    return transform.call({} as never, pluginTransformSource, id) as LocTagsTransformResult;
+    return runTransform('/repo', id);
   } finally {
     resolveSpy.mockRestore();
   }
@@ -169,10 +177,7 @@ describe('locTagsPlugin on Windows-style paths', () => {
 
   function transformWithMockedResolve(resolvedSlidesRoot: string, id: string) {
     vi.spyOn(path, 'resolve').mockReturnValue(resolvedSlidesRoot);
-    const plugin = locTagsPlugin({ userCwd: 'C:\\repo' });
-    const transform = plugin.transform;
-    if (typeof transform !== 'function') throw new Error('expected transform function');
-    return transform.call({} as never, pluginTransformSource, id) as LocTagsTransformResult;
+    return runTransform('C:\\repo', id);
   }
 
   function expectTagged(resolvedSlidesRoot: string, id: string) {

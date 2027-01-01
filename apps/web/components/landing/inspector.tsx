@@ -212,7 +212,7 @@ export function VisualEditorVisual() {
           <TypographyRows size={sizeLabel} />
         </Section>
         <Section title="Color">
-          <ColorRow label="Text" value="#DE3B3D" />
+          <ColorRow label="Text" value="#FE5226" />
           <ColorRow label="Background" value="#FFFFFF" dim />
         </Section>
         <Section

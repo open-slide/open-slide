@@ -1056,7 +1056,7 @@ function collectTextAtoms(
   if (rects.length === 0) return;
   const whiteSpace = cs.whiteSpace;
   const preserve = whiteSpace.startsWith('pre') && whiteSpace !== 'pre-line';
-  const style = runStyle(ctx, cs, inherited);
+  const style: RunStyle = { ...runStyle(ctx, cs, inherited), link: linkOf(node) };
   const styleKey = JSON.stringify(style);
   const transform = cs.textTransform;
   const transformed = applyTextTransform(text, transform);
@@ -1088,6 +1088,25 @@ function collectTextAtoms(
       : applyTextTransform(segment, transform);
     atoms.push({ text: piece, rect: rel(ctx, r), styleKey, style, preserveSpaces: preserve });
   }
+}
+
+function linkOf(node: Text): string | null {
+  const anchor = node.parentElement?.closest('a[href]');
+  if (!(anchor instanceof HTMLAnchorElement)) return null;
+  return exportableHref(anchor.href, window.location.origin);
+}
+
+// Same-origin links (in-app routes, `#hash`) point at the dev server and would be dead in the file.
+export function exportableHref(href: string, origin: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  if (url.protocol === 'mailto:') return href;
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  return url.origin === origin ? null : href;
 }
 
 function runStyle(ctx: Ctx, cs: CSSStyleDeclaration, inherited: Inherited): RunStyle {
@@ -1152,6 +1171,42 @@ const NUMBER_SCHEMES: Record<string, string> = {
 
 const BULLET_CHARS: Record<string, string> = { disc: '•', circle: '○', square: '▪' };
 
+/**
+ * Arial's bullet ink ends 0.30 em after the glyph origin (616 / 2048 units).
+ * PPTX places the text `indent` px after that origin, so the visible gap is
+ * `indent - 0.30 em`; #637 measured ~4 px instead of the ~15 px Chrome draws.
+ */
+const BULLET_INK_EM = 0.3;
+
+/**
+ * White space Chrome leaves between a disc marker and the text (#637): with
+ * `o = floor(ascent * 2 / 3)` the disc starts `o + 7` px before the text and is
+ * `floor((o + 1) / 2)` px wide, so the gap is `o + 7 - floor((o + 1) / 2)`.
+ * The 7 px do not scale with the font size.
+ */
+export function charBulletGapPx(ascentPx: number): number {
+  const o = Math.floor(ascentPx * (2 / 3));
+  return o + 7 - Math.floor((o + 1) / 2);
+}
+
+/** PPTX indentation from the bullet origin to the text for a char marker. */
+export function charBulletWidthPx(sizePx: number, ascentPx: number): number {
+  return charBulletGapPx(ascentPx) + BULLET_INK_EM * sizePx;
+}
+
+/** Chrome's rounded font ascent in px, or null when the canvas is unavailable. */
+function measureFontAscent(ctx: Ctx, cs: CSSStyleDeclaration): number | null {
+  const c = ctx.measureCanvas;
+  if (!c) return null;
+  try {
+    c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const ascent = c.measureText('Ag').fontBoundingBoxAscent;
+    return Number.isFinite(ascent) && ascent > 0 ? ascent : null;
+  } catch {
+    return null;
+  }
+}
+
 function bulletFor(
   ctx: Ctx,
   m: Measured,
@@ -1181,7 +1236,11 @@ function bulletFor(
   }
   const char = BULLET_CHARS[type];
   if (!char) return null;
-  return { bullet: { kind: 'char', char, color, font: 'Arial' }, width: size * 0.5 };
+  // Only the preview canvas knows the real ascent; without it keep the
+  // historical 0.5 em width rather than guessing a platform font metric.
+  const ascent = measureFontAscent(ctx, cs);
+  const width = ascent === null ? size * 0.5 : charBulletWidthPx(size, ascent);
+  return { bullet: { kind: 'char', char, color, font: 'Arial' }, width };
 }
 
 function measureText(ctx: Ctx, cs: CSSStyleDeclaration, text: string): number {

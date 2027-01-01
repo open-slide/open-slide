@@ -22,28 +22,24 @@ const agents: Agent[] = [
 
 export function AgentLogos() {
   return (
-    <ul className="grid w-full grid-cols-4 gap-y-4 sm:grid-cols-7 sm:gap-y-0">
+    <ul className="grid w-full grid-cols-7">
       {agents.map((agent) => (
         <li key={agent.file} className="flex justify-center">
           <a
             href={agent.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="group/agent pressable flex w-[72px] flex-col items-center gap-2.5 rounded-xl py-3 text-[color:var(--color-muted)] hover:bg-[color:var(--color-panel)] hover:text-[color:var(--color-text)] hover:shadow-[var(--shadow-edge)]"
+            aria-label={agent.name}
+            title={agent.name}
+            className="group/agent pressable flex size-10 items-center justify-center rounded-xl hover:bg-[color:var(--color-panel)] hover:shadow-[var(--shadow-edge)] sm:size-14"
           >
-            <span className="flex h-7 items-center">
-              <img
-                src={`/assets/${agent.file}.svg`}
-                alt=""
-                aria-hidden
-                className={`agent-mono h-6 w-auto transition-[filter,opacity] duration-300 group-hover/agent:opacity-100 ${
-                  agent.colored ? 'group-hover/agent:[filter:none]' : ''
-                }`}
-              />
-            </span>
-            <span className="whitespace-nowrap text-[11px] font-medium tracking-[-0.005em]">
-              {agent.name}
-            </span>
+            <img
+              src={`/assets/${agent.file}.svg`}
+              alt=""
+              className={`agent-mono h-6 w-auto transition-[filter,opacity] duration-300 group-hover/agent:opacity-100 sm:h-7 ${
+                agent.colored ? 'group-hover/agent:[filter:none]' : ''
+              }`}
+            />
           </a>
         </li>
       ))}

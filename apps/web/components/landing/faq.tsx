@@ -1,28 +1,24 @@
 import { FaqItem } from './faq-item';
-import { Container, SectionHeading } from './frame';
+import { Container, SectionFolio } from './frame';
 
 export type QA = { q: string; a: string };
 
 export const faqs: QA[] = [
   {
     q: 'What is open-slide?',
-    a: 'open-slide is a React-first slide framework where each slide is a .tsx file rendered on a fixed 1920×1080 canvas. Decks are arbitrary code — versioned in your repo, reviewable in pull requests, and authored alongside (or by) AI agents like Claude Code, Cursor, Codex, and Gemini.',
+    a: 'A slide framework where every deck is React or Svelte code on a 1920×1080 canvas — versioned in your repo and written by you or your agent.',
   },
   {
-    q: 'How is open-slide different from Reveal.js, Slidev, or Spectacle?',
-    a: 'Other frameworks lean on Markdown, a DSL, or a constrained component library. open-slide gives each slide a full React component on a 1920×1080 canvas, so you can compose any layout, animation, or data visualization you can write in code. The trade-off is fewer guardrails, more control — designed for teams who already think in components.',
+    q: 'How is it different from Reveal.js or Slidev?',
+    a: 'They lean on Markdown or preset layouts. open-slide gives each page a full React or Svelte component: fewer guardrails, more control.',
   },
   {
-    q: 'Which AI coding agents work with open-slide?',
-    a: 'Any agent that edits React works. open-slide ships skills for Claude Code, and the same files are editable by Codex, Cursor, Gemini CLI, OpenCode, Windsurf, Zed, and any other tool that can read and write .tsx files. There is no proprietary protocol — agents work because slides are just code.',
+    q: 'Which agents work with open-slide?',
+    a: 'Any agent that edits React or Svelte, including Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Windsurf, and Zed.',
   },
   {
-    q: 'Do I need to know React to use open-slide?',
-    a: 'Basic React knowledge helps, but agents can author the React for you. Many users describe slides in natural language and let the agent generate the .tsx file, then iterate visually using the in-browser inspector. Knowing React unlocks the ceiling; not knowing it is fine for the floor.',
-  },
-  {
-    q: 'How do I get started with open-slide?',
-    a: 'Run `npx @open-slide/cli init` to scaffold a workspace. The CLI sets up the @open-slide/react runtime, the dev server, and example slides. Open the dev server in your browser, ask your agent to draft a deck, and iterate with the visual inspector or by leaving @slide-comment markers in the source.',
+    q: 'Do I need to know React or Svelte?',
+    a: 'No. Describe the slides, let your agent write them, then adjust visually in the browser. Knowing either framework just takes you further.',
   },
   {
     q: 'Is open-slide open source?',
@@ -34,16 +30,40 @@ export function FAQ() {
   return (
     <section id="faq">
       <Container className="pb-24 sm:pb-32">
-        <SectionHeading eyebrow="FAQ" title="Questions, answered." />
+        <div data-reveal>
+          <SectionFolio index={4} label="FAQ" />
+        </div>
 
-        <dl
-          data-reveal="stagger"
-          className="mx-auto max-w-[760px] divide-y divide-[color:var(--color-rule-soft)] border-y border-[color:var(--color-rule-soft)]"
-        >
-          {faqs.map((item, idx) => (
-            <FaqItem key={item.q} item={item} index={idx} />
-          ))}
-        </dl>
+        <div className="mt-12 grid grid-cols-1 gap-x-10 gap-y-10 sm:mt-16 lg:grid-cols-12">
+          <div data-reveal="stagger" className="flex flex-col gap-5 lg:col-span-4">
+            <h2 className="display text-balance text-[36px] leading-[1.04] text-[color:var(--color-text)] sm:text-[48px] lg:text-[56px]">
+              Questions, answered.
+            </h2>
+            <a
+              href="https://github.com/open-slide/open-slide/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group inline-flex items-center gap-1.5 self-start text-[15px] font-medium text-[color:var(--color-muted)] transition-colors hover:text-[color:var(--color-text)]"
+            >
+              Open an issue
+              <span
+                aria-hidden
+                className="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+              >
+                ↗
+              </span>
+            </a>
+          </div>
+
+          <dl
+            data-reveal="stagger"
+            className="divide-y divide-[color:var(--color-rule-soft)] border-y border-[color:var(--color-rule-soft)] lg:col-span-8"
+          >
+            {faqs.map((item, idx) => (
+              <FaqItem key={item.q} item={item} index={idx} />
+            ))}
+          </dl>
+        </div>
       </Container>
     </section>
   );

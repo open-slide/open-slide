@@ -10,3 +10,4 @@ packages/cli/templates/svelte/.agents/skills
 packages/react/e2e/.scratch
 playwright-report
 test-results
+apps/desktop/release

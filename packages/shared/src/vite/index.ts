@@ -1,3 +1,4 @@
+export * from '../supervision.ts';
 export {
   type ApiContext,
   type ApiPluginOptions,
@@ -21,6 +22,7 @@ export {
   serializeDesign,
   type WriteResult,
 } from './design-plugin.ts';
+export { withFileLock } from './file-lock.ts';
 export { registerFolderRoutes } from './folder-routes.ts';
 export {
   type ApplyNotesEditResult,
@@ -39,8 +41,7 @@ export {
 } from './open-slide-plugin.ts';
 export { hasRecentWrite, RECENT_WRITE_WINDOW_MS, recordWrite } from './recent-writes.ts';
 export {
-  DEV_SUPERVISED_ENV,
-  RESTART_EXIT_CODE,
+  executionId,
   registerRestartRoutes,
 } from './restart-routes.ts';
 export {

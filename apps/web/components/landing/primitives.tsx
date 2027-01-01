@@ -15,7 +15,7 @@ import {
 } from 'react';
 import { highlight } from './code-highlight';
 
-const ACCENT = '#de3b3d';
+const ACCENT = '#fe5226';
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const MONO = 'var(--font-mono), ui-monospace, monospace';
 const NONE: readonly number[] = [];
@@ -167,7 +167,10 @@ const MORPH_PULSE = [
 ];
 const MORPH_CUES = [2000] as const;
 const MORPH_LOOP = 4000;
+const MORPH_EASE = 'cubic-bezier(0.4, 0, 0.2, 1)';
 
+const CODE_LINE_HEIGHT = 19;
+const CODE_CHROME_HEIGHT = 84;
 const MAX_LINES = Math.max(
   pageLines(PAGE_VARIANTS[0]).length,
   STEP_LINES.length,
@@ -187,7 +190,7 @@ function PagePanel({ active }: PanelProps) {
         pulseLines={PAGE_PULSE}
         pulseKey={phase}
       />
-      <OutputWindow caption="Edit the file and the canvas re-renders. Anything you can write in React goes on a page.">
+      <OutputWindow>
         <Stage name="hello" counter="01 / 01">
           <div className="absolute top-1/2 left-[6.25cqw] flex -translate-y-1/2 flex-col gap-[1.6cqw]">
             <h1
@@ -248,7 +251,7 @@ function StepPanel({ active }: PanelProps) {
         pulseLines={phase > 0 ? [STEP_FIRST_LINE + phase - 1] : NONE}
         pulseKey={tick}
       />
-      <OutputWindow caption="Each → reveals the next beat on the same page. Jumping in from the overview shows it complete.">
+      <OutputWindow>
         <Stage name="beats" counter="01 / 01">
           <Headline>Three beats.</Headline>
           <Rows items={STEP_ROWS} revealed={phase} />
@@ -271,7 +274,7 @@ function TransitionPanel({ active }: PanelProps) {
         pulseLines={TRANSITION_PULSE}
         pulseKey={tick}
       />
-      <OutputWindow caption="One transition per deck, declared next to the pages. The incoming page rises in over the outgoing one.">
+      <OutputWindow>
         <Stage name={agenda ? 'agenda' : 'cover'} counter={agenda ? '02 / 02' : '01 / 02'}>
           <div className="absolute inset-0">{agenda ? <CoverPage /> : <AgendaPage />}</div>
           <div key={tick} className="page-enter absolute inset-0 bg-white">
@@ -287,6 +290,7 @@ function TransitionPanel({ active }: PanelProps) {
 function MorphPanel({ active }: PanelProps) {
   const { phase, tick } = useLoop(active, MORPH_CUES, MORPH_LOOP);
   const detail = phase === 1;
+  const cut = tick > 0;
 
   return (
     <>
@@ -296,27 +300,30 @@ function MorphPanel({ active }: PanelProps) {
         pulseLines={MORPH_PULSE[phase]}
         pulseKey={tick}
       />
-      <OutputWindow caption="Wrap the same object on two pages with one id. Across the cut it glides instead of fading.">
+      <OutputWindow>
         <Stage name={detail ? 'detail' : 'cover'} counter={detail ? '02 / 02' : '01 / 02'}>
-          {detail ? (
-            <p
-              className="absolute top-[17.6cqw] left-[6.25cqw]"
-              style={{ fontSize: '2.4cqw', color: '#404040' }}
-            >
-              Same id, two pages. One object.
-            </p>
-          ) : null}
-          <h1
-            className="absolute whitespace-nowrap"
+          <p
+            className="absolute top-[17.6cqw] left-[6.25cqw]"
             style={{
-              left: detail ? '6.25cqw' : '50%',
-              top: detail ? '12cqw' : '50%',
-              transform: detail ? 'translate(0, 0)' : 'translate(-50%, -50%)',
-              fontSize: detail ? '3.33cqw' : '9.8cqw',
+              fontSize: '2.4cqw',
+              color: '#404040',
+              opacity: detail ? 1 : 0,
+              transition: cut ? `opacity ${detail ? '300ms ease 350ms' : '150ms ease'}` : 'none',
+            }}
+          >
+            Same id, two pages. One object.
+          </p>
+          <h1
+            className="absolute top-0 left-0 origin-top-left whitespace-nowrap"
+            style={{
+              transform: detail
+                ? `translate(6.25cqw, 12cqw) translate(0%, 0%) scale(${64 / 188})`
+                : 'translate(50cqw, 28.125cqw) translate(-50%, -50%) scale(1)',
+              fontSize: '9.8cqw',
               fontWeight: 600,
               lineHeight: 1,
               letterSpacing: '-0.04em',
-              transition: `left 700ms ${EASE}, top 700ms ${EASE}, transform 700ms ${EASE}, font-size 700ms ${EASE}`,
+              transition: cut ? `transform 700ms ${MORPH_EASE}` : 'none',
             }}
           >
             Morph.
@@ -463,17 +470,11 @@ function CodeWindow({
 }) {
   return (
     <div className="overflow-hidden rounded-lg bg-[color:var(--color-panel)] shadow-[var(--shadow-window)]">
-      <div className="flex h-10 items-center justify-between border-b border-[color:var(--color-rule-soft)] px-4 font-[family-name:var(--font-mono)] text-[12px] text-[color:var(--color-muted)] sm:h-11 sm:px-5">
-        <span>{file}</span>
-        <span className="hidden tracking-[0.08em] uppercase sm:inline">
-          tsx · {lines.length} lines
-        </span>
+      <div className="flex h-10 items-center border-b border-[color:var(--color-rule-soft)] px-4 font-[family-name:var(--font-mono)] text-[12px] text-[color:var(--color-muted)] sm:h-11 sm:px-5">
+        {file}
       </div>
-      <pre className="overflow-x-auto p-4 font-[family-name:var(--font-mono)] text-[12px] leading-[1.7] sm:p-5 sm:text-[12.5px]">
-        <code
-          className="block lg:min-h-[var(--code-min)]"
-          style={{ '--code-min': `${MAX_LINES * 1.7}em` } as CSSProperties}
-        >
+      <pre className="overflow-x-auto p-4 font-[family-name:var(--font-mono)] text-[12px] leading-[var(--code-line)] sm:p-5">
+        <code className="block">
           {lines.map((line, idx) => {
             const pulse = pulseLines.includes(idx);
             return (
@@ -491,28 +492,13 @@ function CodeWindow({
   );
 }
 
-function OutputWindow({ caption, children }: { caption: string; children: ReactNode }) {
+function OutputWindow({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-full flex-col rounded-lg bg-[color:var(--color-panel)] p-4 shadow-[var(--shadow-window)] sm:p-5">
-      <div className="mb-4 flex items-center justify-between font-[family-name:var(--font-mono)] text-[11px] uppercase tracking-[0.08em] text-[color:var(--color-muted)]">
-        <span>rendered output</span>
-        <span className="flex items-center gap-2">
-          <span className="relative flex size-1.5 items-center justify-center">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-[color:var(--color-accent)] opacity-60 motion-reduce:animate-none" />
-            <span className="relative inline-flex size-1.5 rounded-full bg-[color:var(--color-accent)]" />
-          </span>
-          live
-        </span>
-      </div>
-      <div
-        className="relative my-auto overflow-hidden rounded-[6px] border border-[color:var(--color-rule)] bg-white"
-        style={{ aspectRatio: '16 / 9', containerType: 'inline-size' }}
-      >
-        {children}
-      </div>
-      <p className="mt-4 text-pretty text-[13px] leading-[1.5] text-[color:var(--color-muted)]">
-        {caption}
-      </p>
+    <div
+      className="relative overflow-hidden rounded-lg bg-white shadow-[var(--shadow-window)]"
+      style={{ aspectRatio: '16 / 9', containerType: 'inline-size' }}
+    >
+      {children}
     </div>
   );
 }
@@ -622,7 +608,7 @@ export function PrimitivesVisual() {
                 aria-controls={`${baseId}-panel`}
                 tabIndex={selected ? 0 : -1}
                 onClick={() => select(i)}
-                className={`relative h-8 rounded-md px-3.5 text-[13px] font-medium transition-colors duration-200 ${
+                className={`relative h-8 rounded-md px-3 sm:px-3.5 text-[13px] font-medium transition-colors duration-200 ${
                   selected
                     ? 'text-[color:var(--color-text)]'
                     : 'text-[color:var(--color-muted)] hover:text-[color:var(--color-text)]'
@@ -644,9 +630,10 @@ export function PrimitivesVisual() {
 
         <Link
           href={tab.docs}
+          aria-label={`${tab.api} docs`}
           className="group inline-flex items-center gap-1.5 text-[13px] font-medium text-[color:var(--color-muted)] transition-colors hover:text-[color:var(--color-text)]"
         >
-          {tab.api} docs
+          Docs
           <span
             aria-hidden
             className="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
@@ -664,7 +651,13 @@ export function PrimitivesVisual() {
         initial={reduced ? false : { opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
-        className="grid grid-cols-1 gap-4 lg:grid-cols-2"
+        className="grid grid-cols-1 items-center gap-4 lg:min-h-[var(--panel-min)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-6"
+        style={
+          {
+            '--code-line': `${CODE_LINE_HEIGHT}px`,
+            '--panel-min': `${MAX_LINES * CODE_LINE_HEIGHT + CODE_CHROME_HEIGHT}px`,
+          } as CSSProperties
+        }
       >
         <Panel active={active} />
       </motion.div>

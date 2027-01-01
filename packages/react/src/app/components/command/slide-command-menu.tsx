@@ -1,6 +1,8 @@
 import config from 'virtual:open-slide/config';
 import {
+  AppWindow,
   ChevronLeft,
+  Code,
   FileCode2,
   FileImage,
   FileText,
@@ -15,6 +17,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { openHomeInHost } from '@/lib/desktop';
 import { format, useLocale } from '@/lib/use-locale';
 import { type CommandGroupSpec, CommandMenu, type CommandSpec } from './command-menu';
 
@@ -25,6 +28,8 @@ export type SlideCommandHandlers = {
   onPresentFullscreen: () => void;
   onPresenterView: () => void;
   onCopyLink: () => void;
+  onCopyEmbedLink: () => void;
+  onCopyEmbedCode: () => void;
   onOverview: () => void;
   onToggleDesignPanel: () => void;
   onToggleAgentPanel: () => void;
@@ -90,6 +95,20 @@ export function SlideCommandMenu({
         run: handlers.onCopyLink,
       },
       {
+        id: 'copy-embed-link',
+        label: t.slide.copyEmbedLink,
+        icon: <AppWindow />,
+        keywords: ['copy', 'embed', 'notion', 'iframe', 'share'],
+        run: handlers.onCopyEmbedLink,
+      },
+      {
+        id: 'copy-embed-code',
+        label: t.slide.copyEmbedCode,
+        icon: <Code />,
+        keywords: ['copy', 'embed', 'iframe', 'html', 'share'],
+        run: handlers.onCopyEmbedCode,
+      },
+      {
         id: 'overview',
         label: t.commandMenu.overview,
         icon: <Grid2x2 />,
@@ -122,7 +141,9 @@ export function SlideCommandMenu({
         label: t.commandMenu.backToSlides,
         icon: <ChevronLeft />,
         keywords: ['home', 'back', 'slides'],
-        run: () => navigate('/'),
+        run: () => {
+          if (!openHomeInHost('/')) navigate('/');
+        },
       });
     }
 

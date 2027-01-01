@@ -8,6 +8,7 @@ import { gitInitAndCommit } from './git.ts';
 import {
   type Framework,
   installDependencies,
+  installReactSkills,
   isDirNonEmpty,
   sanitizeDirName,
   scaffold,
@@ -191,6 +192,11 @@ async function runInit(dirArg: string | undefined, flags: InitCliFlags): Promise
     if (result.ok) {
       installed = true;
       task.done(`Installed dependencies with ${pm}`);
+      if (framework !== 'svelte' && !(await installReactSkills(target))) {
+        p.log.warn(
+          `Skills not installed ${chalk.dim('· run `open-slide sync:skills` to add them')}`,
+        );
+      }
     } else {
       task.fail('Dependency install failed');
       p.log.message(chalk.dim(tail(result.output)));

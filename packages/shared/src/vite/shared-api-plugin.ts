@@ -4,11 +4,12 @@ import { type AssetReferenceAdapter, registerAssetRoutes } from './asset-routes.
 import { registerFolderRoutes } from './folder-routes.ts';
 import { registerGfontsRoutes } from './gfonts.ts';
 import { registerRestartRoutes } from './restart-routes.ts';
-import { registerSlideRoutes } from './slide-routes.ts';
+import { type PageOperations, registerSlideRoutes } from './slide-routes.ts';
 import { registerSvglRoutes } from './svgl-routes.ts';
 import { registerWatchers } from './watchers.ts';
 
 export type SharedApiRoutesOptions = {
+  pages?: PageOperations;
   assetReferences?: AssetReferenceAdapter;
 };
 
@@ -18,7 +19,7 @@ export function registerSharedApiRoutes(
   options: SharedApiRoutesOptions = {},
 ): void {
   registerWatchers(server, ctx);
-  registerSlideRoutes(server, ctx);
+  registerSlideRoutes(server, ctx, options.pages);
   registerAssetRoutes(server, ctx, options.assetReferences);
   registerSvglRoutes(server);
   registerGfontsRoutes(server);

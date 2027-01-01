@@ -1,4 +1,4 @@
-import type { AgentEffort } from '../agent/types.ts';
+import type { AgentEffort, AgentPermissionMode } from '../agent/types.ts';
 
 export type Plural = { one: string; other: string };
 
@@ -17,7 +17,6 @@ export type Locale = {
     close: string;
     loading: string;
     loadFailed: string;
-    failedToLoadSlide: string;
     home: string;
     add: string;
     done: string;
@@ -32,6 +31,21 @@ export type Locale = {
     title: string;
   };
 
+  slideError: {
+    compileTitle: string;
+    moduleTitle: string;
+    notFoundTitle: string;
+    /** {n} = page number */
+    renderTitle: string;
+    pageCrashed: string;
+    staleNotice: string;
+    fixHint: string;
+    details: string;
+    copyPrompt: string;
+    copied: string;
+    copyFailed: string;
+  };
+
   home: {
     appTitle: string;
     draft: string;
@@ -43,11 +57,6 @@ export type Locale = {
     menu: string;
     newFolder: string;
     folderName: string;
-    updateAvailable: string;
-    updatePackage: string;
-    updatingPackage: string;
-    updatePackageDone: string;
-    updatePackageFailed: string;
     restartServer: string;
     restartingServer: string;
     restartServerFailed: string;
@@ -105,15 +114,16 @@ export type Locale = {
     resizeSidePanel: string;
     home: string;
     backToHome: string;
-    agentConnected: string;
-    agentConnectedTooltip: string;
-    agentDisconnected: string;
-    agentDisconnectedTooltip: string;
     download: string;
     copyLink: string;
     moreActions: string;
     toastCopyLinkSuccess: string;
     toastCopyLinkFailed: string;
+    share: string;
+    copyEmbedLink: string;
+    copyEmbedCode: string;
+    toastCopyEmbedLinkSuccess: string;
+    toastCopyEmbedCodeSuccess: string;
     exportAsHtml: string;
     exportAsPdf: string;
     exportAsImagePptx: string;
@@ -158,8 +168,18 @@ export type Locale = {
     white: string;
     reset: string;
     resetTimer: string;
+    pause: string;
+    resume: string;
     currentTime: string;
     elapsed: string;
+    slideTime: string;
+    /** template: "Over budget by {time}" */
+    overBudget: string;
+    /** template: "Ahead by {time}" */
+    ahead: string;
+    /** template: "Behind by {time}" */
+    behind: string;
+    onSchedule: string;
     jump: string;
     /** template: "Loading {slideId}…" */
     loadingSlide: string;
@@ -179,6 +199,7 @@ export type Locale = {
     presenterAria: string;
     enterFullscreenAria: string;
     exitFullscreenAria: string;
+    openInNewTabAria: string;
     helpAria: string;
     exitAria: string;
     elapsedTime: string;
@@ -209,7 +230,6 @@ export type Locale = {
     previewMode: string;
     closeFormatPanel: string;
     editText: string;
-    emptySelectionTitle: string;
     emptySelectionHint: string;
     textSelectionHint: string;
     elementText: string;
@@ -218,7 +238,22 @@ export type Locale = {
     sourceSection: string;
     rotateHandle: string;
     resizeHandle: string;
-    arrangeSection: string;
+    layoutSection: string;
+    constrainProportions: string;
+    fillSection: string;
+    addProperty: string;
+    removeProperty: string;
+    pageLabel: string;
+    pageBackground: string;
+    pageBackgroundTheme: string;
+    pageBackgroundShared: string;
+    pageBackgroundComplex: string;
+    pageTransition: string;
+    pageTransitionInherited: string;
+    pageSteps: string;
+    pageStepsCount: Plural;
+    pageNone: string;
+    transitionKinds: Record<'fade' | 'slide' | 'zoom' | 'wipe' | 'morph' | 'custom', string>;
     selectionCount: string;
     positionLabel: string;
     positionX: string;
@@ -245,6 +280,35 @@ export type Locale = {
     sendToBack: string;
     smartGuides: string;
     selectParent: string;
+    restoreBlocked: string;
+    copyFailed: string;
+    newTextPlaceholder: string;
+    imageUploadFailed: string;
+    insertLabel: string;
+    insertText: string;
+    insertShape: string;
+    insertImage: string;
+    shapeRectangle: string;
+    shapeRounded: string;
+    shapeEllipse: string;
+    shapeLine: string;
+    cut: string;
+    copy: string;
+    paste: string;
+    duplicate: string;
+    deleteElement: string;
+    selectAll: string;
+    appearanceSection: string;
+    opacityLabel: string;
+    cornerRadiusLabel: string;
+    borderLabel: string;
+    borderWidthLabel: string;
+    shadowLabel: string;
+    shadowNone: string;
+    shadowSoft: string;
+    shadowMedium: string;
+    shadowStrong: string;
+    shadowCustom: string;
     visualEditorHint: string;
     sharedLayoutHint: string;
     inlineLayoutHint: string;
@@ -257,7 +321,6 @@ export type Locale = {
     agentNotWatchingTooltip: string;
     contentSection: string;
     typographySection: string;
-    colorSection: string;
     textColor: string;
     backgroundColor: string;
     imageSection: string;
@@ -472,6 +535,8 @@ export type Locale = {
     /** template: "Deleted page {n}" */
     toastDeleted: string;
     toastDuplicateFailed: string;
+    addPage: string;
+    toastAddFailed: string;
     toastDeleteFailed: string;
     resizeRail: string;
     transitionIndicator: string;
@@ -488,6 +553,7 @@ export type Locale = {
     /** template: "Processing page {current} of {total}" */
     processing: string;
     printing: string;
+    saving: string;
     done: string;
   };
 
@@ -497,6 +563,29 @@ export type Locale = {
     processing: string;
     generating: string;
     done: string;
+  };
+
+  update: {
+    available: string;
+    cardFallbackTitle: string;
+    updateNow: string;
+    whatsNew: string;
+    dismiss: string;
+    later: string;
+    gotIt: string;
+    whatsNewIn: string;
+    updatedTo: string;
+    fixes: string;
+    stepInstall: string;
+    stepSync: string;
+    stepRestart: string;
+    keepTabOpen: string;
+    restartToFinish: string;
+    failed: string;
+    restartFailed: string;
+    notesUnavailable: string;
+    fullChangelog: string;
+    commandUpdate: string;
   };
 
   commandMenu: {
@@ -576,15 +665,30 @@ export type Locale = {
     openThemeAria: string;
     usedBy: string;
     usedByEmpty: string;
-    expandPromptAria: string;
-    collapsePromptAria: string;
+    expandPrompt: string;
+    collapsePrompt: string;
+    galleryHintPrefix: string;
+    galleryHintSuffix: string;
+    /** template: "{count} pages" */
+    pageCount: Plural;
+    /** template: "Used by {count} slides" */
+    usedByCount: Plural;
+    modeDark: string;
+    modeLight: string;
+    prompt: string;
+    palette: string;
+    copyPrompt: string;
+    copied: string;
+    copyFailed: string;
+    /** template: "Copy {hex}" */
+    copyColorAria: string;
+    previewAria: string;
+    /** template: "Go to page {n}" */
+    goToPageAria: string;
   };
 
   agent: {
     title: string;
-    beta: string;
-    betaTitle: string;
-    betaHint: string;
     open: string;
     openTitle: string;
     close: string;
@@ -631,12 +735,11 @@ export type Locale = {
     deny: string;
     allowed: string;
     denied: string;
-    autoApprove: string;
-    autoApproveHint: string;
-    resultDone: string;
-    resultStopped: string;
+    permissionMode: string;
+    permissionModes: Record<AgentPermissionMode, string>;
+    permissionHints: Record<AgentPermissionMode, string>;
+    permissionHintsCodex: Record<AgentPermissionMode, string>;
     /** template: "{seconds}s" */
-    resultSeconds: string;
     errorEyebrow: string;
     statusLoading: string;
     disabled: string;
@@ -679,6 +782,8 @@ export type Locale = {
     modelDefault: string;
     reasoning: string;
     effortAuto: string;
+    effortFaster: string;
+    effortSmarter: string;
     efforts: Record<AgentEffort, string>;
     /** template: "{provider} is editing" */
     presenceEditing: string;

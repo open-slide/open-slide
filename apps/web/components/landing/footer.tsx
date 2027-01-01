@@ -1,10 +1,11 @@
 import Image from 'next/image';
 import { Container } from './frame';
 import { VercelOssBadge } from './vercel-oss-badge';
+import { Wordmark } from './wordmark';
 
 export function Footer() {
   return (
-    <footer className="border-t border-[color:var(--color-rule-soft)]">
+    <footer className="isolate border-t border-[color:var(--color-rule-soft)]">
       <Container className="grid grid-cols-12 gap-x-6 gap-y-10 py-14 sm:py-16">
         <div className="col-span-12 flex flex-col gap-4 lg:col-span-6">
           <div className="flex items-center gap-2.5 text-[14px] font-medium">
@@ -19,8 +20,7 @@ export function Footer() {
             <span className="tracking-[-0.01em]">open-slide</span>
           </div>
           <p className="max-w-[38ch] text-[14px] leading-[1.6] text-[color:var(--color-muted)]">
-            A React-first slide framework authored by AI agents. Free and open source under the MIT
-            license.
+            The slide framework built for agents.
           </p>
         </div>
 
@@ -28,11 +28,9 @@ export function Footer() {
           title="Product"
           links={[
             ['Live demo', '/#demo'],
-            ['Features', '/#features'],
             ['Docs', '/docs'],
             ['Changelog', '/changelog'],
             ['Desktop', '/desktop'],
-            ['FAQ', '/#faq'],
           ]}
         />
         <FooterCol
@@ -46,12 +44,13 @@ export function Footer() {
           title="Elsewhere"
           links={[
             ['GitHub', 'https://github.com/open-slide/open-slide'],
-            ['npm', 'https://www.npmjs.com/package/@open-slide/react'],
             ['Issues', 'https://github.com/open-slide/open-slide/issues'],
             ['Buy me a coffee', 'https://buymeacoffee.com/1weiho'],
           ]}
         />
       </Container>
+
+      <Wordmark />
 
       <div className="border-t border-[color:var(--color-rule-soft)]">
         <Container className="flex flex-col items-start justify-between gap-3 py-5 text-[13px] text-[color:var(--color-muted)] sm:flex-row sm:items-center sm:gap-0">

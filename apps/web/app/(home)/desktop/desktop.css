@@ -19,6 +19,15 @@ html:has(.os-desktop) {
   --shadow-edge: 0 0 0 0.5px oklch(0 0 0 / 0.2);
   --shadow-window: 0 0 0 0.5px oklch(1 0 0 / 0.12), 0 12px 32px -12px oklch(0 0 0 / 0.6);
 
+  --btn-bg: linear-gradient(180deg, #ffffff 0%, #e9e4dd 100%);
+  --btn-fg: #0b0a0c;
+  --btn-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.1),
+    0 8px 24px -8px rgb(254 82 38 / 0.45);
+  --btn-shadow-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.16),
+    0 12px 32px -8px rgb(254 82 38 / 0.6);
+
   --ember: #fe5226;
   --ember-soft: #ff8a5e;
   --hairline: rgb(255 255 255 / 0.08);
