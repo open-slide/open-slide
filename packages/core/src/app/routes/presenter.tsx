@@ -51,6 +51,8 @@ import { CANVAS_HEIGHT, CANVAS_WIDTH, type SlideModule } from '../lib/sdk';
 import { loadSlide, slideIds } from '../lib/slides';
 import { useSlideModule } from '../lib/use-slide-module';
 
+const LINK_CHECK_INTERVAL_MS = 1500;
+
 export function Presenter() {
   const { slideId = '' } = useParams();
   const { slide, error } = useSlideModule(slideId);
@@ -70,7 +72,7 @@ export function Presenter() {
   const [ownStart, setOwnStart] = useState<number | null>(null);
   const [pausedElapsed, setPausedElapsed] = useState<number | null>(null);
   const [hasProjection, setHasProjection] = useState(false);
-  const requestedRef = useRef(false);
+  const awaitingStateRef = useRef(false);
   const t = useLocale();
   const [, setWarmedTick] = useState(0);
   const handleAssetsWarmed = useCallback(() => {
@@ -80,6 +82,7 @@ export function Presenter() {
 
   const channel = usePresenterChannel(slideId, (msg) => {
     if (msg.type === 'state') {
+      awaitingStateRef.current = false;
       setState(msg.state);
       setHasProjection(true);
     }
@@ -97,15 +100,24 @@ export function Presenter() {
     setLocalPageTimes(createPageTimes(Date.now()));
     setState(null);
     setHasProjection(false);
-    requestedRef.current = false;
   }
 
-  // Hydrate from the projection window once.
+  // Keep asking the projection for its state so the badge falls back to
+  // "Not linked" once it goes away instead of silently dropping commands. A
+  // miss is judged per unanswered ping rather than by elapsed time, so a
+  // throttled background timer can't mark a live projection as gone.
   // biome-ignore lint/correctness/useExhaustiveDependencies: slideId re-fires the handshake on a deck switch even when the channel memo keeps its identity (available toggling false→true in one commit nets to no change)
   useEffect(() => {
-    if (!channel.available || requestedRef.current) return;
-    requestedRef.current = true;
-    channel.send({ type: 'request-state' });
+    if (!channel.available) return;
+    const ping = () => {
+      if (awaitingStateRef.current) setHasProjection(false);
+      awaitingStateRef.current = true;
+      channel.send({ type: 'request-state' });
+    };
+    awaitingStateRef.current = false;
+    ping();
+    const id = window.setInterval(ping, LINK_CHECK_INTERVAL_MS);
+    return () => window.clearInterval(id);
   }, [channel, slideId]);
 
   const navigate = useNavigate();

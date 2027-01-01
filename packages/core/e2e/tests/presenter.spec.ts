@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enterPlayMode, openSlide } from './helpers.ts';
+import { editorCanvas, enterPlayMode, openSlide } from './helpers.ts';
 
 const counter = (page: Page) => page.getByRole('textbox', { name: 'Jump' });
 
@@ -56,6 +56,7 @@ test.describe('presenter view', () => {
           const got: unknown[] = [];
           const channel = new BroadcastChannel('open-slide:presenter:alpha');
           channel.onmessage = (e) => {
+            if (e.data.type === 'request-state') return;
             got.push(e.data);
             if (got.length === 3) resolve(got);
           };
@@ -189,5 +190,27 @@ test.describe('presenter view', () => {
       'aria-pressed',
       'true',
     );
+  });
+
+  test('presenter shows not linked once the player exits, then relinks', async ({
+    page,
+    context,
+  }) => {
+    await openSlide(page, 'alpha');
+    await enterPlayMode(page);
+    const popupPromise = context.waitForEvent('page');
+    await page.keyboard.press('p');
+    const popup = await popupPromise;
+    await expect(counter(popup)).toHaveAttribute('placeholder', '01', { timeout: 30_000 });
+    await expect(popup.getByText('Not linked')).toBeHidden();
+
+    await page.keyboard.press('Escape');
+    await expect(editorCanvas(page)).toBeVisible();
+    await expect(popup.getByText('Not linked')).toBeVisible();
+
+    await enterPlayMode(page);
+    await expect(popup.getByText('Not linked')).toBeHidden();
+    await popup.getByRole('button', { name: 'Next slide (→)', exact: true }).click();
+    await expect(page).toHaveURL(/[?&]p=2/);
   });
 });
